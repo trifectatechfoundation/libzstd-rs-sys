@@ -1485,7 +1485,7 @@ pub unsafe extern "C" fn ZSTD_decompressBound(
 }
 
 fn decompress_bound(mut src: &[u8]) -> core::ffi::c_ulonglong {
-    let mut bound = 0;
+    let mut bound = 0u64;
 
     // iterate over each frame
     while !src.is_empty() {
@@ -1493,7 +1493,9 @@ fn decompress_bound(mut src: &[u8]) -> core::ffi::c_ulonglong {
             return ZSTD_CONTENTSIZE_ERROR;
         };
         src = &src[frameSizeInfo.compressedSize..];
-        bound += frameSizeInfo.decompressedBound;
+        // the sum wraps on overflow, as in zstd 1.5.8
+        // in a future version this will be updated to return a ZSTD_CONTENTSIZE_ERROR instead
+        bound = bound.wrapping_add(frameSizeInfo.decompressedBound);
     }
 
     bound
@@ -3882,6 +3884,19 @@ mod tests {
     #[test]
     fn decompress_bound_null() {
         assert_eq!(unsafe { ZSTD_decompressBound(core::ptr::null(), 0) }, 0);
+    }
+
+    /// The bounds of two frames that each declare 2^63 bytes sum to 2^64, which wraps to 0.
+    #[test]
+    fn decompress_bound_overflow() {
+        #[rustfmt::skip]
+        let frames: [u8; 32] = [
+            0x28, 0xB5, 0x2F, 0xFD, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0x01, 0, 0,
+            0x28, 0xB5, 0x2F, 0xFD, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0x01, 0, 0,
+        ];
+
+        let bound = unsafe { ZSTD_decompressBound(frames.as_ptr().cast(), frames.len()) };
+        assert_eq!(bound, 0);
     }
 
     quickcheck! {
