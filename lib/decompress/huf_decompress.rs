@@ -903,6 +903,7 @@ impl HUF_DEltX2 {
     }
 }
 
+#[inline(always)]
 fn HUF_buildDEltX2U32(symbol: u32, nbBits: u32, baseSeq: u32, level: core::ffi::c_int) -> u32 {
     const _: () = assert!(core::mem::offset_of!(HUF_DEltX2, sequence) == 0);
     const _: () = assert!(core::mem::offset_of!(HUF_DEltX2, nbBits) == 2);
@@ -922,6 +923,7 @@ fn HUF_buildDEltX2U32(symbol: u32, nbBits: u32, baseSeq: u32, level: core::ffi::
         .wrapping_add((level as u32) << 24)
 }
 
+#[inline(always)]
 fn HUF_buildDEltX2(symbol: u8, nbBits: u32, baseSeq: u16, level: core::ffi::c_int) -> HUF_DEltX2 {
     HUF_DEltX2::from_u32(HUF_buildDEltX2U32(
         symbol as u32,
@@ -931,6 +933,7 @@ fn HUF_buildDEltX2(symbol: u8, nbBits: u32, baseSeq: u16, level: core::ffi::c_in
     ))
 }
 
+#[inline(always)]
 fn HUF_fillDTableX2ForWeight(
     DTableRank: &mut [HUF_DEltX2],
     sorted_symbols: &[sortedSymbol_t],
@@ -940,11 +943,28 @@ fn HUF_fillDTableX2ForWeight(
     level: core::ffi::c_int,
 ) {
     let length = 1 << (tableLog.wrapping_sub(nbBits) & 0x1f);
-    let chunks = DTableRank[..sorted_symbols.len() * length].chunks_exact_mut(length);
-
-    for (sorted_symbol, chunk) in sorted_symbols.iter().zip(chunks) {
-        let DElt = HUF_buildDEltX2(sorted_symbol.symbol, nbBits, baseSeq, level);
-        chunk.fill(DElt);
+    // Write a run of `n` copies of each symbol's entry.  Long runs are written 8 entries per
+    // store group, so the stores don't depend on LLVM vectorizing a variable-length fill; `n` is a
+    // power of two, so for `n >= 8` the groups cover the whole run.
+    let mut fill = |n: usize| {
+        let chunks = DTableRank[..sorted_symbols.len() * n].chunks_exact_mut(n);
+        for (sorted_symbol, chunk) in sorted_symbols.iter().zip(chunks) {
+            let DElt = HUF_buildDEltX2(sorted_symbol.symbol, nbBits, baseSeq, level);
+            if n < 8 {
+                chunk.fill(DElt);
+            } else {
+                for group in chunk.as_chunks_mut::<8>().0 {
+                    group.fill(DElt);
+                }
+            }
+        }
+    };
+    match length {
+        1 => fill(1),
+        2 => fill(2),
+        4 => fill(4),
+        8 => fill(8),
+        _ => fill(length),
     }
 }
 
