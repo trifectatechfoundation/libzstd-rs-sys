@@ -199,6 +199,7 @@ const fn get_middle_bits(
 }
 
 impl<'a> BIT_DStream_t<'a> {
+    #[inline(always)]
     pub(crate) fn new(srcBuffer: &'a [u8]) -> Result<Self, Error> {
         if srcBuffer.is_empty() {
             return Err(Error::srcSize_wrong);
@@ -276,7 +277,7 @@ impl<'a> BIT_DStream_t<'a> {
     }
 
     /// Like [`Self::look_bits`], but only works when `nbBits >= 1`
-    #[inline]
+    #[inline(always)]
     pub(crate) const fn look_bits_fast(&self, nbBits: u32) -> BitContainerType {
         // quickcheck hits this
         // debug_assert!(nbBits > 1);
@@ -302,7 +303,7 @@ impl<'a> BIT_DStream_t<'a> {
     }
 
     /// Like [`Self::read_bits`], but only works when `nbBits >= 1`
-    #[inline]
+    #[inline(always)]
     pub(crate) const fn read_bits_fast(&mut self, nbBits: core::ffi::c_uint) -> BitContainerType {
         // quickcheck hits this
         // debug_assert!(nbBits > 1);
@@ -326,7 +327,7 @@ impl<'a> BIT_DStream_t<'a> {
         self.bitContainer = unsafe { core::ptr::read_unaligned(self.ptr as *const usize) }.to_le();
     }
 
-    #[inline]
+    #[inline(always)]
     pub(crate) fn reload_fast(&mut self) -> StreamStatus {
         if self.ptr < self.limitPtr {
             StreamStatus::Overflow
@@ -381,6 +382,7 @@ impl<'a> BIT_DStream_t<'a> {
         result
     }
 
+    #[inline(always)]
     pub(crate) fn is_empty(&self) -> bool {
         self.ptr == self.start && self.bitsConsumed == BitContainerType::BITS
     }
