@@ -3819,7 +3819,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     // build CTable for Literal Lengths
     let mut max = MaxLL;
     let mostFrequent = HIST_countFast_wksp(
-        countWorkspace,
+        core::slice::from_raw_parts_mut(countWorkspace.cast(), usize::from(max) + 1),
         &mut max,
         seqStorePtr.llCodes(),
         entropyWorkspace,
@@ -3865,7 +3865,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     // build CTable for Offsets
     let mut max_0 = MaxOff;
     let mostFrequent_0 = HIST_countFast_wksp(
-        countWorkspace,
+        core::slice::from_raw_parts_mut(countWorkspace.cast(), usize::from(max_0) + 1),
         &mut max_0,
         seqStorePtr.ofCodes(),
         entropyWorkspace,
@@ -3917,7 +3917,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     // build CTable for MatchLengths
     let mut max_1 = MaxML;
     let mostFrequent_1 = HIST_countFast_wksp(
-        countWorkspace,
+        core::slice::from_raw_parts_mut(countWorkspace.cast(), usize::from(max_1) + 1),
         &mut max_1,
         seqStorePtr.mlCodes(),
         entropyWorkspace,
@@ -4784,7 +4784,7 @@ unsafe fn ZSTD_buildBlockEntropyStats_literals(
 
     // Scan input and build symbol stats
     let largest = HIST_count_wksp(
-        countWksp,
+        core::slice::from_raw_parts_mut(countWksp.cast(), HUF_SYMBOLVALUE_MAX as usize + 1),
         &mut maxSymbolValue,
         src,
         nodeWksp as *mut core::ffi::c_void,
@@ -4991,7 +4991,7 @@ unsafe fn ZSTD_estimateBlockSize_literal(
         SymbolEncodingType::Rle => 1,
         SymbolEncodingType::Compressed | SymbolEncodingType::Repeat => {
             if HIST_count_wksp(
-                countWksp,
+                core::slice::from_raw_parts_mut(countWksp.cast(), HUF_SYMBOLVALUE_MAX as usize + 1),
                 &mut maxSymbolValue,
                 literals,
                 histWksp,
@@ -5036,8 +5036,14 @@ unsafe fn ZSTD_estimateBlockSize_symbolType(
     let histWkspSize = wkspSize.saturating_sub(countWkspSize);
     let mut max = maxCode;
 
-    HIST_countFast_wksp(countWksp, &mut max, codeTable, histWksp, histWkspSize)
-        .expect("can't fail");
+    HIST_countFast_wksp(
+        core::slice::from_raw_parts_mut(countWksp.cast(), usize::from(max) + 1),
+        &mut max,
+        codeTable,
+        histWksp,
+        histWkspSize,
+    )
+    .expect("can't fail");
     // `HIST_countFast_wksp` has filled every entry of the count table up to `max`.
     let count = core::slice::from_raw_parts(countWksp, usize::from(max) + 1);
     let mut cSymbolTypeSizeEstimateInBits = match encodingType {

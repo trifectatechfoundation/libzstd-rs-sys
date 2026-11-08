@@ -1594,7 +1594,8 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
     /* Scan input and build symbol stats */
     (*table).wksps.hist_wksp.fill(0);
     let largest = HIST_count_wksp_array(
-        ((*table).count).as_mut_ptr(),
+        &mut *(&raw mut (*table).count)
+            .cast::<[MaybeUninit<c_uint>; HUF_SYMBOLVALUE_MAX as usize + 1]>(),
         &mut maxSymbolValue,
         src,
         &mut (*table).wksps.hist_wksp,
