@@ -399,7 +399,7 @@ unsafe fn ZSTD_estimateSubBlockSize_literal(
         SymbolEncodingType::Rle => 1,
         SymbolEncodingType::Compressed | SymbolEncodingType::Repeat => {
             if HIST_count_wksp(
-                countWksp,
+                core::slice::from_raw_parts_mut(countWksp.cast(), HUF_SYMBOLVALUE_MAX as usize + 1),
                 &mut maxSymbolValue,
                 literals,
                 histWksp,
@@ -439,8 +439,14 @@ unsafe fn ZSTD_estimateSubBlockSize_symbolType(
     let histWkspSize = wkspSize.saturating_sub(countWkspSize);
     let mut max = maxCode;
 
-    HIST_countFast_wksp(countWksp, &mut max, codeTable, histWksp, histWkspSize)
-        .expect("can't fail");
+    HIST_countFast_wksp(
+        core::slice::from_raw_parts_mut(countWksp.cast(), usize::from(max) + 1),
+        &mut max,
+        codeTable,
+        histWksp,
+        histWkspSize,
+    )
+    .expect("can't fail");
     // `HIST_countFast_wksp` has filled every entry of the count table up to `max`.
     let count = core::slice::from_raw_parts(countWksp, usize::from(max) + 1);
     let mut cSymbolTypeSizeEstimateInBits = match encodingType {

@@ -8,6 +8,7 @@ use libzstd_rs_sys::lib::zstd::ZSTD_error_tableLog_tooLarge;
 use libzstd_rs_sys::lib::zstd::{ZSTD_ErrorCode, ZSTD_error_maxCode};
 use libzstd_rs_sys::*;
 use std::ffi::*;
+use std::mem::MaybeUninit;
 
 #[derive(Arbitrary, Debug)]
 struct HufRoundTripInput {
@@ -94,10 +95,12 @@ fuzz_target!(|input: HufRoundTripInput| {
     let mut count = vec![0u32; 256];
     let mut max_symbol = HUF_SYMBOLVALUE_MAX;
 
-    let most_frequent = unsafe {
-        lib::compress::hist::HIST_count(count.as_mut_ptr(), &mut max_symbol, &input.data[..size])
-            .unwrap()
-    };
+    // SAFETY: `MaybeUninit<u32>` has the same layout as `u32`, and `HIST_count` only writes.
+    let count_uninit =
+        unsafe { &mut *(count.as_mut_slice() as *mut [u32] as *mut [MaybeUninit<u32>]) };
+    let most_frequent =
+        lib::compress::hist::HIST_count(count_uninit, &mut max_symbol, &input.data[..size])
+            .unwrap();
 
     // Skip RLE (all bytes the same)
     if most_frequent as usize == size {
