@@ -125,33 +125,32 @@ fn HIST_count_parallel_wksp(
     Ok(max)
 }
 
+/// Zero the first `HIST_WKSP_SIZE_U32` entries of `workSpace`.
+fn zeroed_workspace(
+    workSpace: &mut [MaybeUninit<u32>],
+) -> Result<&mut [u32; HIST_WKSP_SIZE_U32], Error> {
+    let Some(workSpace) = workSpace.first_chunk_mut::<HIST_WKSP_SIZE_U32>() else {
+        return Err(Error::workSpace_tooSmall);
+    };
+
+    let init = workSpace.write_copy_of_slice(&[0; HIST_WKSP_SIZE_U32]);
+    Ok(init.try_into().unwrap())
+}
+
 /// Same as [`HIST_countFast`], but using an externally provided scratch buffer.
-/// `workSpace` is a writable buffer which must be 4-bytes aligned,
-/// `workSpaceSize` must be >= HIST_WKSP_SIZE
-pub unsafe fn HIST_countFast_wksp(
+/// `workSpace` must have at least `HIST_WKSP_SIZE_U32` entries.
+pub fn HIST_countFast_wksp(
     count: &mut [MaybeUninit<core::ffi::c_uint>],
     maxSymbolValuePtr: &mut u8,
     source: &[u8],
-    workSpace: *mut core::ffi::c_void,
-    workSpaceSize: usize,
+    workSpace: &mut [MaybeUninit<u32>],
 ) -> Result<core::ffi::c_uint, Error> {
     // checked before the workspace, which this path does not touch
     if source.len() < HIST_FAST_THRESHOLD {
         // heuristic threshold
         return Ok(HIST_count_simple(count, maxSymbolValuePtr, source));
     }
-    if !workSpace.cast::<u32>().is_aligned() {
-        // must be aligned on 4-bytes boundaries
-        return Err(Error::GENERIC);
-    }
-    if workSpaceSize < HIST_WKSP_SIZE {
-        return Err(Error::workSpace_tooSmall);
-    }
-
-    // SAFETY: we've validated the length and the alignment, and initialized the memory.
-    unsafe { core::ptr::write_bytes(workSpace, 0u8, HIST_WKSP_SIZE) };
-    let workSpace = unsafe { &mut *workSpace.cast::<[u32; HIST_WKSP_SIZE_U32]>() };
-
+    let workSpace = zeroed_workspace(workSpace)?;
     HIST_countFast_wksp_array(count, maxSymbolValuePtr, source, workSpace)
 }
 
@@ -179,33 +178,25 @@ pub fn HIST_countFast_wksp_array(
 }
 
 /// Same as [`HIST_count`], but using an externally provided scratch buffer.
-/// `workSpace` size must be table of >= HIST_WKSP_SIZE_U32 unsigned
-pub unsafe fn HIST_count_wksp(
+/// `workSpace` must have at least `HIST_WKSP_SIZE_U32` entries.
+pub fn HIST_count_wksp(
     count: &mut [MaybeUninit<core::ffi::c_uint>],
     maxSymbolValuePtr: &mut u8,
     source: &[u8],
-    workSpace: *mut core::ffi::c_void,
-    workSpaceSize: usize,
+    workSpace: &mut [MaybeUninit<u32>],
 ) -> Result<core::ffi::c_uint, Error> {
-    if !workSpace.cast::<u32>().is_aligned() {
-        // must be aligned on 4-bytes boundaries
-        return Err(Error::GENERIC);
-    }
-    if workSpaceSize < HIST_WKSP_SIZE {
+    if workSpace.len() < HIST_WKSP_SIZE_U32 {
         return Err(Error::workSpace_tooSmall);
     }
 
     if *maxSymbolValuePtr < u8::MAX {
-        // SAFETY: we've validated the length and the alignment, and initialized the memory.
-        unsafe { core::ptr::write_bytes(workSpace, 0u8, HIST_WKSP_SIZE) };
-        let workSpace = unsafe { &mut *workSpace.cast::<[u32; HIST_WKSP_SIZE_U32]>() };
-
+        let workSpace = zeroed_workspace(workSpace)?;
         return HIST_count_wksp_array(count, maxSymbolValuePtr, source, workSpace);
     }
 
     // this path may not touch the workspace at all, so leave the zeroing to it
     *maxSymbolValuePtr = u8::MAX;
-    HIST_countFast_wksp(count, maxSymbolValuePtr, source, workSpace, workSpaceSize)
+    HIST_countFast_wksp(count, maxSymbolValuePtr, source, workSpace)
 }
 
 /// Same as [`HIST_count_wksp`], but taking the scratch buffer as an array.

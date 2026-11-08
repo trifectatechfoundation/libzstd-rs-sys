@@ -402,8 +402,7 @@ unsafe fn ZSTD_estimateSubBlockSize_literal(
                 core::slice::from_raw_parts_mut(countWksp.cast(), HUF_SYMBOLVALUE_MAX as usize + 1),
                 &mut maxSymbolValue,
                 literals,
-                histWksp,
-                histWkspSize,
+                core::slice::from_raw_parts_mut(histWksp.cast(), histWkspSize / size_of::<u32>()),
             )
             .is_err()
             {
@@ -443,8 +442,7 @@ unsafe fn ZSTD_estimateSubBlockSize_symbolType(
         core::slice::from_raw_parts_mut(countWksp.cast(), usize::from(max) + 1),
         &mut max,
         codeTable,
-        histWksp,
-        histWkspSize,
+        core::slice::from_raw_parts_mut(histWksp.cast(), histWkspSize / size_of::<u32>()),
     )
     .expect("can't fail");
     // `HIST_countFast_wksp` has filled every entry of the count table up to `max`.

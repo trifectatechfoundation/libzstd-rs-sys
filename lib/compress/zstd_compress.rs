@@ -3822,8 +3822,10 @@ unsafe fn ZSTD_buildSequencesStatistics(
         core::slice::from_raw_parts_mut(countWorkspace.cast(), usize::from(max) + 1),
         &mut max,
         seqStorePtr.llCodes(),
-        entropyWorkspace,
-        entropyWkspSize,
+        core::slice::from_raw_parts_mut(
+            entropyWorkspace.cast(),
+            entropyWkspSize / size_of::<u32>(),
+        ),
     )
     .expect("can't fail") as usize;
     // `HIST_countFast_wksp` has filled every entry of the count table up to `max`.
@@ -3868,8 +3870,10 @@ unsafe fn ZSTD_buildSequencesStatistics(
         core::slice::from_raw_parts_mut(countWorkspace.cast(), usize::from(max_0) + 1),
         &mut max_0,
         seqStorePtr.ofCodes(),
-        entropyWorkspace,
-        entropyWkspSize,
+        core::slice::from_raw_parts_mut(
+            entropyWorkspace.cast(),
+            entropyWkspSize / size_of::<u32>(),
+        ),
     )
     .expect("can't fail") as usize;
     // `HIST_countFast_wksp` has filled every entry of the count table up to `max_0`.
@@ -3920,8 +3924,10 @@ unsafe fn ZSTD_buildSequencesStatistics(
         core::slice::from_raw_parts_mut(countWorkspace.cast(), usize::from(max_1) + 1),
         &mut max_1,
         seqStorePtr.mlCodes(),
-        entropyWorkspace,
-        entropyWkspSize,
+        core::slice::from_raw_parts_mut(
+            entropyWorkspace.cast(),
+            entropyWkspSize / size_of::<u32>(),
+        ),
     )
     .expect("can't fail") as usize;
     // `HIST_countFast_wksp` has filled every entry of the count table up to `max_1`.
@@ -4787,8 +4793,7 @@ unsafe fn ZSTD_buildBlockEntropyStats_literals(
         core::slice::from_raw_parts_mut(countWksp.cast(), HUF_SYMBOLVALUE_MAX as usize + 1),
         &mut maxSymbolValue,
         src,
-        nodeWksp as *mut core::ffi::c_void,
-        nodeWkspSize,
+        core::slice::from_raw_parts_mut(nodeWksp.cast(), nodeWkspSize / size_of::<u32>()),
     )? as usize;
     if largest == src.len() {
         // only one literal symbol
@@ -4994,8 +4999,7 @@ unsafe fn ZSTD_estimateBlockSize_literal(
                 core::slice::from_raw_parts_mut(countWksp.cast(), HUF_SYMBOLVALUE_MAX as usize + 1),
                 &mut maxSymbolValue,
                 literals,
-                histWksp,
-                histWkspSize,
+                core::slice::from_raw_parts_mut(histWksp.cast(), histWkspSize / size_of::<u32>()),
             )
             .is_err()
             {
@@ -5040,8 +5044,7 @@ unsafe fn ZSTD_estimateBlockSize_symbolType(
         core::slice::from_raw_parts_mut(countWksp.cast(), usize::from(max) + 1),
         &mut max,
         codeTable,
-        histWksp,
-        histWkspSize,
+        core::slice::from_raw_parts_mut(histWksp.cast(), histWkspSize / size_of::<u32>()),
     )
     .expect("can't fail");
     // `HIST_countFast_wksp` has filled every entry of the count table up to `max`.
