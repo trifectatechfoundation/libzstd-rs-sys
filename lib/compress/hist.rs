@@ -74,11 +74,6 @@ unsafe fn HIST_count_parallel_wksp(
     check: CheckInput,
     workSpace: &mut [u32; 1024],
 ) -> Result<core::ffi::c_uint, Error> {
-    // TEMP: this can probably be removed if we make this function fully safe
-    // Some callers reuse `workSpace`'s memory as `count`: to prevent aliasing issues
-    // with the `&mut` reference, skip writes to `count`.
-    let aliasesWorkSpace = count as *mut u8 == workSpace.as_mut_ptr().cast::<u8>();
-
     let countSize = (usize::from(*maxSymbolValuePtr) + 1) * size_of::<core::ffi::c_uint>();
     let mut max = 0;
 
@@ -89,9 +84,7 @@ unsafe fn HIST_count_parallel_wksp(
 
     // safety checks
     if source.is_empty() {
-        if !aliasesWorkSpace {
-            ptr::write_bytes(count as *mut u8, 0, countSize);
-        }
+        ptr::write_bytes(count as *mut u8, 0, countSize);
         *maxSymbolValuePtr = 0;
         return Ok(0);
     }
@@ -128,9 +121,7 @@ unsafe fn HIST_count_parallel_wksp(
         return Err(Error::maxSymbolValue_tooSmall);
     }
     *maxSymbolValuePtr = maxSymbolValue;
-    if !aliasesWorkSpace {
-        core::ptr::copy(workSpace.as_ptr().cast::<u8>(), count as *mut u8, countSize);
-    }
+    core::ptr::copy_nonoverlapping(workSpace.as_ptr().cast::<u8>(), count as *mut u8, countSize);
 
     Ok(max)
 }
