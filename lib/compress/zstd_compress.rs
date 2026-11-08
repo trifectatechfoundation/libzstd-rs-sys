@@ -4783,8 +4783,13 @@ unsafe fn ZSTD_buildBlockEntropyStats_literals(
     }
 
     // Scan input and build symbol stats
-    let largest =
-        HIST_count_wksp(countWksp, &mut maxSymbolValue, src, workspace, wkspSize)? as usize;
+    let largest = HIST_count_wksp(
+        countWksp,
+        &mut maxSymbolValue,
+        src,
+        nodeWksp as *mut core::ffi::c_void,
+        nodeWkspSize,
+    )? as usize;
     if largest == src.len() {
         // only one literal symbol
         hufMetadata.hType = SymbolEncodingType::Rle;
@@ -4972,6 +4977,9 @@ unsafe fn ZSTD_estimateBlockSize_literal(
     writeEntropy: bool,
 ) -> usize {
     let countWksp = workspace as *mut core::ffi::c_uint;
+    let countWkspSize = (HUF_SYMBOLVALUE_MAX as usize + 1) * size_of::<core::ffi::c_uint>();
+    let histWksp = workspace.wrapping_byte_add(countWkspSize);
+    let histWkspSize = wkspSize.saturating_sub(countWkspSize);
     let mut maxSymbolValue = HUF_SYMBOLVALUE_MAX_U8;
     let literalSectionHeaderSize = 3
         + usize::from(literals.len() >= (1 << 10))
@@ -4986,8 +4994,8 @@ unsafe fn ZSTD_estimateBlockSize_literal(
                 countWksp,
                 &mut maxSymbolValue,
                 literals,
-                workspace,
-                wkspSize,
+                histWksp,
+                histWkspSize,
             )
             .is_err()
             {
@@ -5023,9 +5031,13 @@ unsafe fn ZSTD_estimateBlockSize_symbolType(
     wkspSize: usize,
 ) -> usize {
     let countWksp = workspace as *mut core::ffi::c_uint;
+    let countWkspSize = (MaxSeq + 1) * size_of::<core::ffi::c_uint>();
+    let histWksp = workspace.wrapping_byte_add(countWkspSize);
+    let histWkspSize = wkspSize.saturating_sub(countWkspSize);
     let mut max = maxCode;
 
-    HIST_countFast_wksp(countWksp, &mut max, codeTable, workspace, wkspSize).expect("can't fail");
+    HIST_countFast_wksp(countWksp, &mut max, codeTable, histWksp, histWkspSize)
+        .expect("can't fail");
     // `HIST_countFast_wksp` has filled every entry of the count table up to `max`.
     let count = core::slice::from_raw_parts(countWksp, usize::from(max) + 1);
     let mut cSymbolTypeSizeEstimateInBits = match encodingType {
