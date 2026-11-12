@@ -51,11 +51,15 @@ jobs:
         run: |
           . "$HOME/.cargo/env"
           cargo --version
-          cargo build --target ${{matrix.target}} -p test-libzstd-rs-sys --release --examples
-          cp target/${{matrix.target}}/release/examples/decompress .
-          cp target/${{matrix.target}}/release/examples/compress .
+          CC=gcc cargo build --target ${{matrix.target}} -p test-libzstd-rs-sys --release --examples
+          cp target/${{matrix.target}}/release/examples/decompress decompress-gcc
+          cp target/${{matrix.target}}/release/examples/compress compress-gcc
+          cargo clean
+          CC=clang cargo build --target ${{matrix.target}} -p test-libzstd-rs-sys --release --examples
+          cp target/${{matrix.target}}/release/examples/decompress decompress-clang
+          cp target/${{matrix.target}}/release/examples/compress compress-clang
       - name: Benchmark
-        uses: trifectatechfoundation/benchmarker-action@d5bf2864d0d1b39716caeb5714bb9150d4149a03
+        uses: trifectatechfoundation/benchmarker-action@main
         with:
           deploy-key: "${{ secrets.BENCH_DATA_DEPLOY_KEY }}"
           bench-repo: "git@github.com:trifectatechfoundation/libzstd-rs-sys-bench.git"
