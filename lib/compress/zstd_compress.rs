@@ -8923,11 +8923,10 @@ unsafe fn ZSTD_compressSequences_internal(
     cctx: *mut ZSTD_CCtx,
     mut dst: &mut [MaybeUninit<u8>],
     inSeqs: &[ZSTD_Sequence],
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> Result<usize, Error> {
     let mut cSize = 0usize;
-    let mut remaining = srcSize;
+    let mut remaining = src;
     let mut seqPos = {
         ZSTD_SequencePosition {
             idx: 0,
@@ -8936,11 +8935,10 @@ unsafe fn ZSTD_compressSequences_internal(
         }
     };
 
-    let mut ip = src as *const u8;
     let sequenceCopier = ZSTD_selectSequenceCopier((*cctx).appliedParams.blockDelimiters);
 
     // Special case: empty frame
-    if remaining == 0 {
+    if remaining.is_empty() {
         let cBlockHeader24 = 1u32.wrapping_add((BlockType::Raw as u32) << 1);
         if dst.len() < 4 {
             return Err(Error::dstSize_tooSmall);
@@ -8950,34 +8948,34 @@ unsafe fn ZSTD_compressSequences_internal(
         cSize = cSize.wrapping_add(ZSTD_BLOCKHEADERSIZE);
     }
 
-    while remaining != 0 {
+    while !remaining.is_empty() {
         let mut blockSize = determine_blockSize(
             (*cctx).appliedParams.blockDelimiters,
             (*cctx).blockSizeMax,
-            remaining,
+            remaining.len(),
             inSeqs,
             seqPos,
         )?;
-        let lastBlock = blockSize == remaining;
+        let lastBlock = blockSize == remaining.len();
         ZSTD_resetSeqStore(&mut (*cctx).seqStore);
 
         blockSize = sequenceCopier(
             cctx,
             &mut seqPos,
             inSeqs,
-            core::slice::from_raw_parts(ip, blockSize),
+            &remaining[..blockSize],
             (*cctx).appliedParams.searchForExternalRepcodes,
         )?;
+        let block = &remaining[..blockSize];
 
         // If blocks are too small, emit as a nocompress block
         if blockSize < MIN_CBLOCK_SIZE + ZSTD_BLOCKHEADERSIZE + 1 + 1 {
             let cBlockSize =
-                ZSTD_noCompressBlock(dst, ip as *const core::ffi::c_void, blockSize, lastBlock)?;
+                ZSTD_noCompressBlock(dst, block.as_ptr().cast(), block.len(), lastBlock)?;
 
             cSize = cSize.wrapping_add(cBlockSize);
-            ip = ip.add(blockSize);
             dst = &mut dst[cBlockSize..];
-            remaining = remaining.wrapping_sub(blockSize);
+            remaining = &remaining[blockSize..];
         } else {
             let Some((header, body)) = dst.split_first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>() else {
                 return Err(Error::dstSize_tooSmall);
@@ -8988,17 +8986,14 @@ unsafe fn ZSTD_compressSequences_internal(
                 &mut (*(*cctx).blockState.nextCBlock).entropy,
                 &(*cctx).appliedParams,
                 body,
-                blockSize,
+                block.len(),
                 &mut *(*cctx)
                     .tmpWorkspace
                     .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
                 (*cctx).bmi2 != 0,
             )?;
 
-            if (*cctx).isFirstBlock == 0
-                && ZSTD_maybeRLE(&(*cctx).seqStore)
-                && ZSTD_isRLE(core::slice::from_raw_parts(ip, blockSize))
-            {
+            if (*cctx).isFirstBlock == 0 && ZSTD_maybeRLE(&(*cctx).seqStore) && ZSTD_isRLE(block) {
                 // Note: don't emit the first block as RLE even if it qualifies because
                 // doing so will cause the decoder (cli <= v1.4.3 only) to throw an (invalid) error
                 // "should consume all input error."
@@ -9007,9 +9002,9 @@ unsafe fn ZSTD_compressSequences_internal(
 
             let cBlockSize = if compressedSeqsSize == 0 {
                 // ZSTD_noCompressBlock writes the block header as well
-                ZSTD_noCompressBlock(dst, ip as *const core::ffi::c_void, blockSize, lastBlock)?
+                ZSTD_noCompressBlock(dst, block.as_ptr().cast(), block.len(), lastBlock)?
             } else if compressedSeqsSize == 1 {
-                ZSTD_rleCompressBlock(dst, *ip, blockSize, lastBlock)?
+                ZSTD_rleCompressBlock(dst, block[0], block.len(), lastBlock)?
             } else {
                 // Error checking and repcodes update
                 (*cctx).blockState.confirm_repcodes_and_entropy_tables();
@@ -9033,9 +9028,8 @@ unsafe fn ZSTD_compressSequences_internal(
             if lastBlock {
                 break;
             }
-            ip = ip.add(blockSize);
             dst = &mut dst[cBlockSize..];
-            remaining = remaining.wrapping_sub(blockSize);
+            remaining = &remaining[blockSize..];
             (*cctx).isFirstBlock = 0;
         }
     }
@@ -9074,11 +9068,13 @@ pub unsafe extern "C" fn ZSTD_compressSequences(
     dst = &mut dst[frameHeaderSize..];
     cSize = cSize.wrapping_add(frameHeaderSize);
 
-    if (*cctx).appliedParams.fParams.checksumFlag != 0 && srcSize != 0 {
-        ZSTD_XXH64_update_slice(
-            &mut (*cctx).xxhState,
-            core::slice::from_raw_parts(src as *const u8, srcSize),
-        );
+    let src = if src.is_null() || srcSize == 0 {
+        &[]
+    } else {
+        core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
+    };
+    if (*cctx).appliedParams.fParams.checksumFlag != 0 && !src.is_empty() {
+        ZSTD_XXH64_update_slice(&mut (*cctx).xxhState, src);
     }
 
     // Now generate compressed blocks
@@ -9087,7 +9083,7 @@ pub unsafe extern "C" fn ZSTD_compressSequences(
     } else {
         core::slice::from_raw_parts(inSeqs, inSeqsSize)
     };
-    let cBlocksSize = match ZSTD_compressSequences_internal(cctx, dst, inSeqs, src, srcSize) {
+    let cBlocksSize = match ZSTD_compressSequences_internal(cctx, dst, inSeqs, src) {
         Ok(cBlocksSize) => cBlocksSize,
         Err(err) => return err.to_error_code(),
     };
