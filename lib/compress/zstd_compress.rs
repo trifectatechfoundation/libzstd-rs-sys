@@ -5267,13 +5267,11 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
     dRep: &mut RepCodes,
     cRep: &mut RepCodes,
     dst: &mut [MaybeUninit<u8>],
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
     lastBlock: bool,
     isPartition: bool,
 ) -> Result<usize, Error> {
     let rleMaxLength = 25;
-    let ip = src as *const u8;
 
     // In case of an RLE or raw block, the simulated decompression repcode history must be reset
     let dRepOriginal = *dRep;
@@ -5297,17 +5295,14 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
         &mut (*(*zc).blockState.nextCBlock).entropy,
         &(*zc).appliedParams,
         body,
-        srcSize,
+        src.len(),
         &mut *(*zc)
             .tmpWorkspace
             .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
         (*zc).bmi2 != 0,
     )?;
 
-    if (*zc).isFirstBlock == 0
-        && cSeqsSize < rleMaxLength as usize
-        && ZSTD_isRLE(core::slice::from_raw_parts(src.cast::<u8>(), srcSize))
-    {
+    if (*zc).isFirstBlock == 0 && cSeqsSize < rleMaxLength as usize && ZSTD_isRLE(src) {
         // We don't want to emit our first block as a RLE even if it qualifies because
         // doing so will cause the decoder (cli only) to throw a "should consume all input error."
         // This is only an issue for zstd <= v1.4.3
@@ -5323,14 +5318,14 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
 
     let cSize: usize;
     if cSeqsSize == 0 {
-        cSize = ZSTD_noCompressBlock(dst, ip as *const core::ffi::c_void, srcSize, lastBlock)?;
+        cSize = ZSTD_noCompressBlock(dst, src.as_ptr().cast(), src.len(), lastBlock)?;
         *dRep = dRepOriginal; // reset simulated decompression repcode history
     } else if cSeqsSize == 1 {
-        cSize = ZSTD_rleCompressBlock(dst, *ip, srcSize, lastBlock)?;
+        cSize = ZSTD_rleCompressBlock(dst, src[0], src.len(), lastBlock)?;
         *dRep = dRepOriginal; // reset simulated decompression repcode history
     } else {
         (*zc).blockState.confirm_repcodes_and_entropy_tables();
-        writeBlockHeader(header, cSeqsSize, srcSize, lastBlock);
+        writeBlockHeader(header, cSeqsSize, src.len(), lastBlock);
         cSize = ZSTD_BLOCKHEADERSIZE.wrapping_add(cSeqsSize);
     }
 
@@ -5451,8 +5446,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
             &mut dRep,
             &mut cRep,
             dst,
-            src.as_ptr().cast(),
-            src.len(),
+            src,
             lastBlock,
             false,
         );
@@ -5485,8 +5479,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
             &mut dRep,
             &mut cRep,
             dst,
-            chunk.as_ptr().cast(),
-            chunk.len(),
+            chunk,
             lastBlockEntireSrc,
             true,
         )?;
