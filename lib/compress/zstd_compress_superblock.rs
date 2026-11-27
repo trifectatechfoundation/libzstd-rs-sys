@@ -624,8 +624,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
     entropyMetadata: &ZSTD_entropyCTablesMetadata_t,
     cctxParams: &ZSTD_CCtx_params,
     mut dst: &mut [MaybeUninit<u8>],
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
     bmi2: bool,
     lastBlock: bool,
     workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
@@ -637,8 +636,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
     let lend: *const u8 = seqStorePtr.lit;
     let nbLiterals = lend.offset_from_unsigned(lstart);
     let mut literals = core::slice::from_raw_parts(lstart, nbLiterals);
-    let mut ip = src as *const u8;
-    let iend = ip.add(srcSize);
+    let mut remaining = src;
     let dstCapacity = dst.len();
     let mut llCodes = core::slice::from_raw_parts(seqStorePtr.llCode, nbSeqs);
     let mut mlCodes = core::slice::from_raw_parts(seqStorePtr.mlCode, nbSeqs);
@@ -675,8 +673,8 @@ unsafe fn ZSTD_compressSubBlock_multi(
         let mut blockBudgetSupp = 0;
         let avgBlockBudget = ebs.estBlockSize * BYTESCALE / nbSubBlocks;
         // simplification: if estimates states that the full superblock doesn't compress, just bail out immediately
-        // this will result in the production of a single uncompressed block covering srcSize.
-        if ebs.estBlockSize > srcSize {
+        // this will result in the production of a single uncompressed block covering `src`.
+        if ebs.estBlockSize > src.len() {
             return Ok(0);
         }
 
@@ -721,7 +719,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
 
             // check compressibility, update state components
             if cSize > 0 && cSize < decompressedSize {
-                ip = ip.add(decompressedSize);
+                remaining = &remaining[decompressedSize..];
                 literals = &literals[litSize..];
                 dst = &mut dst[cSize..];
                 llCodes = &llCodes[seqCount..];
@@ -767,7 +765,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
 
     // update pointers, the nb of literals borrowed from next sequence must be preserved
     if cSize_0 > 0 && cSize_0 < decompressedSize_0 {
-        ip = ip.add(decompressedSize_0);
+        remaining = &remaining[decompressedSize_0..];
         dst = &mut dst[cSize_0..];
 
         // Entropy only needs to be written once
@@ -793,10 +791,10 @@ unsafe fn ZSTD_compressSubBlock_multi(
         return Ok(0);
     }
 
-    if ip < iend {
+    if !remaining.is_empty() {
         // some data left: last part of the block sent uncompressed
-        let rSize = iend.offset_from_unsigned(ip);
-        let cSize_1 = ZSTD_noCompressBlock(dst, ip as *const core::ffi::c_void, rSize, lastBlock)?;
+        let cSize_1 =
+            ZSTD_noCompressBlock(dst, remaining.as_ptr().cast(), remaining.len(), lastBlock)?;
         dst = &mut dst[cSize_1..];
 
         // We have to regenerate the repcodes because we've skipped some sequences
@@ -842,8 +840,7 @@ pub unsafe fn ZSTD_compressSuperBlock(
         &entropyMetadata,
         &(*zc).appliedParams,
         dst,
-        src.as_ptr().cast(),
-        src.len(),
+        src,
         (*zc).bmi2 != 0,
         lastBlock,
         &mut *(*zc)
