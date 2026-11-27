@@ -5633,13 +5633,19 @@ unsafe fn ZSTD_compressBlock_targetCBlockSize_body(
 unsafe fn ZSTD_compressBlock_targetCBlockSize(
     zc: *mut ZSTD_CCtx,
     dst: &mut [MaybeUninit<u8>],
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
     lastBlock: bool,
 ) -> Result<usize, Error> {
-    let bss = ZSTD_buildSeqStore(zc, src, srcSize)?;
+    let bss = ZSTD_buildSeqStore(zc, src.as_ptr().cast(), src.len())?;
 
-    let cSize = ZSTD_compressBlock_targetCBlockSize_body(zc, dst, src, srcSize, bss, lastBlock)?;
+    let cSize = ZSTD_compressBlock_targetCBlockSize_body(
+        zc,
+        dst,
+        src.as_ptr().cast(),
+        src.len(),
+        bss,
+        lastBlock,
+    )?;
 
     (*(*zc).blockState.prevCBlock)
         .entropy
@@ -5788,13 +5794,7 @@ unsafe fn ZSTD_compress_frameChunk(
 
         let mut cSize: usize;
         if (*cctx).appliedParams.use_target_cblock_size() {
-            cSize = ZSTD_compressBlock_targetCBlockSize(
-                cctx,
-                dst,
-                block.as_ptr().cast(),
-                block.len(),
-                lastBlock,
-            )?;
+            cSize = ZSTD_compressBlock_targetCBlockSize(cctx, dst, block, lastBlock)?;
         } else if (*cctx).appliedParams.block_splitter_enabled() {
             cSize = ZSTD_compressBlock_splitBlock(
                 cctx,
