@@ -819,8 +819,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
 pub unsafe fn ZSTD_compressSuperBlock(
     zc: *mut ZSTD_CCtx,
     dst: &mut [MaybeUninit<u8>],
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
     lastBlock: bool,
 ) -> Result<usize, Error> {
     let mut entropyMetadata = ZSTD_entropyCTablesMetadata_t::default();
@@ -843,8 +842,8 @@ pub unsafe fn ZSTD_compressSuperBlock(
         &entropyMetadata,
         &(*zc).appliedParams,
         dst,
-        src,
-        srcSize,
+        src.as_ptr().cast(),
+        src.len(),
         (*zc).bmi2 != 0,
         lastBlock,
         &mut *(*zc)
