@@ -519,24 +519,23 @@ pub type ZSTD_BlockCompressor_f =
 #[inline]
 pub unsafe fn ZSTD_noCompressBlock(
     dst: &mut [MaybeUninit<u8>],
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
     lastBlock: bool,
 ) -> Result<usize, Error> {
     let cBlockHeader24 = u32::from(lastBlock)
         .wrapping_add((BlockType::Raw as u32) << 1)
-        .wrapping_add((srcSize << 3) as u32);
-    if srcSize.wrapping_add(ZSTD_BLOCKHEADERSIZE) > dst.len() {
+        .wrapping_add((src.len() << 3) as u32);
+    if src.len().wrapping_add(ZSTD_BLOCKHEADERSIZE) > dst.len() {
         return Err(Error::dstSize_tooSmall);
     }
     let [b0, b1, b2, _] = cBlockHeader24.to_le_bytes();
     dst[..ZSTD_BLOCKHEADERSIZE].write_copy_of_slice(&[b0, b1, b2]);
     core::ptr::copy_nonoverlapping(
-        src.cast::<u8>(),
+        src.as_ptr(),
         dst[ZSTD_BLOCKHEADERSIZE..].as_mut_ptr().cast::<u8>(),
-        srcSize,
+        src.len(),
     );
-    Ok(ZSTD_BLOCKHEADERSIZE.wrapping_add(srcSize))
+    Ok(ZSTD_BLOCKHEADERSIZE.wrapping_add(src.len()))
 }
 
 /// In 32-bit mode: we want to avoid crossing the 2 GB limit,

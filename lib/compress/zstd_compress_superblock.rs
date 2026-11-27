@@ -793,8 +793,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
 
     if !remaining.is_empty() {
         // some data left: last part of the block sent uncompressed
-        let cSize_1 =
-            ZSTD_noCompressBlock(dst, remaining.as_ptr().cast(), remaining.len(), lastBlock)?;
+        let cSize_1 = ZSTD_noCompressBlock(dst, remaining, lastBlock)?;
         dst = &mut dst[cSize_1..];
 
         // We have to regenerate the repcodes because we've skipped some sequences
