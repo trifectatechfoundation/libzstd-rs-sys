@@ -5424,13 +5424,12 @@ unsafe fn ZSTD_deriveBlockSplits(
 unsafe fn ZSTD_compressBlock_splitBlock_internal(
     zc: *mut ZSTD_CCtx,
     mut dst: &mut [MaybeUninit<u8>],
-    src: *const core::ffi::c_void,
-    blockSize: usize,
+    src: &[u8],
     lastBlock: bool,
     nbSeq: usize,
 ) -> Result<usize, Error> {
     let mut cSize = 0usize;
-    let mut ip = src as *const u8;
+    let mut remaining = src;
     let mut srcBytesTotal = 0usize;
     let partitions = &mut (*zc).blockSplitCtx.partitions;
     let nextSeqStore: &mut SeqStore_t = &mut (*zc).blockSplitCtx.nextSeqStore;
@@ -5452,8 +5451,8 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
             &mut dRep,
             &mut cRep,
             dst,
-            ip as *const core::ffi::c_void,
-            blockSize,
+            src.as_ptr().cast(),
+            src.len(),
             lastBlock,
             false,
         );
@@ -5468,7 +5467,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
         srcBytesTotal = srcBytesTotal.wrapping_add(srcBytes);
         if lastPartition {
             // This is the final partition, need to account for possible last literals
-            srcBytes = srcBytes.wrapping_add(blockSize.wrapping_sub(srcBytesTotal));
+            srcBytes = srcBytes.wrapping_add(src.len().wrapping_sub(srcBytesTotal));
             lastBlockEntireSrc = lastBlock;
         } else {
             ZSTD_deriveSeqStoreChunk(
@@ -5479,19 +5478,20 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
             );
         }
 
+        let (chunk, rest) = remaining.split_at(srcBytes);
         let cSizeChunk = ZSTD_compressSeqStore_singleBlock(
             zc,
             currSeqStore,
             &mut dRep,
             &mut cRep,
             dst,
-            ip as *const core::ffi::c_void,
-            srcBytes,
+            chunk.as_ptr().cast(),
+            chunk.len(),
             lastBlockEntireSrc,
             true,
         )?;
 
-        ip = ip.add(srcBytes);
+        remaining = rest;
         dst = &mut dst[cSizeChunk..];
         cSize = cSize.wrapping_add(cSizeChunk);
         *currSeqStore = *nextSeqStore;
@@ -5524,14 +5524,7 @@ unsafe fn ZSTD_compressBlock_splitBlock(
     }
 
     let nbSeq = ((*zc).seqStore.sequences).offset_from_unsigned((*zc).seqStore.sequencesStart);
-    ZSTD_compressBlock_splitBlock_internal(
-        zc,
-        dst,
-        src.as_ptr().cast(),
-        src.len(),
-        lastBlock,
-        nbSeq,
-    )
+    ZSTD_compressBlock_splitBlock_internal(zc, dst, src, lastBlock, nbSeq)
 }
 
 unsafe fn ZSTD_compressBlock_internal(
