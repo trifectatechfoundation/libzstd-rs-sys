@@ -4305,24 +4305,19 @@ unsafe fn ZSTD_validateSeqStore(seqStore: &SeqStore_t, cParams: &ZSTD_compressio
     }
 }
 
-unsafe fn ZSTD_buildSeqStore(
-    zc: *mut ZSTD_CCtx,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
-) -> Result<BuildSeqStore, Error> {
+unsafe fn ZSTD_buildSeqStore(zc: *mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqStore, Error> {
     let ms: &mut ZSTD_MatchState_t = &mut (*zc).blockState.matchState;
     ZSTD_assertEqualCParams((*zc).appliedParams.cParams, ms.cParams);
-    if srcSize < MIN_CBLOCK_SIZE + ZSTD_BLOCKHEADERSIZE + 1 + 1 {
+    if src.len() < MIN_CBLOCK_SIZE + ZSTD_BLOCKHEADERSIZE + 1 + 1 {
         if (*zc).appliedParams.cParams.strategy >= ZSTD_btopt {
-            ZSTD_ldm_skipRawSeqStoreBytes(&mut (*zc).externSeqStore, srcSize);
+            ZSTD_ldm_skipRawSeqStoreBytes(&mut (*zc).externSeqStore, src.len());
         } else {
             RawSeqStoreMut::new(&mut (*zc).externSeqStore)
-                .skip_sequences(srcSize, (*zc).appliedParams.cParams.minMatch);
+                .skip_sequences(src.len(), (*zc).appliedParams.cParams.minMatch);
         }
-        // don't even attempt compression below a certain srcSize
+        // don't even attempt compression below a certain `src` length
         return Ok(BuildSeqStore::NoCompress);
     }
-    let src = core::slice::from_raw_parts(src.cast::<u8>(), srcSize);
     ZSTD_resetSeqStore(&mut (*zc).seqStore);
     // required for optimal parser to read stats from dictionary
     ms.opt.symbolCosts = &mut (*(*zc).blockState.prevCBlock).entropy;
@@ -4392,7 +4387,7 @@ unsafe fn ZSTD_buildSeqStore(
             (*zc).extSeqBuf,
             (*zc).extSeqBufCapacity,
             src.as_ptr().cast(),
-            srcSize,
+            src.len(),
             core::ptr::null(),
             0,
             (*zc).appliedParams.compressionLevel,
@@ -4402,7 +4397,7 @@ unsafe fn ZSTD_buildSeqStore(
         match ZSTD_postProcessSequenceProducerResult(
             core::slice::from_raw_parts_mut((*zc).extSeqBuf.cast(), (*zc).extSeqBufCapacity),
             nbExternalSeqs,
-            srcSize,
+            src.len(),
         ) {
             // Return early if there is no error, since we don't need to worry about last literals
             Ok(nbPostProcessedSeqs) => {
@@ -4413,7 +4408,7 @@ unsafe fn ZSTD_buildSeqStore(
                 };
                 let extSeqs = core::slice::from_raw_parts((*zc).extSeqBuf, nbPostProcessedSeqs);
                 let seqLenSum = ZSTD_fastSequenceLengthSum(extSeqs);
-                if seqLenSum > srcSize {
+                if seqLenSum > src.len() {
                     return Err(Error::externalSequences_invalid);
                 }
                 ZSTD_transferSequences_wBlockDelim(
@@ -5502,7 +5497,7 @@ unsafe fn ZSTD_compressBlock_splitBlock(
     src: &[u8],
     lastBlock: bool,
 ) -> Result<usize, Error> {
-    let bss = ZSTD_buildSeqStore(zc, src.as_ptr().cast(), src.len())?;
+    let bss = ZSTD_buildSeqStore(zc, src)?;
 
     if bss == BuildSeqStore::NoCompress {
         (*(*zc).blockState.prevCBlock)
@@ -5531,7 +5526,7 @@ unsafe fn ZSTD_compressBlock_internal(
     // Finding the real threshold needs further investigation.
     let rleMaxLength = 25;
 
-    let bss = ZSTD_buildSeqStore(zc, src.as_ptr().cast(), src.len())?;
+    let bss = ZSTD_buildSeqStore(zc, src)?;
 
     let mut cSize: usize;
     if bss == BuildSeqStore::NoCompress {
@@ -5626,7 +5621,7 @@ unsafe fn ZSTD_compressBlock_targetCBlockSize(
     src: &[u8],
     lastBlock: bool,
 ) -> Result<usize, Error> {
-    let bss = ZSTD_buildSeqStore(zc, src.as_ptr().cast(), src.len())?;
+    let bss = ZSTD_buildSeqStore(zc, src)?;
 
     let cSize = ZSTD_compressBlock_targetCBlockSize_body(zc, dst, src, bss, lastBlock)?;
 
