@@ -5531,17 +5531,15 @@ unsafe fn ZSTD_compressBlock_splitBlock(
 unsafe fn ZSTD_compressBlock_internal(
     zc: *mut ZSTD_CCtx,
     dst: &mut [MaybeUninit<u8>],
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
     frame: bool,
 ) -> Result<usize, Error> {
     // This is an estimated upper bound for the length of an rle block.
     // This isn't the actual upper bound.
     // Finding the real threshold needs further investigation.
     let rleMaxLength = 25;
-    let ip = src as *const u8;
 
-    let bss = ZSTD_buildSeqStore(zc, src, srcSize)?;
+    let bss = ZSTD_buildSeqStore(zc, src.as_ptr().cast(), src.len())?;
 
     let mut cSize: usize;
     if bss == BuildSeqStore::NoCompress {
@@ -5567,7 +5565,7 @@ unsafe fn ZSTD_compressBlock_internal(
             &mut (*(*zc).blockState.nextCBlock).entropy,
             &(*zc).appliedParams,
             dst,
-            srcSize,
+            src.len(),
             &mut *(*zc)
                 .tmpWorkspace
                 .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
@@ -5577,13 +5575,9 @@ unsafe fn ZSTD_compressBlock_internal(
         // We don't want to emit our first block as a RLE even if it qualifies because
         // doing so will cause the decoder (cli only) to throw a "should consume all input error."
         // This is only an issue for zstd <= v1.4.3
-        if frame
-            && (*zc).isFirstBlock == 0
-            && cSize < rleMaxLength as usize
-            && ZSTD_isRLE(core::slice::from_raw_parts(ip, srcSize))
-        {
+        if frame && (*zc).isFirstBlock == 0 && cSize < rleMaxLength as usize && ZSTD_isRLE(src) {
             cSize = 1;
-            dst[0].write(*ip);
+            dst[0].write(src[0]);
         }
     }
     if cSize > 1 {
@@ -5811,8 +5805,7 @@ unsafe fn ZSTD_compress_frameChunk(
             )?;
         } else {
             let (header, body) = dst.split_first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>().unwrap();
-            cSize =
-                ZSTD_compressBlock_internal(cctx, body, block.as_ptr().cast(), block.len(), true)?;
+            cSize = ZSTD_compressBlock_internal(cctx, body, block, true)?;
             if cSize == 0 {
                 cSize = ZSTD_noCompressBlock(dst, block.as_ptr().cast(), block.len(), lastBlock)?;
             } else {
@@ -6047,15 +6040,11 @@ pub(crate) unsafe fn ZSTD_compressContinue_internal(
         );
     }
 
+    let src = core::slice::from_raw_parts(src.cast::<u8>(), srcSize);
     let cSize = if frame {
-        ZSTD_compress_frameChunk(
-            cctx,
-            dst,
-            core::slice::from_raw_parts(src.cast(), srcSize),
-            lastFrameChunk,
-        )?
+        ZSTD_compress_frameChunk(cctx, dst, src, lastFrameChunk)?
     } else {
-        ZSTD_compressBlock_internal(cctx, dst, src, srcSize, false)?
+        ZSTD_compressBlock_internal(cctx, dst, src, false)?
     };
     (*cctx).consumedSrcSize =
         ((*cctx).consumedSrcSize).wrapping_add(srcSize as core::ffi::c_ulonglong);
