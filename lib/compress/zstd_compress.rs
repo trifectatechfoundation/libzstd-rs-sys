@@ -5709,22 +5709,14 @@ unsafe fn ZSTD_compressBlock_targetCBlockSize_body(
 
 unsafe fn ZSTD_compressBlock_targetCBlockSize(
     zc: *mut ZSTD_CCtx,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: *const core::ffi::c_void,
     srcSize: usize,
     lastBlock: bool,
 ) -> Result<usize, Error> {
     let bss = ZSTD_buildSeqStore(zc, src, srcSize)?;
 
-    let cSize = ZSTD_compressBlock_targetCBlockSize_body(
-        zc,
-        core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
-        src,
-        srcSize,
-        bss,
-        lastBlock,
-    )?;
+    let cSize = ZSTD_compressBlock_targetCBlockSize_body(zc, dst, src, srcSize, bss, lastBlock)?;
 
     (*(*zc).blockState.prevCBlock)
         .entropy
@@ -5879,8 +5871,7 @@ unsafe fn ZSTD_compress_frameChunk(
         if (*cctx).appliedParams.use_target_cblock_size() {
             cSize = ZSTD_compressBlock_targetCBlockSize(
                 cctx,
-                dst.as_mut_ptr().cast(),
-                dst.len(),
+                dst,
                 ip as *const core::ffi::c_void,
                 blockSize,
                 lastBlock,
