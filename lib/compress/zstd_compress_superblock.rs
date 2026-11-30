@@ -848,8 +848,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
 
 pub unsafe fn ZSTD_compressSuperBlock(
     zc: *mut ZSTD_CCtx,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: *const core::ffi::c_void,
     srcSize: usize,
     lastBlock: bool,
@@ -872,7 +871,7 @@ pub unsafe fn ZSTD_compressSuperBlock(
         (*zc).blockState.nextCBlock,
         &entropyMetadata,
         &(*zc).appliedParams,
-        core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
+        dst,
         src,
         srcSize,
         (*zc).bmi2 != 0,
