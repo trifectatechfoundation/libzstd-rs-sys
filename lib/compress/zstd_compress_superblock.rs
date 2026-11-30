@@ -336,16 +336,18 @@ unsafe fn ZSTD_compressSubBlock(
     seqEntropyWritten: &mut bool,
     lastBlock: bool,
 ) -> Result<usize, Error> {
-    let ostart = dst as *mut u8;
-    let oend = ostart.add(dstCapacity);
-    let mut op = ostart.add(ZSTD_BLOCKHEADERSIZE);
+    let dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
+    let Some((header, mut body)) = dst.split_first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>() else {
+        return Err(Error::dstSize_tooSmall);
+    };
+    let bodyCapacity = body.len();
 
     let cLitSize = ZSTD_compressSubBlock_literal(
         &entropy.huf.CTable,
         &entropyMetadata.hufMetadata,
         literals,
-        op as *mut core::ffi::c_void,
-        oend.offset_from_unsigned(op),
+        body.as_mut_ptr().cast(),
+        body.len(),
         bmi2,
         writeLitEntropy,
         litEntropyWritten,
@@ -353,7 +355,7 @@ unsafe fn ZSTD_compressSubBlock(
     if cLitSize == 0 {
         return Ok(0);
     }
-    op = op.add(cLitSize);
+    body = &mut body[cLitSize..];
 
     let cSeqSize = ZSTD_compressSubBlock_sequences(
         &entropy.fse,
@@ -363,8 +365,8 @@ unsafe fn ZSTD_compressSubBlock(
         mlCode,
         ofCode,
         cctxParams,
-        op as *mut core::ffi::c_void,
-        oend.offset_from_unsigned(op),
+        body.as_mut_ptr().cast(),
+        body.len(),
         bmi2,
         writeSeqEntropy,
         seqEntropyWritten,
@@ -372,16 +374,17 @@ unsafe fn ZSTD_compressSubBlock(
     if cSeqSize == 0 {
         return Ok(0);
     }
-    op = op.add(cSeqSize);
+    body = &mut body[cSeqSize..];
 
     // Write block header
-    let cSize = (op.offset_from_unsigned(ostart)).wrapping_sub(ZSTD_BLOCKHEADERSIZE);
+    let cSize = bodyCapacity - body.len();
     let cBlockHeader24 = u32::from(lastBlock)
         .wrapping_add((BlockType::Compressed as u32) << 1)
         .wrapping_add((cSize << 3) as u32);
-    MEM_writeLE24(ostart as *mut core::ffi::c_void, cBlockHeader24);
+    let [b0, b1, b2, _] = cBlockHeader24.to_le_bytes();
+    header.write_copy_of_slice(&[b0, b1, b2]);
 
-    Ok(op.offset_from_unsigned(ostart))
+    Ok(ZSTD_BLOCKHEADERSIZE + cSize)
 }
 
 unsafe fn ZSTD_estimateSubBlockSize_literal(
