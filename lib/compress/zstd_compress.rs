@@ -710,9 +710,7 @@ use crate::lib::common::huf::{
     CTable, HUF_flags, HUF_repeat, HUF_OPTIMAL_DEPTH_THRESHOLD, HUF_SYMBOLVALUE_MAX,
     HUF_SYMBOLVALUE_MAX_U8, HUF_WORKSPACE_SIZE,
 };
-use crate::lib::common::mem::{
-    MEM_32bits, MEM_readLE32, MEM_writeLE16, MEM_writeLE24, MEM_writeLE32, MEM_writeLE64,
-};
+use crate::lib::common::mem::{MEM_32bits, MEM_readLE32, MEM_writeLE24, MEM_writeLE32};
 use crate::lib::common::pool::ZSTD_threadPool;
 use crate::lib::common::xxhash::{
     XXH64_state_t, ZSTD_XXH64_digest, ZSTD_XXH64_reset, ZSTD_XXH64_update_slice,
@@ -5936,14 +5934,12 @@ unsafe fn ZSTD_compress_frameChunk(
     Ok(written)
 }
 
-unsafe fn ZSTD_writeFrameHeader(
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+fn ZSTD_writeFrameHeader(
+    dst: &mut [MaybeUninit<u8>],
     params: &ZSTD_CCtx_params,
     pledgedSrcSize: u64,
     dictID: u32,
 ) -> Result<usize, Error> {
-    let op = dst as *mut u8;
     let dictIDSizeCodeLength =
         u32::from(dictID > 0) + u32::from(dictID >= 256) + u32::from(dictID >= 65536);
     let dictIDSizeCode = if params.fParams.noDictIDFlag != 0 {
@@ -5969,56 +5965,54 @@ unsafe fn ZSTD_writeFrameHeader(
         .wrapping_add(checksumFlag << 2)
         .wrapping_add(singleSegment << 5)
         .wrapping_add(fcsCode << 6) as u8;
+    let Some(out) = dst.first_chunk_mut::<18>() else {
+        return Err(Error::dstSize_tooSmall);
+    };
     let mut pos = 0usize;
 
-    if dstCapacity < 18 {
-        return Err(Error::dstSize_tooSmall);
-    }
     if params.format == Format::ZSTD_f_zstd1 {
-        MEM_writeLE32(dst, ZSTD_MAGICNUMBER);
+        out[..4].write_copy_of_slice(&ZSTD_MAGICNUMBER.to_le_bytes());
         pos = 4;
     }
-    *op.add(pos) = frameHeaderDescriptionByte;
-    pos = pos.wrapping_add(1);
+    out[pos].write(frameHeaderDescriptionByte);
+    pos += 1;
     if singleSegment == 0 {
-        *op.add(pos) = windowLogByte;
-        pos = pos.wrapping_add(1);
+        out[pos].write(windowLogByte);
+        pos += 1;
     }
     match dictIDSizeCode {
         1 => {
-            *op.add(pos) = dictID as u8;
-            pos = pos.wrapping_add(1);
+            out[pos].write(dictID as u8);
+            pos += 1;
         }
         2 => {
-            MEM_writeLE16(op.add(pos) as *mut core::ffi::c_void, dictID as u16);
-            pos = pos.wrapping_add(2);
+            out[pos..pos + 2].write_copy_of_slice(&(dictID as u16).to_le_bytes());
+            pos += 2;
         }
         3 => {
-            MEM_writeLE32(op.add(pos) as *mut core::ffi::c_void, dictID);
-            pos = pos.wrapping_add(4);
+            out[pos..pos + 4].write_copy_of_slice(&dictID.to_le_bytes());
+            pos += 4;
         }
         _ => {}
     }
     match fcsCode {
         1 => {
-            MEM_writeLE16(
-                op.add(pos) as *mut core::ffi::c_void,
-                pledgedSrcSize.wrapping_sub(256) as u16,
-            );
-            pos = pos.wrapping_add(2);
+            out[pos..pos + 2]
+                .write_copy_of_slice(&(pledgedSrcSize.wrapping_sub(256) as u16).to_le_bytes());
+            pos += 2;
         }
         2 => {
-            MEM_writeLE32(op.add(pos) as *mut core::ffi::c_void, pledgedSrcSize as u32);
-            pos = pos.wrapping_add(4);
+            out[pos..pos + 4].write_copy_of_slice(&(pledgedSrcSize as u32).to_le_bytes());
+            pos += 4;
         }
         3 => {
-            MEM_writeLE64(op.add(pos) as *mut core::ffi::c_void, pledgedSrcSize);
-            pos = pos.wrapping_add(8);
+            out[pos..pos + 8].write_copy_of_slice(&pledgedSrcSize.to_le_bytes());
+            pos += 8;
         }
         _ => {
             if singleSegment != 0 {
-                *op.add(pos) = pledgedSrcSize as u8;
-                pos = pos.wrapping_add(1);
+                out[pos].write(pledgedSrcSize as u8);
+                pos += 1;
             }
         }
     }
@@ -6110,8 +6104,7 @@ pub(crate) unsafe fn ZSTD_compressContinue_internal(
 
     if frame && (*cctx).stage == CompressionStage::Init {
         fhSize = ZSTD_writeFrameHeader(
-            dst.as_mut_ptr().cast(),
-            dst.len(),
+            dst,
             &(*cctx).appliedParams,
             ((*cctx).pledgedSrcSizePlusOne).wrapping_sub(1),
             (*cctx).dictID,
@@ -6818,7 +6811,12 @@ unsafe fn ZSTD_writeEpilogue(
 
     // special case: empty frame
     if (*cctx).stage == CompressionStage::Init {
-        let fhSize = ZSTD_writeFrameHeader(dst, dstCapacity, &(*cctx).appliedParams, 0, 0)?;
+        let fhSize = ZSTD_writeFrameHeader(
+            core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
+            &(*cctx).appliedParams,
+            0,
+            0,
+        )?;
         dstCapacity = dstCapacity.wrapping_sub(fhSize);
         op = op.add(fhSize);
         (*cctx).stage = CompressionStage::Ongoing;
@@ -9174,16 +9172,11 @@ pub unsafe extern "C" fn ZSTD_compressSequences(
     }
 
     // Begin writing output, starting with frame header
-    let frameHeaderSize = match ZSTD_writeFrameHeader(
-        dst.as_mut_ptr().cast(),
-        dst.len(),
-        &(*cctx).appliedParams,
-        srcSize as u64,
-        (*cctx).dictID,
-    ) {
-        Ok(size) => size,
-        Err(err) => return err.to_error_code(),
-    };
+    let frameHeaderSize =
+        match ZSTD_writeFrameHeader(dst, &(*cctx).appliedParams, srcSize as u64, (*cctx).dictID) {
+            Ok(size) => size,
+            Err(err) => return err.to_error_code(),
+        };
     dst = &mut dst[frameHeaderSize..];
     cSize = cSize.wrapping_add(frameHeaderSize);
 
@@ -9586,8 +9579,7 @@ pub unsafe extern "C" fn ZSTD_compressSequencesAndLiterals(
 
     // Begin writing output, starting with frame header
     let frameHeaderSize = match ZSTD_writeFrameHeader(
-        dst.as_mut_ptr().cast(),
-        dst.len(),
+        dst,
         &(*cctx).appliedParams,
         decompressedSize as u64,
         (*cctx).dictID,
