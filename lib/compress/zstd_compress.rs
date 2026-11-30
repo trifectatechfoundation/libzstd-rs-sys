@@ -6076,19 +6076,13 @@ pub fn ZSTD_referenceExternalSequences(
 
 pub(crate) unsafe fn ZSTD_compressContinue_internal(
     cctx: *mut ZSTD_CCtx,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    mut dst: &mut [MaybeUninit<u8>],
     src: *const core::ffi::c_void,
     srcSize: usize,
     frame: bool,
     lastFrameChunk: bool,
 ) -> Result<usize, Error> {
     let ms: &mut ZSTD_MatchState_t = &mut (*cctx).blockState.matchState;
-    let mut dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
-        &mut []
-    } else {
-        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
-    };
     let mut fhSize = 0;
 
     if (*cctx).stage == CompressionStage::Created {
@@ -6156,7 +6150,12 @@ pub unsafe extern "C" fn ZSTD_compressContinue_public(
     src: *const core::ffi::c_void,
     srcSize: usize,
 ) -> usize {
-    match ZSTD_compressContinue_internal(cctx, dst, dstCapacity, src, srcSize, true, false) {
+    let dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
+        &mut []
+    } else {
+        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
+    };
+    match ZSTD_compressContinue_internal(cctx, dst, src, srcSize, true, false) {
         Ok(cSize) => cSize,
         Err(err) => err.to_error_code(),
     }
@@ -6207,7 +6206,12 @@ pub unsafe extern "C" fn ZSTD_compressBlock_deprecated(
         return Error::srcSize_wrong.to_error_code();
     }
 
-    match ZSTD_compressContinue_internal(cctx, dst, dstCapacity, src, srcSize, false, false) {
+    let dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
+        &mut []
+    } else {
+        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
+    };
+    match ZSTD_compressContinue_internal(cctx, dst, src, srcSize, false, false) {
         Ok(cSize) => cSize,
         Err(err) => err.to_error_code(),
     }
@@ -6876,12 +6880,12 @@ pub(crate) unsafe fn ZSTD_compressEnd_internal(
     src: *const core::ffi::c_void,
     srcSize: usize,
 ) -> Result<usize, Error> {
-    let cSize = ZSTD_compressContinue_internal(cctx, dst, dstCapacity, src, srcSize, true, true)?;
     let dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
         &mut []
     } else {
         core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
     };
+    let cSize = ZSTD_compressContinue_internal(cctx, dst, src, srcSize, true, true)?;
     let endResult = ZSTD_writeEpilogue(cctx, &mut dst[cSize..])?;
     // control src size
     if (*cctx).pledgedSrcSizePlusOne != 0
@@ -8093,13 +8097,19 @@ unsafe fn ZSTD_compressStream_generic(
                 } else {
                     (*zcs).blockSizeMax
                 };
-                let cDst = if oSize >= ZSTD_compressBound(iSize)
-                    || (*zcs).appliedParams.outBufferMode == ZSTD_bm_stable
-                {
-                    op as *mut core::ffi::c_void // compress into output buffer, to skip flush stage
+                // Compress into output buffer, to skip flush stage.
+                let intoOutput = oSize >= ZSTD_compressBound(iSize)
+                    || (*zcs).appliedParams.outBufferMode == ZSTD_bm_stable;
+                let cDst = if intoOutput {
+                    op as *mut core::ffi::c_void
                 } else {
                     oSize = (*zcs).outBuffSize;
                     (*zcs).outBuff as *mut core::ffi::c_void
+                };
+                let cDstSlice: &mut [MaybeUninit<u8>] = if cDst.is_null() {
+                    &mut []
+                } else {
+                    core::slice::from_raw_parts_mut(cDst.cast(), oSize)
                 };
                 let cSize = if inputBuffered {
                     let lastBlock = flushMode == ZSTD_e_end && ip == iend;
@@ -8114,8 +8124,7 @@ unsafe fn ZSTD_compressStream_generic(
                     } else {
                         ZSTD_compressContinue_internal(
                             zcs,
-                            cDst,
-                            oSize,
+                            cDstSlice,
                             ((*zcs).inBuff).add((*zcs).inToCompress) as *const core::ffi::c_void,
                             iSize,
                             true,
@@ -8146,8 +8155,7 @@ unsafe fn ZSTD_compressStream_generic(
                     } else {
                         ZSTD_compressContinue_internal(
                             zcs,
-                            cDst,
-                            oSize,
+                            cDstSlice,
                             ip as *const core::ffi::c_void,
                             iSize,
                             true,
@@ -8163,7 +8171,7 @@ unsafe fn ZSTD_compressStream_generic(
                     }
                     cSize
                 };
-                if cDst == op as *mut core::ffi::c_void {
+                if intoOutput {
                     op = op.add(cSize);
                     if (*zcs).frameEnded != 0 {
                         ZSTD_CCtx_reset(zcs, ZSTD_ResetDirective::ZSTD_reset_session_only);
