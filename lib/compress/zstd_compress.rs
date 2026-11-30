@@ -5920,17 +5920,7 @@ unsafe fn ZSTD_compress_frameChunk(
                     lastBlock,
                 )?;
             } else {
-                let cBlockHeader = if cSize == 1 {
-                    u32::from(lastBlock)
-                        .wrapping_add((BlockType::Rle as u32) << 1)
-                        .wrapping_add((blockSize << 3) as u32)
-                } else {
-                    u32::from(lastBlock)
-                        .wrapping_add((BlockType::Compressed as u32) << 1)
-                        .wrapping_add((cSize << 3) as u32)
-                };
-                let [b0, b1, b2, _] = cBlockHeader.to_le_bytes();
-                header.write_copy_of_slice(&[b0, b1, b2]);
+                writeBlockHeader(header, cSize, blockSize, lastBlock);
                 cSize = cSize.wrapping_add(ZSTD_BLOCKHEADERSIZE);
             }
         }
