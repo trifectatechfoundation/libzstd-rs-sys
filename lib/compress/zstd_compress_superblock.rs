@@ -1,3 +1,5 @@
+use core::mem::MaybeUninit;
+
 use crate::lib::common::bitstream::STREAM_ACCUMULATOR_MIN;
 use crate::lib::common::error_private::Error;
 use crate::lib::common::fse::FSE_CTable;
@@ -829,8 +831,10 @@ unsafe fn ZSTD_compressSubBlock_multi(
         // some data left: last part of the block sent uncompressed
         let rSize = iend.offset_from_unsigned(ip);
         let cSize_1 = ZSTD_noCompressBlock(
-            op as *mut core::ffi::c_void,
-            oend.offset_from_unsigned(op),
+            core::slice::from_raw_parts_mut(
+                op.cast::<MaybeUninit<u8>>(),
+                oend.offset_from_unsigned(op),
+            ),
             ip as *const core::ffi::c_void,
             rSize,
             lastBlock,

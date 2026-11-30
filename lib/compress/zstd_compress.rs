@@ -5388,13 +5388,7 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
 
     let cSize: usize;
     if cSeqsSize == 0 {
-        cSize = ZSTD_noCompressBlock(
-            dst.as_mut_ptr().cast(),
-            dst.len(),
-            ip as *const core::ffi::c_void,
-            srcSize,
-            lastBlock,
-        )?;
+        cSize = ZSTD_noCompressBlock(dst, ip as *const core::ffi::c_void, srcSize, lastBlock)?;
         *dRep = dRepOriginal; // reset simulated decompression repcode history
     } else if cSeqsSize == 1 {
         cSize = ZSTD_rleCompressBlock(dst, *ip, srcSize, lastBlock)?;
@@ -5592,7 +5586,7 @@ unsafe fn ZSTD_compressBlock_splitBlock(
         if (*zc).seqCollector.collectSequences != 0 {
             return Err(Error::sequenceProducer_failed);
         }
-        return ZSTD_noCompressBlock(dst.as_mut_ptr().cast(), dst.len(), src, srcSize, lastBlock);
+        return ZSTD_noCompressBlock(dst, src, srcSize, lastBlock);
     }
 
     let nbSeq = ((*zc).seqStore.sequences).offset_from_unsigned((*zc).seqStore.sequencesStart);
@@ -5709,7 +5703,12 @@ unsafe fn ZSTD_compressBlock_targetCBlockSize_body(
 
     // Superblock compression failed, attempt to emit a single no compress block.
     // The decoder will be able to stream this block since it is uncompressed.
-    ZSTD_noCompressBlock(dst, dstCapacity, src, srcSize, lastBlock)
+    ZSTD_noCompressBlock(
+        core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
+        src,
+        srcSize,
+        lastBlock,
+    )
 }
 
 unsafe fn ZSTD_compressBlock_targetCBlockSize(
@@ -5910,8 +5909,7 @@ unsafe fn ZSTD_compress_frameChunk(
             )?;
             if cSize == 0 {
                 cSize = ZSTD_noCompressBlock(
-                    dst.as_mut_ptr().cast(),
-                    dst.len(),
+                    dst,
                     ip as *const core::ffi::c_void,
                     blockSize,
                     lastBlock,
@@ -9096,13 +9094,8 @@ unsafe fn ZSTD_compressSequences_internal(
 
         // If blocks are too small, emit as a nocompress block
         if blockSize < MIN_CBLOCK_SIZE + ZSTD_BLOCKHEADERSIZE + 1 + 1 {
-            let cBlockSize = ZSTD_noCompressBlock(
-                dst.as_mut_ptr().cast(),
-                dst.len(),
-                ip as *const core::ffi::c_void,
-                blockSize,
-                lastBlock,
-            )?;
+            let cBlockSize =
+                ZSTD_noCompressBlock(dst, ip as *const core::ffi::c_void, blockSize, lastBlock)?;
 
             cSize = cSize.wrapping_add(cBlockSize);
             ip = ip.add(blockSize);
@@ -9136,13 +9129,7 @@ unsafe fn ZSTD_compressSequences_internal(
 
             let cBlockSize = if compressedSeqsSize == 0 {
                 // ZSTD_noCompressBlock writes the block header as well
-                ZSTD_noCompressBlock(
-                    dst.as_mut_ptr().cast(),
-                    dst.len(),
-                    ip as *const core::ffi::c_void,
-                    blockSize,
-                    lastBlock,
-                )?
+                ZSTD_noCompressBlock(dst, ip as *const core::ffi::c_void, blockSize, lastBlock)?
             } else if compressedSeqsSize == 1 {
                 ZSTD_rleCompressBlock(dst, *ip, blockSize, lastBlock)?
             } else {
