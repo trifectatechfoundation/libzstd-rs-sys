@@ -6799,14 +6799,8 @@ pub unsafe extern "C" fn ZSTD_compressBegin(
 /// The number of bytes written into `dst`, or an error.
 unsafe fn ZSTD_writeEpilogue(
     cctx: *mut ZSTD_CCtx,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    mut dst: &mut [MaybeUninit<u8>],
 ) -> Result<usize, Error> {
-    let mut dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
-        &mut []
-    } else {
-        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
-    };
     let dstCapacity = dst.len();
 
     if (*cctx).stage == CompressionStage::Created {
@@ -6890,11 +6884,12 @@ pub(crate) unsafe fn ZSTD_compressEnd_internal(
     srcSize: usize,
 ) -> Result<usize, Error> {
     let cSize = ZSTD_compressContinue_internal(cctx, dst, dstCapacity, src, srcSize, true, true)?;
-    let endResult = ZSTD_writeEpilogue(
-        cctx,
-        (dst as *mut core::ffi::c_char).add(cSize) as *mut core::ffi::c_void,
-        dstCapacity.wrapping_sub(cSize),
-    )?;
+    let dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
+        &mut []
+    } else {
+        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
+    };
+    let endResult = ZSTD_writeEpilogue(cctx, &mut dst[cSize..])?;
     // control src size
     if (*cctx).pledgedSrcSizePlusOne != 0
         && (*cctx).pledgedSrcSizePlusOne != ((*cctx).consumedSrcSize).wrapping_add(1)
