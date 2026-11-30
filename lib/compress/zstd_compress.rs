@@ -3927,8 +3927,7 @@ pub const SUSPECT_UNCOMPRESSIBLE_LITERAL_RATIO: usize = 20;
 /// - Or a zstd error
 #[inline]
 unsafe fn ZSTD_entropyCompressSeqStore_internal(
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    mut dst: &mut [MaybeUninit<u8>],
     literals: &[u8],
     seqStorePtr: &SeqStore_t,
     prevEntropy: &ZSTD_entropyCTables_t,
@@ -3942,7 +3941,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
     let count = entropyWorkspace as *mut core::ffi::c_uint;
     let sequences = seqStorePtr.seqs();
     let nbSeq = sequences.len();
-    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
+    let dstCapacity = dst.len();
 
     entropyWorkspace = count.add(MaxSeq + 1) as *mut core::ffi::c_void;
     entropyWkspSize =
@@ -4059,8 +4058,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_wExtLitBuffer(
     bmi2: bool,
 ) -> Result<usize, Error> {
     let cSize = match ZSTD_entropyCompressSeqStore_internal(
-        dst,
-        dstCapacity,
+        core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
         literals,
         seqStorePtr,
         prevEntropy,
@@ -9501,8 +9499,10 @@ unsafe fn ZSTD_compressSequencesAndLiterals_internal(
         }
 
         let mut compressedSeqsSize = ZSTD_entropyCompressSeqStore_internal(
-            op.add(ZSTD_BLOCKHEADERSIZE) as *mut core::ffi::c_void,
-            dstCapacity.wrapping_sub(ZSTD_BLOCKHEADERSIZE),
+            core::slice::from_raw_parts_mut(
+                op.add(ZSTD_BLOCKHEADERSIZE).cast::<MaybeUninit<u8>>(),
+                dstCapacity.wrapping_sub(ZSTD_BLOCKHEADERSIZE),
+            ),
             &literals[..block.litSize],
             &(*cctx).seqStore,
             &(*(*cctx).blockState.prevCBlock).entropy,
