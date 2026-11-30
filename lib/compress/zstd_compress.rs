@@ -3762,9 +3762,8 @@ unsafe fn ZSTD_buildSequencesStatistics(
     entropyWorkspace: *mut core::ffi::c_void,
     entropyWkspSize: usize,
 ) -> Result<ZSTD_symbolEncodingTypeStats_t, Error> {
-    let ostart = dst;
-    let oend = dstEnd;
-    let mut op = ostart;
+    let dstCapacity = dstEnd.offset_from_unsigned(dst);
+    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
     // convert length/distances into codes
     let mut stats = ZSTD_symbolEncodingTypeStats_t {
         longOffsets: ZSTD_seqToCodes(seqStorePtr),
@@ -3798,8 +3797,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         strategy,
     );
     let countSize = ZSTD_buildCTable(
-        op as *mut core::ffi::c_void,
-        oend.offset_from_unsigned(op),
+        dst,
         &mut nextEntropy.litlengthCTable,
         LLFSELog,
         stats.LLtype,
@@ -3816,7 +3814,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     if stats.LLtype == SymbolEncodingType::Compressed {
         stats.lastCountSize = countSize;
     }
-    op = op.add(countSize);
+    dst = &mut dst[countSize..];
 
     // build CTable for Offsets
     let mut max_0 = MaxOff;
@@ -3851,8 +3849,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         strategy,
     );
     let countSize = ZSTD_buildCTable(
-        op as *mut core::ffi::c_void,
-        oend.offset_from_unsigned(op),
+        dst,
         &mut nextEntropy.offcodeCTable,
         OffFSELog,
         stats.Offtype,
@@ -3869,7 +3866,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     if stats.Offtype == SymbolEncodingType::Compressed {
         stats.lastCountSize = countSize;
     }
-    op = op.add(countSize);
+    dst = &mut dst[countSize..];
 
     // build CTable for MatchLengths
     let mut max_1 = MaxML;
@@ -3898,8 +3895,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         strategy,
     );
     let countSize = ZSTD_buildCTable(
-        op as *mut core::ffi::c_void,
-        oend.offset_from_unsigned(op),
+        dst,
         &mut nextEntropy.matchlengthCTable,
         MLFSELog,
         stats.MLtype,
@@ -3916,9 +3912,9 @@ unsafe fn ZSTD_buildSequencesStatistics(
     if stats.MLtype == SymbolEncodingType::Compressed {
         stats.lastCountSize = countSize;
     }
-    op = op.add(countSize);
+    dst = &mut dst[countSize..];
 
-    stats.size = op.offset_from_unsigned(ostart);
+    stats.size = dstCapacity - dst.len();
 
     Ok(stats)
 }
