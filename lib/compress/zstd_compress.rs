@@ -3994,9 +3994,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
     let count = entropyWorkspace as *mut core::ffi::c_uint;
     let sequences = seqStorePtr.seqs();
     let nbSeq = sequences.len();
-    let ostart = dst as *mut u8;
-    let oend = ostart.add(dstCapacity);
-    let mut op = ostart;
+    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
 
     entropyWorkspace = count.add(MaxSeq + 1) as *mut core::ffi::c_void;
     entropyWkspSize =
@@ -4011,8 +4009,8 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
         numSequences == 0 || literals.len() / numSequences >= SUSPECT_UNCOMPRESSIBLE_LITERAL_RATIO;
 
     let cSize = ZSTD_compressLiterals(
-        op as *mut core::ffi::c_void,
-        dstCapacity,
+        dst.as_mut_ptr().cast(),
+        dst.len(),
         literals,
         entropyWorkspace,
         entropyWkspSize,
@@ -4023,60 +4021,56 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
         suspectUncompressible,
         bmi2,
     )?;
-    op = op.add(cSize);
+    dst = &mut dst[cSize..];
 
     // Sequences Header
-    if oend.offset_from_unsigned(op) < 3 + 1 {
+    if dst.len() < 3 + 1 {
         return Err(Error::dstSize_tooSmall);
     }
     if nbSeq < 128 {
-        *op = nbSeq as u8;
-        op = op.add(1);
+        dst[0].write(nbSeq as u8);
+        dst = &mut dst[1..];
     } else if nbSeq < LONGNBSEQ as usize {
-        *op = (nbSeq >> 8).wrapping_add(0x80) as u8;
-        *op.add(1) = nbSeq as u8;
-        op = op.add(2);
+        dst[0].write((nbSeq >> 8).wrapping_add(0x80) as u8);
+        dst[1].write(nbSeq as u8);
+        dst = &mut dst[2..];
     } else {
-        *op = 0xff;
-        MEM_writeLE16(
-            op.add(1) as *mut core::ffi::c_void,
-            nbSeq.wrapping_sub(LONGNBSEQ as usize) as u16,
-        );
-        op = op.add(3);
+        dst[0].write(0xff);
+        dst[1..3]
+            .write_copy_of_slice(&(nbSeq.wrapping_sub(LONGNBSEQ as usize) as u16).to_le_bytes());
+        dst = &mut dst[3..];
     }
     if nbSeq == 0 {
         // Copy the old tables over as if we repeated them
         core::ptr::copy_nonoverlapping(&raw const prevEntropy.fse, &raw mut nextEntropy.fse, 1);
-        return Ok(op.offset_from_unsigned(ostart));
+        return Ok(dstCapacity - dst.len());
     }
 
-    let seqHead = op;
-    op = op.add(1);
+    let (seqHead, mut dst) = dst.split_first_mut().unwrap();
     // build stats for sequences
     let stats = ZSTD_buildSequencesStatistics(
         seqStorePtr,
         nbSeq,
         &prevEntropy.fse,
         &mut nextEntropy.fse,
-        core::slice::from_raw_parts_mut(
-            op.cast::<MaybeUninit<u8>>(),
-            oend.offset_from_unsigned(op),
-        ),
+        dst,
         strategy,
         count,
         entropyWorkspace,
         entropyWkspSize,
     )?;
-    *seqHead = ((stats.LLtype as u32) << 6)
-        .wrapping_add((stats.Offtype as u32) << 4)
-        .wrapping_add((stats.MLtype as u32) << 2) as u8;
+    seqHead.write(
+        ((stats.LLtype as u32) << 6)
+            .wrapping_add((stats.Offtype as u32) << 4)
+            .wrapping_add((stats.MLtype as u32) << 2) as u8,
+    );
     let lastCountSize = stats.lastCountSize;
-    op = op.add(stats.size);
+    dst = &mut dst[stats.size..];
     let longOffsets = stats.longOffsets;
 
     let bitstreamSize = ZSTD_encodeSequences(
-        op as *mut core::ffi::c_void,
-        oend.offset_from_unsigned(op),
+        dst.as_mut_ptr().cast(),
+        dst.len(),
         &nextEntropy.fse.matchlengthCTable,
         seqStorePtr.mlCodes(),
         &nextEntropy.fse.offcodeCTable,
@@ -4087,7 +4081,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
         longOffsets,
         bmi2,
     )?;
-    op = op.add(bitstreamSize);
+    dst = &mut dst[bitstreamSize..];
     // zstd versions <= 1.3.4 mistakenly report corruption when
     // FSE_readNCount() receives a buffer < 4 bytes.
     // Fixed by https://github.com/facebook/zstd/pull/1146.
@@ -4100,7 +4094,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
         return Ok(0);
     }
 
-    Ok(op.offset_from_unsigned(ostart))
+    Ok(dstCapacity - dst.len())
 }
 
 unsafe fn ZSTD_entropyCompressSeqStore_wExtLitBuffer(
