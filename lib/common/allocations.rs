@@ -1,5 +1,5 @@
 use core::ffi::c_void;
-use core::ptr::{self, NonNull};
+use core::ptr::NonNull;
 
 use crate::lib::zstd::ZSTD_customMem;
 
@@ -160,6 +160,7 @@ pub(crate) unsafe fn ZSTD_customMalloc(
     }
 }
 
+#[cfg(feature = "multithread")]
 #[inline]
 pub(crate) unsafe fn ZSTD_customCalloc(
     size: usize,
@@ -171,7 +172,7 @@ pub(crate) unsafe fn ZSTD_customCalloc(
 
     if let Some(f) = customMem.customAlloc {
         let ptr = f(customMem.opaque, size);
-        ptr::write_bytes(ptr, 0, size);
+        core::ptr::write_bytes(ptr, 0, size);
         return ptr;
     }
 

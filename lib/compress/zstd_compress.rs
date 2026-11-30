@@ -8,6 +8,7 @@ use crate::lib::polyfill::{box_try_new_uninit_in, box_try_new_zeroed_in, Pointer
 #[repr(C)]
 pub struct ZSTD_CCtx {
     pub(super) stage: CompressionStage,
+    #[cfg(feature = "multithread")]
     pub(super) cParamsChanged: core::ffi::c_int,
     pub(super) bmi2: core::ffi::c_int,
     pub(super) requestedParams: ZSTD_CCtx_params,
@@ -53,6 +54,7 @@ pub struct ZSTD_CCtx {
     pub(super) localDict: ZSTD_localDict,
     pub(super) cdict: *const ZSTD_CDict,
     pub(super) prefixDict: ZSTD_prefixDict,
+    #[cfg(feature = "multithread")]
     pub(super) mtctx: *mut ZSTDMT_CCtx,
     pub(super) traceCtx: ZSTD_TraceCtx,
     pub(super) blockSplitCtx: ZSTD_blockSplitCtx,
@@ -326,6 +328,14 @@ pub struct ZSTD_CCtx_params {
 }
 
 impl ZSTD_CCtx_params {
+    #[cfg(not(feature = "multithread"))]
+    fn check_multithread_params(&self) -> Result<(), Error> {
+        if self.nbWorkers != 0 || self.jobSize != 0 || self.overlapLog != 0 || self.rsyncable != 0 {
+            return Err(Error::parameter_unsupported);
+        }
+        Ok(())
+    }
+
     /// Safe version of [`ZSTD_CCtxParams_init`]
     pub fn new(compressionLevel: core::ffi::c_int) -> Self {
         Self {
@@ -505,9 +515,14 @@ impl ZSTD_cParameter {
             Self::ZSTD_c_contentSizeFlag => Ok((0, 1)),
             Self::ZSTD_c_checksumFlag => Ok((0, 1)),
             Self::ZSTD_c_dictIDFlag => Ok((0, 1)),
+            #[cfg(feature = "multithread")]
             Self::ZSTD_c_nbWorkers => Ok((0, ZSTDMT_NBWORKERS_MAX)),
+            #[cfg(feature = "multithread")]
             Self::ZSTD_c_jobSize => Ok((0, ZSTDMT_JOBSIZE_MAX)),
+            #[cfg(feature = "multithread")]
             Self::ZSTD_c_overlapLog => Ok((ZSTD_OVERLAPLOG_MIN, ZSTD_OVERLAPLOG_MAX)),
+            #[cfg(not(feature = "multithread"))]
+            Self::ZSTD_c_nbWorkers | Self::ZSTD_c_jobSize | Self::ZSTD_c_overlapLog => Ok((0, 0)),
             Self::ZSTD_c_enableDedicatedDictSearch => Ok((0, 1)),
             Self::ZSTD_c_enableLongDistanceMatching => Ok(ParamSwitch::BOUNDS),
             Self::ZSTD_c_ldmHashLog => Ok((ZSTD_LDM_HASHLOG_MIN, ZSTD_LDM_HASHLOG_MAX)),
@@ -772,6 +787,7 @@ use crate::lib::compress::zstd_opt::{
     ZSTD_compressBlock_btultra_dictMatchState, ZSTD_compressBlock_btultra_extDict, ZSTD_updateTree,
 };
 use crate::lib::compress::zstd_preSplit::{SplitBlockWorkspace, ZSTD_splitBlock};
+#[cfg(feature = "multithread")]
 use crate::lib::compress::zstdmt_compress::{
     ZSTDMT_CCtx, ZSTDMT_compressStream_generic, ZSTDMT_createCCtx_advanced, ZSTDMT_freeCCtx,
     ZSTDMT_getFrameProgression, ZSTDMT_initCStream_internal, ZSTDMT_sizeof_CCtx, ZSTDMT_toFlushNow,
@@ -793,12 +809,13 @@ use crate::lib::zstd::{
     ZSTD_LDM_HASHLOG_MAX, ZSTD_LDM_HASHLOG_MIN, ZSTD_LDM_HASHRATELOG_MAX, ZSTD_LDM_HASHRATELOG_MIN,
     ZSTD_LDM_MINMATCH_MAX, ZSTD_LDM_MINMATCH_MIN, ZSTD_MAGICNUMBER, ZSTD_MAGIC_DICTIONARY,
     ZSTD_MAGIC_SKIPPABLE_START, ZSTD_MAX_INPUT_SIZE, ZSTD_MINMATCH_MAX, ZSTD_MINMATCH_MIN,
-    ZSTD_OVERLAPLOG_MAX, ZSTD_OVERLAPLOG_MIN, ZSTD_SEARCHLOG_MAX, ZSTD_SEARCHLOG_MIN,
-    ZSTD_SKIPPABLEHEADERSIZE, ZSTD_SRCSIZEHINT_MAX, ZSTD_SRCSIZEHINT_MIN, ZSTD_STRATEGY_MAX,
-    ZSTD_STRATEGY_MIN, ZSTD_TARGETCBLOCKSIZE_MAX, ZSTD_TARGETCBLOCKSIZE_MIN, ZSTD_TARGETLENGTH_MAX,
-    ZSTD_TARGETLENGTH_MIN, ZSTD_VERSION_NUMBER, ZSTD_WINDOWLOG_ABSOLUTEMIN, ZSTD_WINDOWLOG_MAX,
-    ZSTD_WINDOWLOG_MIN,
+    ZSTD_SEARCHLOG_MAX, ZSTD_SEARCHLOG_MIN, ZSTD_SKIPPABLEHEADERSIZE, ZSTD_SRCSIZEHINT_MAX,
+    ZSTD_SRCSIZEHINT_MIN, ZSTD_STRATEGY_MAX, ZSTD_STRATEGY_MIN, ZSTD_TARGETCBLOCKSIZE_MAX,
+    ZSTD_TARGETCBLOCKSIZE_MIN, ZSTD_TARGETLENGTH_MAX, ZSTD_TARGETLENGTH_MIN, ZSTD_VERSION_NUMBER,
+    ZSTD_WINDOWLOG_ABSOLUTEMIN, ZSTD_WINDOWLOG_MAX, ZSTD_WINDOWLOG_MIN,
 };
+#[cfg(feature = "multithread")]
+use crate::lib::zstd::{ZSTD_OVERLAPLOG_MAX, ZSTD_OVERLAPLOG_MIN};
 
 pub const MIN_CBLOCK_SIZE: usize = 1 + 1;
 pub const ZSTD_CWKSP_ALIGNMENT_BYTES: usize = 64;
@@ -1308,8 +1325,11 @@ unsafe fn ZSTD_sizeof_localDict(dict: ZSTD_localDict) -> usize {
 
 pub(crate) unsafe fn ZSTD_freeCCtxContent(cctx: *mut ZSTD_CCtx) {
     ZSTD_clearAllDicts(cctx);
-    ZSTDMT_freeCCtx((*cctx).mtctx);
-    (*cctx).mtctx = core::ptr::null_mut();
+    #[cfg(feature = "multithread")]
+    {
+        ZSTDMT_freeCCtx((*cctx).mtctx);
+        (*cctx).mtctx = core::ptr::null_mut();
+    }
     ZSTD_cwksp_free(&mut (*cctx).workspace, (*cctx).customMem);
 }
 
@@ -1331,8 +1351,11 @@ pub unsafe extern "C" fn ZSTD_freeCCtx(cctx: *mut ZSTD_CCtx) -> usize {
     0
 }
 
-unsafe fn ZSTD_sizeof_mtctx(cctx: *const ZSTD_CCtx) -> usize {
-    ZSTDMT_sizeof_CCtx((*cctx).mtctx)
+unsafe fn ZSTD_sizeof_mtctx(_cctx: *const ZSTD_CCtx) -> usize {
+    cfg_select! {
+        feature = "multithread" => ZSTDMT_sizeof_CCtx((*_cctx).mtctx),
+        _ => 0,
+    }
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_sizeof_CCtx))]
@@ -1596,10 +1619,12 @@ impl ZSTD_CCtx {
         value: core::ffi::c_int,
     ) -> Result<usize, Error> {
         if self.streamStage != StreamStage::Init {
-            if param.is_update_authorized() {
-                self.cParamsChanged = 1;
-            } else {
+            if !param.is_update_authorized() {
                 return Err(Error::stage_wrong);
+            }
+            #[cfg(feature = "multithread")]
+            {
+                self.cParamsChanged = 1;
             }
         }
 
@@ -1833,11 +1858,13 @@ impl ZSTD_CCtx_params {
                 self.literalCompressionMode = lcm;
                 Ok(self.literalCompressionMode as usize)
             }
+            #[cfg(feature = "multithread")]
             ZSTD_cParameter::ZSTD_c_nbWorkers => {
                 param.clamp_bounds(&mut value)?;
                 self.nbWorkers = value;
                 Ok(self.nbWorkers as usize)
             }
+            #[cfg(feature = "multithread")]
             ZSTD_cParameter::ZSTD_c_jobSize => {
                 if value != 0 && value < ZSTDMT_JOBSIZE_MIN {
                     value = ZSTDMT_JOBSIZE_MIN;
@@ -1846,15 +1873,27 @@ impl ZSTD_CCtx_params {
                 self.jobSize = value as usize;
                 Ok(self.jobSize)
             }
+            #[cfg(feature = "multithread")]
             ZSTD_cParameter::ZSTD_c_overlapLog => {
                 param.clamp_bounds(&mut value)?;
                 self.overlapLog = value;
                 Ok(self.overlapLog as usize)
             }
+            #[cfg(feature = "multithread")]
             ZSTD_cParameter::ZSTD_c_rsyncable => {
                 param.clamp_bounds(&mut value)?;
                 self.rsyncable = value;
                 Ok(self.rsyncable as usize)
+            }
+            #[cfg(not(feature = "multithread"))]
+            ZSTD_cParameter::ZSTD_c_nbWorkers
+            | ZSTD_cParameter::ZSTD_c_jobSize
+            | ZSTD_cParameter::ZSTD_c_overlapLog
+            | ZSTD_cParameter::ZSTD_c_rsyncable => {
+                if value != 0 {
+                    return Err(Error::parameter_unsupported);
+                }
+                Ok(0)
             }
             ZSTD_cParameter::ZSTD_c_enableDedicatedDictSearch => {
                 self.enableDedicatedDictSearch = core::ffi::c_int::from(value != 0);
@@ -2032,10 +2071,16 @@ impl ZSTD_CCtx_params {
             ZSTD_cParameter::ZSTD_c_literalCompressionMode => {
                 self.literalCompressionMode as core::ffi::c_int
             }
+            #[cfg(feature = "multithread")]
             ZSTD_cParameter::ZSTD_c_nbWorkers => self.nbWorkers,
+            #[cfg(feature = "multithread")]
             ZSTD_cParameter::ZSTD_c_jobSize => self.jobSize as core::ffi::c_int,
+            #[cfg(feature = "multithread")]
             ZSTD_cParameter::ZSTD_c_overlapLog => self.overlapLog,
+            #[cfg(feature = "multithread")]
             ZSTD_cParameter::ZSTD_c_rsyncable => self.rsyncable,
+            #[cfg(not(feature = "multithread"))]
+            ZSTD_cParameter::ZSTD_c_nbWorkers => 0,
             ZSTD_cParameter::ZSTD_c_enableDedicatedDictSearch => self.enableDedicatedDictSearch,
             ZSTD_cParameter::ZSTD_c_enableLongDistanceMatching => {
                 self.ldmParams.enableLdm as core::ffi::c_int
@@ -2091,6 +2136,10 @@ pub unsafe extern "C" fn ZSTD_CCtx_setParametersUsingCCtxParams(
     }
     if !((*cctx).cdict).is_null() {
         return Error::stage_wrong.to_error_code();
+    }
+    #[cfg(not(feature = "multithread"))]
+    if let Err(err) = (*params).check_multithread_params() {
+        return err.to_error_code();
     }
 
     (*cctx).requestedParams = *params;
@@ -2882,9 +2931,11 @@ pub unsafe extern "C" fn ZSTD_estimateCStreamSize(compressionLevel: core::ffi::c
 /// Able to count progression inside worker threads (non-blocking mode).
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_getFrameProgression))]
 pub unsafe extern "C" fn ZSTD_getFrameProgression(cctx: *const ZSTD_CCtx) -> ZSTD_frameProgression {
+    #[cfg(feature = "multithread")]
     if (*cctx).appliedParams.nbWorkers > 0 {
         return ZSTDMT_getFrameProgression((*cctx).mtctx);
     }
+
     let buffered = if ((*cctx).inBuff).is_null() {
         0
     } else {
@@ -2909,9 +2960,10 @@ pub unsafe extern "C" fn ZSTD_getFrameProgression(cctx: *const ZSTD_CCtx) -> ZST
 
 /// Only useful for multithreading scenarios currently (nbWorkers >= 1).
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_toFlushNow))]
-pub unsafe extern "C" fn ZSTD_toFlushNow(cctx: *mut ZSTD_CCtx) -> usize {
-    if (*cctx).appliedParams.nbWorkers > 0 {
-        return ZSTDMT_toFlushNow((*cctx).mtctx);
+pub unsafe extern "C" fn ZSTD_toFlushNow(_cctx: *mut ZSTD_CCtx) -> usize {
+    #[cfg(feature = "multithread")]
+    if (*_cctx).appliedParams.nbWorkers > 0 {
+        return ZSTDMT_toFlushNow((*_cctx).mtctx);
     }
 
     // over-simplification; could also check if context is currently running in
@@ -7765,6 +7817,10 @@ pub unsafe fn ZSTD_initCStream_internal(
     params: *const ZSTD_CCtx_params,
     pledgedSrcSize: core::ffi::c_ulonglong,
 ) -> usize {
+    #[cfg(not(feature = "multithread"))]
+    if let Err(err) = (*params).check_multithread_params() {
+        return err.to_error_code();
+    }
     let err_code = ZSTD_CCtx_reset(zcs, ZSTD_ResetDirective::ZSTD_reset_session_only);
     if ERR_isError(err_code) {
         return err_code;
@@ -8232,6 +8288,7 @@ unsafe fn ZSTD_compressStream_generic(
 
 impl ZSTD_CCtx {
     unsafe fn next_input_size_hint_mt_or_st(&self) -> usize {
+        #[cfg(feature = "multithread")]
         if self.appliedParams.nbWorkers >= 1 {
             return (*self.mtctx).next_input_size_hint();
         }
@@ -8345,14 +8402,18 @@ unsafe fn ZSTD_CCtx_init_compressStream2(
         params.compressionLevel,
     );
 
+    #[cfg(feature = "multithread")]
     if params.has_ext_seq_prod() && params.nbWorkers >= 1 {
         return Err(Error::parameter_combination_unsupported);
     }
 
+    #[cfg(feature = "multithread")]
     if cctx.pledgedSrcSizePlusOne.wrapping_sub(1) <= ZSTDMT_JOBSIZE_MIN as core::ffi::c_ulonglong {
         // do not invoke multi-threading when src size is too small
         params.nbWorkers = 0;
     }
+
+    #[cfg(feature = "multithread")]
     if params.nbWorkers > 0 {
         cctx.traceCtx = ZSTD_trace_compress_begin(cctx);
 
@@ -8390,37 +8451,38 @@ unsafe fn ZSTD_CCtx_init_compressStream2(
         cctx.producedCSize = 0;
         cctx.streamStage = StreamStage::Load;
         cctx.appliedParams = params;
-    } else {
-        let pledgedSrcSize = cctx.pledgedSrcSizePlusOne.wrapping_sub(1);
-        ZSTD_compressBegin_internal(
-            cctx,
-            prefixDict.dict,
-            prefixDict.dictSize,
-            prefixDict.dictContentType,
-            DictTableLoadMethod::Fast,
-            cctx.cdict,
-            &params,
-            pledgedSrcSize,
-            BufferedPolicy::Buffered,
-        )?;
-
-        cctx.inToCompress = 0;
-        cctx.inBuffPos = 0;
-
-        if cctx.appliedParams.inBufferMode == ZSTD_bm_buffered {
-            // for small input: avoid automatic flush on reaching end of block, since
-            // it would require to add a 3-bytes null block to end frame
-            cctx.inBuffTarget = (cctx.blockSizeMax)
-                .wrapping_add(usize::from(cctx.blockSizeMax as u64 == pledgedSrcSize));
-        } else {
-            cctx.inBuffTarget = 0;
-        }
-
-        cctx.outBuffFlushedSize = 0;
-        cctx.outBuffContentSize = cctx.outBuffFlushedSize;
-        cctx.streamStage = StreamStage::Load;
-        cctx.frameEnded = 0;
+        return Ok(());
     }
+
+    let pledgedSrcSize = cctx.pledgedSrcSizePlusOne.wrapping_sub(1);
+    ZSTD_compressBegin_internal(
+        cctx,
+        prefixDict.dict,
+        prefixDict.dictSize,
+        prefixDict.dictContentType,
+        DictTableLoadMethod::Fast,
+        cctx.cdict,
+        &params,
+        pledgedSrcSize,
+        BufferedPolicy::Buffered,
+    )?;
+
+    cctx.inToCompress = 0;
+    cctx.inBuffPos = 0;
+
+    if cctx.appliedParams.inBufferMode == ZSTD_bm_buffered {
+        // for small input: avoid automatic flush on reaching end of block, since
+        // it would require to add a 3-bytes null block to end frame
+        cctx.inBuffTarget = (cctx.blockSizeMax)
+            .wrapping_add(usize::from(cctx.blockSizeMax as u64 == pledgedSrcSize));
+    } else {
+        cctx.inBuffTarget = 0;
+    }
+
+    cctx.outBuffFlushedSize = 0;
+    cctx.outBuffContentSize = cctx.outBuffFlushedSize;
+    cctx.streamStage = StreamStage::Load;
+    cctx.frameEnded = 0;
 
     Ok(())
 }
@@ -8490,6 +8552,7 @@ unsafe fn compress_stream(
     (*cctx).check_buffer_stability(output, input)?;
 
     // compression stage
+    #[cfg(feature = "multithread")]
     if (*cctx).appliedParams.nbWorkers > 0 {
         let mut flushMin: usize;
         if (*cctx).cParamsChanged != 0 {

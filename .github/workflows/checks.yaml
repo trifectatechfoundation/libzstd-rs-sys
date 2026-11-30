@@ -122,6 +122,9 @@ jobs:
       - name: cargo llvm-cov nextest
         if: ${{ (matrix.codecov || false) == false }}
         run: cargo nextest run --target ${{matrix.target}} ${{ matrix.packages || '--workspace' }}
+      - name: Test without multithreading
+        if: matrix.target == 'x86_64-unknown-linux-gnu' && matrix.rust == 'stable'
+        run: cargo nextest run --target ${{matrix.target}} ${{ matrix.packages || '--workspace' }} --no-default-features --features rust-allocator
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@671740ac38dd9b0130fbe1cec585b89eea48d3de # v5.5.2
         if: matrix.codecov
@@ -185,7 +188,7 @@ jobs:
           toolchain: stable
           targets: wasm32-unknown-unknown
       - name: cargo check
-        run: cargo check --target wasm32-unknown-unknown -p libzstd-rs-sys --lib
+        run: cargo check --target wasm32-unknown-unknown -p libzstd-rs-sys --lib --no-default-features --features rust-allocator
         env:
           RUSTFLAGS: "-Awarnings"
 
