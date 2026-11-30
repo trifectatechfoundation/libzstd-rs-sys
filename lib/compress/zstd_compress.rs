@@ -5773,16 +5773,15 @@ unsafe fn ZSTD_optimalBlockSize(
 unsafe fn ZSTD_compress_frameChunk(
     cctx: *mut ZSTD_CCtx,
     dst: *mut core::ffi::c_void,
-    mut dstCapacity: usize,
+    dstCapacity: usize,
     src: *const core::ffi::c_void,
     srcSize: usize,
     lastFrameChunk: bool,
 ) -> Result<usize, Error> {
+    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
     let blockSizeMax = (*cctx).blockSizeMax;
     let mut remaining = srcSize;
     let mut ip = src as *const u8;
-    let ostart = dst as *mut u8;
-    let mut op = ostart;
     let maxDist = 1 << (*cctx).appliedParams.cParams.windowLog;
     let mut savings = (*cctx).consumedSrcSize as i64 - (*cctx).producedCSize as i64;
 
@@ -5805,7 +5804,7 @@ unsafe fn ZSTD_compress_frameChunk(
         );
         let lastBlock = lastFrameChunk && blockSize == remaining;
 
-        if dstCapacity < ZSTD_BLOCKHEADERSIZE.wrapping_add(1 + 1).wrapping_add(1) {
+        if dst.len() < ZSTD_BLOCKHEADERSIZE.wrapping_add(1 + 1).wrapping_add(1) {
             return Err(Error::dstSize_tooSmall);
         }
 
@@ -5837,8 +5836,8 @@ unsafe fn ZSTD_compress_frameChunk(
         if (*cctx).appliedParams.use_target_cblock_size() {
             cSize = ZSTD_compressBlock_targetCBlockSize(
                 cctx,
-                op as *mut core::ffi::c_void,
-                dstCapacity,
+                dst.as_mut_ptr().cast(),
+                dst.len(),
                 ip as *const core::ffi::c_void,
                 blockSize,
                 lastBlock,
@@ -5846,26 +5845,24 @@ unsafe fn ZSTD_compress_frameChunk(
         } else if (*cctx).appliedParams.block_splitter_enabled() {
             cSize = ZSTD_compressBlock_splitBlock(
                 cctx,
-                core::slice::from_raw_parts_mut(op.cast::<MaybeUninit<u8>>(), dstCapacity),
+                dst,
                 ip as *const core::ffi::c_void,
                 blockSize,
                 lastBlock,
             )?;
         } else {
+            let (header, body) = dst.split_first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>().unwrap();
             cSize = ZSTD_compressBlock_internal(
                 cctx,
-                core::slice::from_raw_parts_mut(
-                    op.add(ZSTD_BLOCKHEADERSIZE).cast::<MaybeUninit<u8>>(),
-                    dstCapacity.wrapping_sub(ZSTD_BLOCKHEADERSIZE),
-                ),
+                body,
                 ip as *const core::ffi::c_void,
                 blockSize,
                 true,
             )?;
             if cSize == 0 {
                 cSize = ZSTD_noCompressBlock(
-                    op as *mut core::ffi::c_void,
-                    dstCapacity,
+                    dst.as_mut_ptr().cast(),
+                    dst.len(),
                     ip as *const core::ffi::c_void,
                     blockSize,
                     lastBlock,
@@ -5880,7 +5877,8 @@ unsafe fn ZSTD_compress_frameChunk(
                         .wrapping_add((BlockType::Compressed as u32) << 1)
                         .wrapping_add((cSize << 3) as u32)
                 };
-                MEM_writeLE24(op as *mut core::ffi::c_void, cBlockHeader);
+                let [b0, b1, b2, _] = cBlockHeader.to_le_bytes();
+                header.write_copy_of_slice(&[b0, b1, b2]);
                 cSize = cSize.wrapping_add(ZSTD_BLOCKHEADERSIZE);
             }
         }
@@ -5904,15 +5902,15 @@ unsafe fn ZSTD_compress_frameChunk(
         savings += blockSize as i64 - cSize as i64;
         ip = ip.add(blockSize);
         remaining = remaining.wrapping_sub(blockSize);
-        op = op.add(cSize);
-        dstCapacity = dstCapacity.wrapping_sub(cSize);
+        dst = &mut dst[cSize..];
         (*cctx).isFirstBlock = 0;
     }
 
-    if lastFrameChunk && op > ostart {
+    let written = dstCapacity - dst.len();
+    if lastFrameChunk && written > 0 {
         (*cctx).stage = CompressionStage::Ending;
     }
-    Ok(op.offset_from_unsigned(ostart))
+    Ok(written)
 }
 
 unsafe fn ZSTD_writeFrameHeader(
