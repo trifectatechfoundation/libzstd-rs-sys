@@ -4729,8 +4729,8 @@ impl ZSTD_blockState_t {
 }
 
 /// Writes the block header
-unsafe fn writeBlockHeader(
-    op: *mut core::ffi::c_void,
+fn writeBlockHeader(
+    header: &mut [MaybeUninit<u8>; ZSTD_BLOCKHEADERSIZE],
     cSize: usize,
     blockSize: usize,
     lastBlock: bool,
@@ -4744,7 +4744,8 @@ unsafe fn writeBlockHeader(
             .wrapping_add((BlockType::Compressed as u32) << 1)
             .wrapping_add((cSize << 3) as u32)
     };
-    MEM_writeLE24(op, cBlockHeader);
+    let [b0, b1, b2, _] = cBlockHeader.to_le_bytes();
+    header.write_copy_of_slice(&[b0, b1, b2]);
 }
 
 /// Builds entropy for the literals.
@@ -5355,7 +5356,7 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
         );
     }
 
-    let Some(body) = dst.get_mut(ZSTD_BLOCKHEADERSIZE..) else {
+    let Some((header, body)) = dst.split_first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>() else {
         return Err(Error::dstSize_tooSmall);
     };
     let mut cSeqsSize = ZSTD_entropyCompressSeqStore(
@@ -5402,7 +5403,7 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
         *dRep = dRepOriginal; // reset simulated decompression repcode history
     } else {
         (*zc).blockState.confirm_repcodes_and_entropy_tables();
-        writeBlockHeader(dst.as_mut_ptr().cast(), cSeqsSize, srcSize, lastBlock);
+        writeBlockHeader(header, cSeqsSize, srcSize, lastBlock);
         cSize = ZSTD_BLOCKHEADERSIZE.wrapping_add(cSeqsSize);
     }
 
