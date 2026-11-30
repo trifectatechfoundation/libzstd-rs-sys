@@ -9484,14 +9484,14 @@ pub fn ZSTD_get1BlockSummary(seqs: &[ZSTD_Sequence]) -> Result<BlockSummary, Err
 unsafe fn ZSTD_compressSequencesAndLiterals_internal(
     cctx: *mut ZSTD_CCtx,
     dst: *mut core::ffi::c_void,
-    mut dstCapacity: usize,
+    dstCapacity: usize,
     mut inSeqs: &[ZSTD_Sequence],
     mut literals: &[u8],
     srcSize: usize,
 ) -> Result<usize, Error> {
     let mut remaining = srcSize;
     let mut cSize = 0usize;
-    let mut op = dst as *mut u8;
+    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
     let repcodeResolution = (*cctx).appliedParams.searchForExternalRepcodes == ParamSwitch::Enable;
 
     if inSeqs.is_empty() {
@@ -9501,12 +9501,12 @@ unsafe fn ZSTD_compressSequencesAndLiterals_internal(
     // Special case: empty frame
     if inSeqs.len() == 1 && inSeqs[0].litLength == 0 {
         let cBlockHeader24 = 1u32.wrapping_add((BlockType::Raw as u32) << 1);
-        if dstCapacity < 3 {
+        let Some((header, rest)) = dst.split_first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>() else {
             return Err(Error::dstSize_tooSmall);
-        }
-        MEM_writeLE24(op as *mut core::ffi::c_void, cBlockHeader24);
-        op = op.add(ZSTD_BLOCKHEADERSIZE);
-        dstCapacity = dstCapacity.wrapping_sub(ZSTD_BLOCKHEADERSIZE);
+        };
+        let [b0, b1, b2, _] = cBlockHeader24.to_le_bytes();
+        header.write_copy_of_slice(&[b0, b1, b2]);
+        dst = rest;
         cSize = cSize.wrapping_add(ZSTD_BLOCKHEADERSIZE);
     }
 
@@ -9527,15 +9527,12 @@ unsafe fn ZSTD_compressSequencesAndLiterals_internal(
         // One could imagine in theory reproducing the source from the sequences,
         // but that's complex and costly memory intensive, and goes against the objectives of this variant.
 
-        if dstCapacity < ZSTD_BLOCKHEADERSIZE {
+        let Some((header, body)) = dst.split_first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>() else {
             return Err(Error::dstSize_tooSmall);
-        }
+        };
 
         let mut compressedSeqsSize = ZSTD_entropyCompressSeqStore_internal(
-            core::slice::from_raw_parts_mut(
-                op.add(ZSTD_BLOCKHEADERSIZE).cast::<MaybeUninit<u8>>(),
-                dstCapacity.wrapping_sub(ZSTD_BLOCKHEADERSIZE),
-            ),
+            body,
             &literals[..block.litSize],
             &(*cctx).seqStore,
             &(*(*cctx).blockState.prevCBlock).entropy,
@@ -9574,12 +9571,12 @@ unsafe fn ZSTD_compressSequencesAndLiterals_internal(
         let cBlockHeader = u32::from(lastBlock)
             .wrapping_add((BlockType::Compressed as u32) << 1)
             .wrapping_add((compressedSeqsSize << 3) as u32);
-        MEM_writeLE24(op as *mut core::ffi::c_void, cBlockHeader);
+        let [b0, b1, b2, _] = cBlockHeader.to_le_bytes();
+        header.write_copy_of_slice(&[b0, b1, b2]);
         let cBlockSize = ZSTD_BLOCKHEADERSIZE.wrapping_add(compressedSeqsSize);
 
         cSize = cSize.wrapping_add(cBlockSize);
-        op = op.add(cBlockSize);
-        dstCapacity = dstCapacity.wrapping_sub(cBlockSize);
+        dst = &mut dst[cBlockSize..];
         (*cctx).isFirstBlock = 0;
 
         if lastBlock {
