@@ -946,8 +946,7 @@ unsafe fn ZSTDMT_compressionJob(jobDescription: *mut core::ffi::c_void) {
             let cSize_0 = if (*job).lastJob != 0 {
                 ZSTD_compressEnd_internal(
                     cctx,
-                    op as *mut core::ffi::c_void,
-                    oend.offset_from_unsigned(op),
+                    core::slice::from_raw_parts_mut(op.cast(), oend.offset_from_unsigned(op)),
                     ip as *const core::ffi::c_void,
                     lastBlockSize,
                 )
