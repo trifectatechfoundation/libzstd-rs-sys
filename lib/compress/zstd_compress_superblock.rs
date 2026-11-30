@@ -4,7 +4,6 @@ use crate::lib::common::bitstream::STREAM_ACCUMULATOR_MIN;
 use crate::lib::common::error_private::Error;
 use crate::lib::common::fse::FSE_CTable;
 use crate::lib::common::huf::{CTable, HUF_flags, HUF_SYMBOLVALUE_MAX};
-use crate::lib::common::mem::{MEM_writeLE24, MEM_writeLE32};
 use crate::lib::common::zstd_internal::{
     BlockType, DefaultMaxOff, LL_bits, LL_defaultNorm, LL_defaultNormLog, ML_bits, ML_defaultNorm,
     ML_defaultNormLog, MaxLL, MaxML, MaxOff, OF_defaultNorm, OF_defaultNormLog, SymbolEncodingType,
@@ -73,9 +72,7 @@ unsafe fn ZSTD_compressSubBlock_literal(
     let lhSize = 3
         + usize::from(literals.len() >= (1usize << 10).wrapping_sub(header))
         + usize::from(literals.len() >= (16usize * (1 << 10)).wrapping_sub(header));
-    let ostart = dst as *mut u8;
-    let oend = ostart.add(dstSize);
-    let mut op = ostart.add(lhSize);
+    let dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstSize);
     let singleStream = lhSize == 3;
     let hType = if writeEntropy {
         hufMetadata.hType
@@ -86,34 +83,37 @@ unsafe fn ZSTD_compressSubBlock_literal(
 
     *entropyWritten = false;
     if literals.is_empty() || hufMetadata.hType == SymbolEncodingType::Basic {
-        return ZSTD_noCompressLiterals(dst, dstSize, literals);
+        return ZSTD_noCompressLiterals(dst.as_mut_ptr().cast(), dst.len(), literals);
     } else if hufMetadata.hType == SymbolEncodingType::Rle {
-        return ZSTD_compressRleLiteralsBlock(dst, dstSize, literals);
+        return ZSTD_compressRleLiteralsBlock(dst.as_mut_ptr().cast(), dst.len(), literals);
     }
 
+    let Some((lh, mut body)) = dst.split_at_mut_checked(lhSize) else {
+        return Err(Error::dstSize_tooSmall);
+    };
+
     if writeEntropy && hufMetadata.hType == SymbolEncodingType::Compressed {
-        core::ptr::copy_nonoverlapping(
-            hufMetadata.hufDesBuffer.as_ptr(),
-            op,
-            hufMetadata.hufDesSize,
-        );
-        op = op.add(hufMetadata.hufDesSize);
+        let Some((desc, rest)) = body.split_at_mut_checked(hufMetadata.hufDesSize) else {
+            return Err(Error::dstSize_tooSmall);
+        };
+        desc.write_copy_of_slice(&hufMetadata.hufDesBuffer[..hufMetadata.hufDesSize]);
+        body = rest;
         cLitSize = cLitSize.wrapping_add(hufMetadata.hufDesSize);
     }
 
     let flags = HUF_flags::empty().with(HUF_flags::BMI2, bmi2);
     let cSize = if singleStream {
         HUF_compress1X_usingCTable(
-            op as *mut core::ffi::c_void,
-            oend.offset_from_unsigned(op),
+            body.as_mut_ptr().cast(),
+            body.len(),
             literals,
             hufTable,
             flags,
         )
     } else {
         HUF_compress4X_usingCTable(
-            op as *mut core::ffi::c_void,
-            oend.offset_from_unsigned(op),
+            body.as_mut_ptr().cast(),
+            body.len(),
             literals,
             hufTable,
             flags,
@@ -123,15 +123,14 @@ unsafe fn ZSTD_compressSubBlock_literal(
         Ok(0) | Err(_) => return Ok(0),
         Ok(cSize) => cSize,
     };
-    op = op.add(cSize);
     cLitSize = cLitSize.wrapping_add(cSize);
     // If we expand and we aren't writing a header then emit uncompressed.
     if !writeEntropy && cLitSize >= literals.len() {
-        return ZSTD_noCompressLiterals(dst, dstSize, literals);
+        return ZSTD_noCompressLiterals(dst.as_mut_ptr().cast(), dst.len(), literals);
     }
     // If we are writing headers then allow expansion that doesn't change our header size.
     if lhSize < 3 + usize::from(cLitSize >= (1 << 10)) + usize::from(cLitSize >= (16 * (1 << 10))) {
-        return ZSTD_noCompressLiterals(dst, dstSize, literals);
+        return ZSTD_noCompressLiterals(dst.as_mut_ptr().cast(), dst.len(), literals);
     }
 
     // Build header
@@ -142,7 +141,8 @@ unsafe fn ZSTD_compressSubBlock_literal(
                 .wrapping_add((u32::from(!singleStream)) << 2)
                 .wrapping_add((literals.len() as u32) << 4)
                 .wrapping_add((cLitSize as u32) << 14);
-            MEM_writeLE24(ostart as *mut core::ffi::c_void, lhc);
+            let [b0, b1, b2, _] = lhc.to_le_bytes();
+            lh.write_copy_of_slice(&[b0, b1, b2]);
         }
         4 => {
             // 2 - 2 - 14 - 14
@@ -150,7 +150,7 @@ unsafe fn ZSTD_compressSubBlock_literal(
                 .wrapping_add(2 << 2)
                 .wrapping_add((literals.len() as u32) << 4)
                 .wrapping_add((cLitSize as u32) << 18);
-            MEM_writeLE32(ostart as *mut core::ffi::c_void, lhc_0);
+            lh.write_copy_of_slice(&lhc_0.to_le_bytes());
         }
         5 => {
             // 2 - 2 - 18 - 18
@@ -158,13 +158,13 @@ unsafe fn ZSTD_compressSubBlock_literal(
                 .wrapping_add(3 << 2)
                 .wrapping_add((literals.len() as u32) << 4)
                 .wrapping_add((cLitSize as u32) << 22);
-            MEM_writeLE32(ostart as *mut core::ffi::c_void, lhc_1);
-            *ostart.add(4) = (cLitSize >> 10) as u8;
+            lh[..4].write_copy_of_slice(&lhc_1.to_le_bytes());
+            lh[4].write((cLitSize >> 10) as u8);
         }
         _ => {} // not possible : lhSize is {3,4,5}
     }
     *entropyWritten = true;
-    Ok(op.offset_from_unsigned(ostart))
+    Ok(lhSize + cLitSize)
 }
 
 fn ZSTD_seqDecompressedSize(
