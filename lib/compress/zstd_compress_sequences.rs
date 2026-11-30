@@ -240,8 +240,7 @@ pub fn ZSTD_selectEncodingType(
 }
 
 pub unsafe fn ZSTD_buildCTable(
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    dst: &mut [MaybeUninit<u8>],
     nextCTable: &mut [FSE_CTable],
     FSELog: u32,
     type_0: SymbolEncodingType,
@@ -256,15 +255,14 @@ pub unsafe fn ZSTD_buildCTable(
     entropyWorkspaceSize: usize,
 ) -> Result<usize, Error> {
     let nbSeq = codeTable.len();
-    let op = dst as *mut u8;
 
     match type_0 {
         SymbolEncodingType::Rle => {
             FSE_buildCTable_rle(nextCTable, max);
-            if dstCapacity == 0 {
+            if dst.is_empty() {
                 return Err(Error::dstSize_tooSmall);
             }
-            *op = codeTable[0];
+            dst[0].write(codeTable[0]);
             Ok(1)
         }
         SymbolEncodingType::Repeat => {
@@ -299,12 +297,7 @@ pub unsafe fn ZSTD_buildCTable(
                 max,
                 ZSTD_useLowProbCount(nbSeq_1),
             )?;
-            let nCountSize = FSE_writeNCount(
-                core::slice::from_raw_parts_mut(op.cast::<MaybeUninit<u8>>(), dstCapacity),
-                &(*wksp).norm,
-                max,
-                tableLog,
-            )?;
+            let nCountSize = FSE_writeNCount(dst, &(*wksp).norm, max, tableLog)?;
             FSE_buildCTable_wksp(
                 nextCTable,
                 &(*wksp).norm,
