@@ -5679,14 +5679,7 @@ unsafe fn ZSTD_compressBlock_targetCBlockSize_body(
         {
             return ZSTD_rleCompressBlock(dst, *(src as *const u8), srcSize, lastBlock);
         }
-        match ZSTD_compressSuperBlock(
-            zc,
-            dst.as_mut_ptr().cast(),
-            dst.len(),
-            src,
-            srcSize,
-            lastBlock,
-        ) {
+        match ZSTD_compressSuperBlock(zc, dst, src, srcSize, lastBlock) {
             Ok(cSize) => {
                 let maxCSize = srcSize
                     .wrapping_sub(ZSTD_minGain(srcSize, (*zc).appliedParams.cParams.strategy));
