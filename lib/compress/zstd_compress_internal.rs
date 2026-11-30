@@ -4,9 +4,7 @@ use crate::internal::MEM_readLE32;
 use crate::lib::common::error_private::Error;
 use crate::lib::common::fse::{FSE_CTable, FSE_repeat};
 use crate::lib::common::huf::{CTable, HUF_repeat};
-use crate::lib::common::mem::{
-    MEM_64bits, MEM_read16, MEM_read32, MEM_readLE64, MEM_readST, MEM_writeLE24,
-};
+use crate::lib::common::mem::{MEM_64bits, MEM_read16, MEM_read32, MEM_readLE64, MEM_readST};
 use crate::lib::common::zstd_internal::{
     BlockType, MaxLL, MaxLit, MaxML, MaxOff, Overlap, RepCodes, ZSTD_copy16, ZSTD_wildcopy,
     MINMATCH, WILDCOPY_OVERLENGTH, ZSTD_BLOCKHEADERSIZE, ZSTD_REP_NUM,
@@ -526,8 +524,7 @@ pub type ZSTD_BlockCompressor_f = unsafe fn(
 /// Returns the size of the block
 #[inline]
 pub unsafe fn ZSTD_noCompressBlock(
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: *const core::ffi::c_void,
     srcSize: usize,
     lastBlock: bool,
@@ -535,13 +532,14 @@ pub unsafe fn ZSTD_noCompressBlock(
     let cBlockHeader24 = u32::from(lastBlock)
         .wrapping_add((BlockType::Raw as u32) << 1)
         .wrapping_add((srcSize << 3) as u32);
-    if srcSize.wrapping_add(ZSTD_BLOCKHEADERSIZE) > dstCapacity {
+    if srcSize.wrapping_add(ZSTD_BLOCKHEADERSIZE) > dst.len() {
         return Err(Error::dstSize_tooSmall);
     }
-    MEM_writeLE24(dst, cBlockHeader24);
+    let [b0, b1, b2, _] = cBlockHeader24.to_le_bytes();
+    dst[..ZSTD_BLOCKHEADERSIZE].write_copy_of_slice(&[b0, b1, b2]);
     core::ptr::copy_nonoverlapping(
         src.cast::<u8>(),
-        dst.byte_add(ZSTD_BLOCKHEADERSIZE).cast::<u8>(),
+        dst[ZSTD_BLOCKHEADERSIZE..].as_mut_ptr().cast::<u8>(),
         srcSize,
     );
     Ok(ZSTD_BLOCKHEADERSIZE.wrapping_add(srcSize))
