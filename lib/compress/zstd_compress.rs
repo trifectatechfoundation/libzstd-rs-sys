@@ -3807,15 +3807,13 @@ unsafe fn ZSTD_buildSequencesStatistics(
     nbSeq: usize,
     prevEntropy: &ZSTD_fseCTables_t,
     nextEntropy: &mut ZSTD_fseCTables_t,
-    dst: *mut u8,
-    dstEnd: *const u8,
+    mut dst: &mut [MaybeUninit<u8>],
     strategy: ZSTD_strategy,
     countWorkspace: *mut core::ffi::c_uint,
     entropyWorkspace: *mut core::ffi::c_void,
     entropyWkspSize: usize,
 ) -> Result<ZSTD_symbolEncodingTypeStats_t, Error> {
-    let dstCapacity = dstEnd.offset_from_unsigned(dst);
-    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
+    let dstCapacity = dst.len();
     // convert length/distances into codes
     let mut stats = ZSTD_symbolEncodingTypeStats_t {
         longOffsets: ZSTD_seqToCodes(seqStorePtr),
@@ -4060,8 +4058,10 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
         nbSeq,
         &prevEntropy.fse,
         &mut nextEntropy.fse,
-        op,
-        oend,
+        core::slice::from_raw_parts_mut(
+            op.cast::<MaybeUninit<u8>>(),
+            oend.offset_from_unsigned(op),
+        ),
         strategy,
         count,
         entropyWorkspace,
@@ -4916,9 +4916,6 @@ unsafe fn ZSTD_buildBlockEntropyStats_sequences(
 ) -> Result<usize, Error> {
     let strategy = cctxParams.cParams.strategy;
     let nbSeq = (seqStorePtr.sequences).offset_from_unsigned(seqStorePtr.sequencesStart);
-    let ostart = fseMetadata.fseTablesBuffer.as_mut_ptr();
-    let oend = ostart.add(size_of::<[u8; 133]>());
-    let op = ostart;
     let countWorkspace = workspace as *mut core::ffi::c_uint;
     let entropyWorkspace = countWorkspace.add(MaxSeq + 1);
     let entropyWorkspaceSize =
@@ -4930,8 +4927,8 @@ unsafe fn ZSTD_buildBlockEntropyStats_sequences(
             nbSeq,
             prevEntropy,
             nextEntropy,
-            op,
-            oend,
+            &mut *(core::ptr::from_mut(&mut fseMetadata.fseTablesBuffer[..])
+                as *mut [MaybeUninit<u8>]),
             strategy,
             countWorkspace,
             entropyWorkspace as *mut core::ffi::c_void,
