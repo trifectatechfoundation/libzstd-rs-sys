@@ -4,7 +4,7 @@ use crate::lib::common::bitstream::STREAM_ACCUMULATOR_MIN;
 use crate::lib::common::error_private::Error;
 use crate::lib::common::fse::FSE_CTable;
 use crate::lib::common::huf::{CTable, HUF_flags, HUF_SYMBOLVALUE_MAX};
-use crate::lib::common::mem::{MEM_writeLE16, MEM_writeLE24, MEM_writeLE32};
+use crate::lib::common::mem::{MEM_writeLE24, MEM_writeLE32};
 use crate::lib::common::zstd_internal::{
     BlockType, DefaultMaxOff, LL_bits, LL_defaultNorm, LL_defaultNormLog, ML_bits, ML_defaultNorm,
     ML_defaultNormLog, MaxLL, MaxML, MaxOff, OF_defaultNorm, OF_defaultNormLog, SymbolEncodingType,
@@ -218,61 +218,60 @@ unsafe fn ZSTD_compressSubBlock_sequences(
 ) -> Result<usize, Error> {
     let nbSeq = sequences.len();
     let longOffsets = cctxParams.cParams.windowLog > STREAM_ACCUMULATOR_MIN;
-    let ostart = dst as *mut u8;
-    let oend = ostart.add(dstCapacity);
-    let mut op = ostart;
+    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
 
     *entropyWritten = false;
     // Sequences Header
-    if oend.offset_from_unsigned(op) < 3 + 1 {
+    if dst.len() < 3 + 1 {
         return Err(Error::dstSize_tooSmall);
     }
     if nbSeq < 128 {
-        *op = nbSeq as u8;
-        op = op.add(1);
+        dst[0].write(nbSeq as u8);
+        dst = &mut dst[1..];
     } else if nbSeq < LONGNBSEQ as usize {
-        *op = (nbSeq >> 8).wrapping_add(0x80) as u8;
-        *op.add(1) = nbSeq as u8;
-        op = op.add(2);
+        dst[0].write((nbSeq >> 8).wrapping_add(0x80) as u8);
+        dst[1].write(nbSeq as u8);
+        dst = &mut dst[2..];
     } else {
-        *op = 0xff;
-        MEM_writeLE16(
-            op.add(1) as *mut core::ffi::c_void,
-            nbSeq.wrapping_sub(LONGNBSEQ as usize) as u16,
-        );
-        op = op.add(3);
+        dst[0].write(0xff);
+        dst[1..3]
+            .write_copy_of_slice(&(nbSeq.wrapping_sub(LONGNBSEQ as usize) as u16).to_le_bytes());
+        dst = &mut dst[3..];
     }
     if nbSeq == 0 {
-        return Ok(op.offset_from_unsigned(ostart));
+        return Ok(dstCapacity - dst.len());
     }
 
     // seqHead : flags for FSE encoding type
-    let seqHead = op;
-    op = op.add(1);
+    let (seqHead, mut dst) = dst.split_first_mut().unwrap();
+    let bodyCapacity = dst.len();
 
     if writeEntropy {
         let LLtype = fseMetadata.llType as u32;
         let Offtype = fseMetadata.ofType as u32;
         let MLtype = fseMetadata.mlType as u32;
-        *seqHead = (LLtype << 6)
-            .wrapping_add(Offtype << 4)
-            .wrapping_add(MLtype << 2) as u8;
-        core::ptr::copy_nonoverlapping(
-            fseMetadata.fseTablesBuffer.as_ptr(),
-            op,
-            fseMetadata.fseTablesSize,
+        seqHead.write(
+            (LLtype << 6)
+                .wrapping_add(Offtype << 4)
+                .wrapping_add(MLtype << 2) as u8,
         );
-        op = op.add(fseMetadata.fseTablesSize);
+        let Some((tables, rest)) = dst.split_at_mut_checked(fseMetadata.fseTablesSize) else {
+            return Err(Error::dstSize_tooSmall);
+        };
+        tables.write_copy_of_slice(&fseMetadata.fseTablesBuffer[..fseMetadata.fseTablesSize]);
+        dst = rest;
     } else {
         let repeat = SymbolEncodingType::Repeat as u32;
-        *seqHead = (repeat << 6)
-            .wrapping_add(repeat << 4)
-            .wrapping_add(repeat << 2) as u8;
+        seqHead.write(
+            (repeat << 6)
+                .wrapping_add(repeat << 4)
+                .wrapping_add(repeat << 2) as u8,
+        );
     }
 
     let bitstreamSize = ZSTD_encodeSequences(
-        op as *mut core::ffi::c_void,
-        oend.offset_from_unsigned(op),
+        dst.as_mut_ptr().cast(),
+        dst.len(),
         &fseTables.matchlengthCTable,
         mlCode,
         &fseTables.offcodeCTable,
@@ -283,7 +282,7 @@ unsafe fn ZSTD_compressSubBlock_sequences(
         longOffsets,
         bmi2,
     )?;
-    op = op.add(bitstreamSize);
+    dst = &mut dst[bitstreamSize..];
     // zstd versions <= 1.3.4 mistakenly report corruption when
     // FSE_readNCount() receives a buffer < 4 bytes.
     // Fixed by https://github.com/facebook/zstd/pull/1146.
@@ -304,12 +303,12 @@ unsafe fn ZSTD_compressSubBlock_sequences(
     // This can happen when the previous sequences section block is compressed
     // with rle mode and the current block's sequences section is compressed
     // with repeat mode where sequences section body size can be 1 byte.
-    if op.offset_from_unsigned(seqHead) < 4 {
+    if 1 + (bodyCapacity - dst.len()) < 4 {
         return Ok(0);
     }
 
     *entropyWritten = true;
-    Ok(op.offset_from_unsigned(ostart))
+    Ok(dstCapacity - dst.len())
 }
 
 /// Compresses a single sub-block.
