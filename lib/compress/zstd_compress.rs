@@ -4045,8 +4045,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
 }
 
 unsafe fn ZSTD_entropyCompressSeqStore_wExtLitBuffer(
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    dst: &mut [MaybeUninit<u8>],
     literals: &[u8],
     blockSize: usize,
     seqStorePtr: &SeqStore_t,
@@ -4057,8 +4056,9 @@ unsafe fn ZSTD_entropyCompressSeqStore_wExtLitBuffer(
     entropyWkspSize: usize,
     bmi2: bool,
 ) -> Result<usize, Error> {
+    let dstCapacity = dst.len();
     let cSize = match ZSTD_entropyCompressSeqStore_internal(
-        core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
+        dst,
         literals,
         seqStorePtr,
         prevEntropy,
@@ -4097,8 +4097,7 @@ unsafe fn ZSTD_entropyCompressSeqStore(
     bmi2: bool,
 ) -> Result<usize, Error> {
     ZSTD_entropyCompressSeqStore_wExtLitBuffer(
-        dst,
-        dstCapacity,
+        core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
         core::slice::from_raw_parts(
             seqStorePtr.litStart,
             seqStorePtr.lit.offset_from_unsigned(seqStorePtr.litStart),
