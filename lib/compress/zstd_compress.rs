@@ -5495,14 +5495,12 @@ unsafe fn ZSTD_deriveBlockSplits(
 /// THe combined size of all blocks (which includes headers), or a ZSTD error code.
 unsafe fn ZSTD_compressBlock_splitBlock_internal(
     zc: *mut ZSTD_CCtx,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    mut dst: &mut [MaybeUninit<u8>],
     src: *const core::ffi::c_void,
     blockSize: usize,
     lastBlock: bool,
     nbSeq: usize,
 ) -> Result<usize, Error> {
-    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
     let mut cSize = 0usize;
     let mut ip = src as *const u8;
     let mut srcBytesTotal = 0usize;
@@ -5600,7 +5598,14 @@ unsafe fn ZSTD_compressBlock_splitBlock(
     }
 
     let nbSeq = ((*zc).seqStore.sequences).offset_from_unsigned((*zc).seqStore.sequencesStart);
-    ZSTD_compressBlock_splitBlock_internal(zc, dst, dstCapacity, src, srcSize, lastBlock, nbSeq)
+    ZSTD_compressBlock_splitBlock_internal(
+        zc,
+        core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
+        src,
+        srcSize,
+        lastBlock,
+        nbSeq,
+    )
 }
 
 unsafe fn ZSTD_compressBlock_internal(
