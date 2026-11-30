@@ -5613,7 +5613,7 @@ unsafe fn ZSTD_compressBlock_internal(
     // Finding the real threshold needs further investigation.
     let rleMaxLength = 25;
     let ip = src as *const u8;
-    let op = dst as *mut u8;
+    let dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
 
     let bss = ZSTD_buildSeqStore(zc, src, srcSize)?;
 
@@ -5640,7 +5640,7 @@ unsafe fn ZSTD_compressBlock_internal(
             &(*(*zc).blockState.prevCBlock).entropy,
             &mut (*(*zc).blockState.nextCBlock).entropy,
             &(*zc).appliedParams,
-            core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
+            dst,
             srcSize,
             (*zc).tmpWorkspace,
             (*zc).tmpWkspSize,
@@ -5656,7 +5656,7 @@ unsafe fn ZSTD_compressBlock_internal(
             && ZSTD_isRLE(core::slice::from_raw_parts(ip, srcSize))
         {
             cSize = 1;
-            *op = *ip;
+            dst[0].write(*ip);
         }
     }
     if cSize > 1 {
