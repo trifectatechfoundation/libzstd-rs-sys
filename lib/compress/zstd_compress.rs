@@ -6800,10 +6800,14 @@ pub unsafe extern "C" fn ZSTD_compressBegin(
 unsafe fn ZSTD_writeEpilogue(
     cctx: *mut ZSTD_CCtx,
     dst: *mut core::ffi::c_void,
-    mut dstCapacity: usize,
+    dstCapacity: usize,
 ) -> Result<usize, Error> {
-    let ostart = dst as *mut u8;
-    let mut op = ostart;
+    let mut dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
+        &mut []
+    } else {
+        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
+    };
+    let dstCapacity = dst.len();
 
     if (*cctx).stage == CompressionStage::Created {
         return Err(Error::stage_wrong);
@@ -6811,14 +6815,8 @@ unsafe fn ZSTD_writeEpilogue(
 
     // special case: empty frame
     if (*cctx).stage == CompressionStage::Init {
-        let fhSize = ZSTD_writeFrameHeader(
-            core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
-            &(*cctx).appliedParams,
-            0,
-            0,
-        )?;
-        dstCapacity = dstCapacity.wrapping_sub(fhSize);
-        op = op.add(fhSize);
+        let fhSize = ZSTD_writeFrameHeader(dst, &(*cctx).appliedParams, 0, 0)?;
+        dst = &mut dst[fhSize..];
         (*cctx).stage = CompressionStage::Ongoing;
     }
 
@@ -6827,26 +6825,26 @@ unsafe fn ZSTD_writeEpilogue(
         let cBlockHeader24 = 1u32
             .wrapping_add((BlockType::Raw as u32) << 1)
             .wrapping_add(0);
-        if dstCapacity < 3 {
+        let Some((header, rest)) = dst.split_first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>() else {
             return Err(Error::dstSize_tooSmall);
-        }
-        MEM_writeLE24(op as *mut core::ffi::c_void, cBlockHeader24);
-        op = op.add(ZSTD_BLOCKHEADERSIZE);
-        dstCapacity = dstCapacity.wrapping_sub(ZSTD_BLOCKHEADERSIZE);
+        };
+        let [b0, b1, b2, _] = cBlockHeader24.to_le_bytes();
+        header.write_copy_of_slice(&[b0, b1, b2]);
+        dst = rest;
     }
 
     if (*cctx).appliedParams.fParams.checksumFlag != 0 {
         let checksum = ZSTD_XXH64_digest(&mut (*cctx).xxhState) as u32;
-        if dstCapacity < 4 {
+        let Some((checksumDst, rest)) = dst.split_first_chunk_mut::<4>() else {
             return Err(Error::dstSize_tooSmall);
-        }
-        MEM_writeLE32(op as *mut core::ffi::c_void, checksum);
-        op = op.add(4);
+        };
+        checksumDst.write_copy_of_slice(&checksum.to_le_bytes());
+        dst = rest;
     }
 
     // return to "created but no init" status
     (*cctx).stage = CompressionStage::Created;
-    Ok(op.offset_from_unsigned(ostart))
+    Ok(dstCapacity - dst.len())
 }
 
 pub unsafe fn ZSTD_CCtx_trace(cctx: *mut ZSTD_CCtx, extraCSize: usize) {
