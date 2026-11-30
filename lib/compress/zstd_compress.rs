@@ -9483,15 +9483,13 @@ pub fn ZSTD_get1BlockSummary(seqs: &[ZSTD_Sequence]) -> Result<BlockSummary, Err
 
 unsafe fn ZSTD_compressSequencesAndLiterals_internal(
     cctx: *mut ZSTD_CCtx,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    mut dst: &mut [MaybeUninit<u8>],
     mut inSeqs: &[ZSTD_Sequence],
     mut literals: &[u8],
     srcSize: usize,
 ) -> Result<usize, Error> {
     let mut remaining = srcSize;
     let mut cSize = 0usize;
-    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
     let repcodeResolution = (*cctx).appliedParams.searchForExternalRepcodes == ParamSwitch::Enable;
 
     if inSeqs.is_empty() {
@@ -9655,8 +9653,7 @@ pub unsafe extern "C" fn ZSTD_compressSequencesAndLiterals(
     };
     let cBlocksSize = match ZSTD_compressSequencesAndLiterals_internal(
         cctx,
-        op as *mut core::ffi::c_void,
-        dstCapacity,
+        core::slice::from_raw_parts_mut(op.cast::<MaybeUninit<u8>>(), dstCapacity),
         inSeqs,
         literals,
         decompressedSize,
