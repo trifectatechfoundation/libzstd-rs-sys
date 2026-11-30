@@ -62,8 +62,7 @@ unsafe fn ZSTD_compressSubBlock_literal(
     hufTable: &CTable,
     hufMetadata: &ZSTD_hufCTablesMetadata_t,
     literals: &[u8],
-    dst: *mut core::ffi::c_void,
-    dstSize: usize,
+    dst: &mut [MaybeUninit<u8>],
     bmi2: bool,
     writeEntropy: bool,
     entropyWritten: &mut bool,
@@ -72,7 +71,6 @@ unsafe fn ZSTD_compressSubBlock_literal(
     let lhSize = 3
         + usize::from(literals.len() >= (1usize << 10).wrapping_sub(header))
         + usize::from(literals.len() >= (16usize * (1 << 10)).wrapping_sub(header));
-    let dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstSize);
     let singleStream = lhSize == 3;
     let hType = if writeEntropy {
         hufMetadata.hType
@@ -342,8 +340,7 @@ unsafe fn ZSTD_compressSubBlock(
         &entropy.huf.CTable,
         &entropyMetadata.hufMetadata,
         literals,
-        body.as_mut_ptr().cast(),
-        body.len(),
+        body,
         bmi2,
         writeLitEntropy,
         litEntropyWritten,
