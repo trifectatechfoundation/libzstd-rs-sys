@@ -7592,8 +7592,7 @@ pub unsafe extern "C" fn ZSTD_compressBegin_usingCDict(
 /// Implementation of various ZSTD_compress_usingCDict* functions.
 unsafe fn ZSTD_compress_usingCDict_internal(
     cctx: *mut ZSTD_CCtx,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: *const core::ffi::c_void,
     srcSize: usize,
     cdict: *const ZSTD_CDict,
@@ -7605,11 +7604,6 @@ unsafe fn ZSTD_compress_usingCDict_internal(
         fParams,
         srcSize as core::ffi::c_ulonglong,
     )?;
-    let dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
-        &mut []
-    } else {
-        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
-    };
     ZSTD_compressEnd_internal(cctx, dst, src, srcSize)
 }
 
@@ -7628,7 +7622,12 @@ pub unsafe extern "C" fn ZSTD_compress_usingCDict_advanced(
     cdict: *const ZSTD_CDict,
     fParams: ZSTD_frameParameters,
 ) -> usize {
-    ZSTD_compress_usingCDict_internal(cctx, dst, dstCapacity, src, srcSize, cdict, fParams)
+    let dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
+        &mut []
+    } else {
+        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
+    };
+    ZSTD_compress_usingCDict_internal(cctx, dst, src, srcSize, cdict, fParams)
         .unwrap_or_else(|err| err.to_error_code())
 }
 
@@ -7652,7 +7651,12 @@ pub unsafe extern "C" fn ZSTD_compress_usingCDict(
             noDictIDFlag: 0,
         }
     };
-    ZSTD_compress_usingCDict_internal(cctx, dst, dstCapacity, src, srcSize, cdict, fParams)
+    let dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
+        &mut []
+    } else {
+        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
+    };
+    ZSTD_compress_usingCDict_internal(cctx, dst, src, srcSize, cdict, fParams)
         .unwrap_or_else(|err| err.to_error_code())
 }
 
