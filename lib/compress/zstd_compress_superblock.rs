@@ -651,8 +651,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
     nextCBlock: *mut ZSTD_compressedBlockState_t,
     entropyMetadata: &ZSTD_entropyCTablesMetadata_t,
     cctxParams: &ZSTD_CCtx_params,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    mut dst: &mut [MaybeUninit<u8>],
     src: *const core::ffi::c_void,
     srcSize: usize,
     bmi2: bool,
@@ -669,7 +668,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
     let mut literals = core::slice::from_raw_parts(lstart, nbLiterals);
     let mut ip = src as *const u8;
     let iend = ip.add(srcSize);
-    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
+    let dstCapacity = dst.len();
     let mut llCodes = core::slice::from_raw_parts(seqStorePtr.llCode, nbSeqs);
     let mut mlCodes = core::slice::from_raw_parts(seqStorePtr.mlCode, nbSeqs);
     let mut ofCodes = core::slice::from_raw_parts(seqStorePtr.ofCode, nbSeqs);
@@ -873,8 +872,7 @@ pub unsafe fn ZSTD_compressSuperBlock(
         (*zc).blockState.nextCBlock,
         &entropyMetadata,
         &(*zc).appliedParams,
-        dst,
-        dstCapacity,
+        core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
         src,
         srcSize,
         (*zc).bmi2 != 0,
