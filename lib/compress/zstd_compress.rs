@@ -5444,15 +5444,15 @@ unsafe fn ZSTD_deriveBlockSplits(
 unsafe fn ZSTD_compressBlock_splitBlock_internal(
     zc: *mut ZSTD_CCtx,
     dst: *mut core::ffi::c_void,
-    mut dstCapacity: usize,
+    dstCapacity: usize,
     src: *const core::ffi::c_void,
     blockSize: usize,
     lastBlock: bool,
     nbSeq: usize,
 ) -> Result<usize, Error> {
+    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
     let mut cSize = 0usize;
     let mut ip = src as *const u8;
-    let mut op = dst as *mut u8;
     let mut srcBytesTotal = 0usize;
     let partitions = &mut (*zc).blockSplitCtx.partitions;
     let nextSeqStore: &mut SeqStore_t = &mut (*zc).blockSplitCtx.nextSeqStore;
@@ -5473,7 +5473,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
             &(*zc).seqStore,
             &mut dRep,
             &mut cRep,
-            core::slice::from_raw_parts_mut(op.cast::<MaybeUninit<u8>>(), dstCapacity),
+            dst,
             ip as *const core::ffi::c_void,
             blockSize,
             lastBlock,
@@ -5506,7 +5506,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
             currSeqStore,
             &mut dRep,
             &mut cRep,
-            core::slice::from_raw_parts_mut(op.cast::<MaybeUninit<u8>>(), dstCapacity),
+            dst,
             ip as *const core::ffi::c_void,
             srcBytes,
             lastBlockEntireSrc,
@@ -5514,8 +5514,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
         )?;
 
         ip = ip.add(srcBytes);
-        op = op.add(cSizeChunk);
-        dstCapacity = dstCapacity.wrapping_sub(cSizeChunk);
+        dst = &mut dst[cSizeChunk..];
         cSize = cSize.wrapping_add(cSizeChunk);
         *currSeqStore = *nextSeqStore;
     }
