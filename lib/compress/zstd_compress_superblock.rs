@@ -210,15 +210,14 @@ unsafe fn ZSTD_compressSubBlock_sequences(
     mlCode: &[u8],
     ofCode: &[u8],
     cctxParams: &ZSTD_CCtx_params,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    mut dst: &mut [MaybeUninit<u8>],
     bmi2: bool,
     writeEntropy: bool,
     entropyWritten: &mut bool,
 ) -> Result<usize, Error> {
     let nbSeq = sequences.len();
     let longOffsets = cctxParams.cParams.windowLog > STREAM_ACCUMULATOR_MIN;
-    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
+    let dstCapacity = dst.len();
 
     *entropyWritten = false;
     // Sequences Header
@@ -362,8 +361,7 @@ unsafe fn ZSTD_compressSubBlock(
         mlCode,
         ofCode,
         cctxParams,
-        body.as_mut_ptr().cast(),
-        body.len(),
+        body,
         bmi2,
         writeSeqEntropy,
         seqEntropyWritten,
