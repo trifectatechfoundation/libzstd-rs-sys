@@ -5525,8 +5525,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
 
 unsafe fn ZSTD_compressBlock_splitBlock(
     zc: *mut ZSTD_CCtx,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: *const core::ffi::c_void,
     srcSize: usize,
     lastBlock: bool,
@@ -5542,18 +5541,11 @@ unsafe fn ZSTD_compressBlock_splitBlock(
         if (*zc).seqCollector.collectSequences != 0 {
             return Err(Error::sequenceProducer_failed);
         }
-        return ZSTD_noCompressBlock(dst, dstCapacity, src, srcSize, lastBlock);
+        return ZSTD_noCompressBlock(dst.as_mut_ptr().cast(), dst.len(), src, srcSize, lastBlock);
     }
 
     let nbSeq = ((*zc).seqStore.sequences).offset_from_unsigned((*zc).seqStore.sequencesStart);
-    ZSTD_compressBlock_splitBlock_internal(
-        zc,
-        core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
-        src,
-        srcSize,
-        lastBlock,
-        nbSeq,
-    )
+    ZSTD_compressBlock_splitBlock_internal(zc, dst, src, srcSize, lastBlock, nbSeq)
 }
 
 unsafe fn ZSTD_compressBlock_internal(
@@ -5856,8 +5848,7 @@ unsafe fn ZSTD_compress_frameChunk(
         } else if (*cctx).appliedParams.block_splitter_enabled() {
             cSize = ZSTD_compressBlock_splitBlock(
                 cctx,
-                op as *mut core::ffi::c_void,
-                dstCapacity,
+                core::slice::from_raw_parts_mut(op.cast::<MaybeUninit<u8>>(), dstCapacity),
                 ip as *const core::ffi::c_void,
                 blockSize,
                 lastBlock,
