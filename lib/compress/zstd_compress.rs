@@ -6965,7 +6965,12 @@ pub unsafe fn ZSTD_compress_advanced_internal(
     ) {
         return err.to_error_code();
     }
-    ZSTD_compressEnd_public(cctx, dst, dstCapacity, src, srcSize)
+    let dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
+        &mut []
+    } else {
+        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
+    };
+    ZSTD_compressEnd_internal(cctx, dst, src, srcSize).unwrap_or_else(|err| err.to_error_code())
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_compress_usingDict))]
