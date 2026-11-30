@@ -49,6 +49,7 @@ pub(crate) struct ZstdAllocator(ZSTD_customMem);
 
 enum CurrentAllocator {
     Custom(CustomMem),
+    #[cfg(feature = "rust-allocator")]
     Rust,
 }
 
@@ -109,6 +110,7 @@ unsafe impl std::alloc::Allocator for ZstdAllocator {
     ) -> Result<NonNull<[u8]>, std::alloc::AllocError> {
         match self.current_allocator().ok_or(std::alloc::AllocError)? {
             CurrentAllocator::Custom(custom_mem) => custom_mem.allocate(layout),
+            #[cfg(feature = "rust-allocator")]
             CurrentAllocator::Rust => std::alloc::Global.allocate(layout),
         }
     }
@@ -119,6 +121,7 @@ unsafe impl std::alloc::Allocator for ZstdAllocator {
     ) -> Result<NonNull<[u8]>, std::alloc::AllocError> {
         match self.current_allocator().ok_or(std::alloc::AllocError)? {
             CurrentAllocator::Custom(custom_mem) => custom_mem.allocate_zeroed(layout),
+            #[cfg(feature = "rust-allocator")]
             CurrentAllocator::Rust => std::alloc::Global.allocate_zeroed(layout),
         }
     }
@@ -130,6 +133,7 @@ unsafe impl std::alloc::Allocator for ZstdAllocator {
 
         match current {
             CurrentAllocator::Custom(custom_mem) => custom_mem.deallocate(ptr, layout),
+            #[cfg(feature = "rust-allocator")]
             CurrentAllocator::Rust => std::alloc::Global.deallocate(ptr, layout),
         }
     }
