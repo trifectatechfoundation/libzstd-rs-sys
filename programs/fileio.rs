@@ -509,6 +509,10 @@ pub unsafe fn FIO_setMemLimit(prefs: *mut FIO_prefs_t, memLimit: core::ffi::c_ui
     (*prefs).memLimit = memLimit;
 }
 pub unsafe fn FIO_setNbWorkers(prefs: *mut FIO_prefs_t, nbWorkers: core::ffi::c_int) {
+    #[cfg(not(feature = "multithread"))]
+    if nbWorkers > 0 && g_display_prefs.displayLevel >= 2 {
+        fprintf(stderr, c"Note : multi-threading is disabled \n".as_ptr());
+    }
     (*prefs).nbWorkers = nbWorkers;
 }
 pub unsafe fn FIO_setExcludeCompressedFile(
@@ -653,7 +657,14 @@ pub unsafe fn FIO_setContentSize(prefs: *mut FIO_prefs_t, value: core::ffi::c_in
     (*prefs).contentSize = (value != 0) as core::ffi::c_int;
 }
 pub unsafe fn FIO_setAsyncIOFlag(prefs: *mut FIO_prefs_t, value: core::ffi::c_int) {
-    (*prefs).asyncIO = value;
+    if cfg!(feature = "multithread") {
+        (*prefs).asyncIO = value;
+    } else if g_display_prefs.displayLevel >= 2 {
+        fprintf(
+            stderr,
+            c"Note : asyncio is disabled (lack of multithreading support) \n".as_ptr(),
+        );
+    }
 }
 pub unsafe fn FIO_setPassThroughFlag(prefs: *mut FIO_prefs_t, value: core::ffi::c_int) {
     (*prefs).passThrough = (value != 0) as core::ffi::c_int;
@@ -2572,101 +2583,27 @@ unsafe fn FIO_createCResources(
         }
         exit(11);
     }
-    if g_display_prefs.displayLevel >= 5 {
-        fprintf(
-            stderr,
-            c"set nb workers = %u \n".as_ptr(),
+    #[cfg(feature = "multithread")]
+    {
+        if g_display_prefs.displayLevel >= 5 {
+            fprintf(
+                stderr,
+                c"set nb workers = %u \n".as_ptr(),
+                (*prefs).nbWorkers,
+            );
+        }
+        let mut err_20: usize = 0;
+        err_20 = ZSTD_CCtx_setParameter(
+            ress.cctx,
+            ZSTD_cParameter::ZSTD_c_nbWorkers,
             (*prefs).nbWorkers,
         );
-    }
-    let mut err_20: usize = 0;
-    err_20 = ZSTD_CCtx_setParameter(
-        ress.cctx,
-        ZSTD_cParameter::ZSTD_c_nbWorkers,
-        (*prefs).nbWorkers,
-    );
-    if ZSTD_isError(err_20) != 0 {
-        if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_nbWorkers, prefs->nbWorkers)".as_ptr(),
-            );
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
-        }
-        if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1194,
-            );
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_20));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
-        }
-        exit(11);
-    }
-    let mut err_21: usize = 0;
-    err_21 = ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_jobSize, (*prefs).jobSize);
-    if ZSTD_isError(err_21) != 0 {
-        if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_jobSize, prefs->jobSize)".as_ptr(),
-            );
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
-        }
-        if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1195,
-            );
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_21));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
-        }
-        exit(11);
-    }
-    if (*prefs).overlapLog != FIO_OVERLAP_LOG_NOTSET {
-        if g_display_prefs.displayLevel >= 3 {
-            fprintf(
-                stderr,
-                c"set overlapLog = %u \n".as_ptr(),
-                (*prefs).overlapLog,
-            );
-        }
-        let mut err_22: usize = 0;
-        err_22 = ZSTD_CCtx_setParameter(
-            ress.cctx,
-            ZSTD_cParameter::ZSTD_c_overlapLog,
-            (*prefs).overlapLog,
-        );
-        if ZSTD_isError(err_22) != 0 {
+        if ZSTD_isError(err_20) != 0 {
             if g_display_prefs.displayLevel >= 5 {
                 fprintf(
                     stderr,
                     c"%s \n".as_ptr(),
-                    c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_overlapLog, prefs->overlapLog)".as_ptr(),
+                    c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_nbWorkers, prefs->nbWorkers)".as_ptr(),
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
@@ -2677,56 +2614,134 @@ unsafe fn FIO_createCResources(
                     stderr,
                     c"Error defined at %s, line %i : \n".as_ptr(),
                     c"fileio.c".as_ptr(),
-                    1198,
+                    1194,
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
                 fprintf(stderr, c"error %i : ".as_ptr(), 11);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_22));
+                fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_20));
             }
             if g_display_prefs.displayLevel >= 1 {
                 fprintf(stderr, c" \n".as_ptr());
             }
             exit(11);
         }
-    }
-    let mut err_23: usize = 0;
-    err_23 = ZSTD_CCtx_setParameter(
-        ress.cctx,
-        ZSTD_cParameter::ZSTD_c_experimentalParam1,
-        (*prefs).rsyncable,
-    );
-    if ZSTD_isError(err_23) != 0 {
-        if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_experimentalParam1, prefs->rsyncable)".as_ptr(),
+        let mut err_21: usize = 0;
+        err_21 =
+            ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_jobSize, (*prefs).jobSize);
+        if ZSTD_isError(err_21) != 0 {
+            if g_display_prefs.displayLevel >= 5 {
+                fprintf(
+                    stderr,
+                    c"%s \n".as_ptr(),
+                    c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_jobSize, prefs->jobSize)".as_ptr(),
+                );
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                fprintf(stderr, c"zstd: ".as_ptr());
+            }
+            if g_display_prefs.displayLevel >= 5 {
+                fprintf(
+                    stderr,
+                    c"Error defined at %s, line %i : \n".as_ptr(),
+                    c"fileio.c".as_ptr(),
+                    1195,
+                );
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                fprintf(stderr, c"error %i : ".as_ptr(), 11);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_21));
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                fprintf(stderr, c" \n".as_ptr());
+            }
+            exit(11);
+        }
+        if (*prefs).overlapLog != FIO_OVERLAP_LOG_NOTSET {
+            if g_display_prefs.displayLevel >= 3 {
+                fprintf(
+                    stderr,
+                    c"set overlapLog = %u \n".as_ptr(),
+                    (*prefs).overlapLog,
+                );
+            }
+            let mut err_22: usize = 0;
+            err_22 = ZSTD_CCtx_setParameter(
+                ress.cctx,
+                ZSTD_cParameter::ZSTD_c_overlapLog,
+                (*prefs).overlapLog,
             );
+            if ZSTD_isError(err_22) != 0 {
+                if g_display_prefs.displayLevel >= 5 {
+                    fprintf(
+                        stderr,
+                        c"%s \n".as_ptr(),
+                        c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_overlapLog, prefs->overlapLog)".as_ptr(),
+                    );
+                }
+                if g_display_prefs.displayLevel >= 1 {
+                    fprintf(stderr, c"zstd: ".as_ptr());
+                }
+                if g_display_prefs.displayLevel >= 5 {
+                    fprintf(
+                        stderr,
+                        c"Error defined at %s, line %i : \n".as_ptr(),
+                        c"fileio.c".as_ptr(),
+                        1198,
+                    );
+                }
+                if g_display_prefs.displayLevel >= 1 {
+                    fprintf(stderr, c"error %i : ".as_ptr(), 11);
+                }
+                if g_display_prefs.displayLevel >= 1 {
+                    fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_22));
+                }
+                if g_display_prefs.displayLevel >= 1 {
+                    fprintf(stderr, c" \n".as_ptr());
+                }
+                exit(11);
+            }
         }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+        let mut err_23: usize = 0;
+        err_23 = ZSTD_CCtx_setParameter(
+            ress.cctx,
+            ZSTD_cParameter::ZSTD_c_experimentalParam1,
+            (*prefs).rsyncable,
+        );
+        if ZSTD_isError(err_23) != 0 {
+            if g_display_prefs.displayLevel >= 5 {
+                fprintf(
+                    stderr,
+                    c"%s \n".as_ptr(),
+                    c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_experimentalParam1, prefs->rsyncable)".as_ptr(),
+                );
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                fprintf(stderr, c"zstd: ".as_ptr());
+            }
+            if g_display_prefs.displayLevel >= 5 {
+                fprintf(
+                    stderr,
+                    c"Error defined at %s, line %i : \n".as_ptr(),
+                    c"fileio.c".as_ptr(),
+                    1200,
+                );
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                fprintf(stderr, c"error %i : ".as_ptr(), 11);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_23));
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                fprintf(stderr, c" \n".as_ptr());
+            }
+            exit(11);
         }
-        if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1200,
-            );
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_23));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
-        }
-        exit(11);
     }
     if (*prefs).patchFromMode != 0 {
         let mut err_24: usize = 0;

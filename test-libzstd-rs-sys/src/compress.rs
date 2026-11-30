@@ -437,6 +437,7 @@ fn test_compress_stream_2() {
 }
 
 #[test]
+#[cfg(feature = "multithread")]
 #[cfg_attr(miri, ignore = "slow")]
 fn test_compress_stream_2_multiple_workers() {
     use libzstd_rs_sys::lib::zstd::{ZSTD_e_continue, ZSTD_e_end};

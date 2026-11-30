@@ -57,7 +57,7 @@ version = "0.8.15"
 features = ["xxh64", "xxh32"]
 
 [features]
-default = ["rust-allocator"]
+default = ["rust-allocator", "multithread"]
 export-symbols = [] # whether the zlib api symbols are publicly exported
 custom-prefix = ["export-symbols"] # use the LIBZSTD_RS_SYS_PREFIX to prefix all exported symbols
 semver-prefix = ["export-symbols"] # prefix all symbols in a semver-compatible way
@@ -66,4 +66,5 @@ trace = []
 nightly = []
 c-allocator = []
 rust-allocator = []
+multithread = []
 unsafe-performance-experimental = []

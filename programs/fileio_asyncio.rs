@@ -385,7 +385,7 @@ unsafe fn AIO_fwriteSparseEnd(
     }
 }
 pub unsafe fn AIO_supported() -> core::ffi::c_int {
-    1
+    core::ffi::c_int::from(cfg!(feature = "multithread"))
 }
 unsafe fn AIO_IOPool_createIoJob(ctx: *mut IOPoolCtx_t, bufferSize: usize) -> *mut IOJob_t {
     let job = malloc(size_of::<IOJob_t>()) as *mut IOJob_t;

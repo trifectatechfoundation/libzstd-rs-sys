@@ -375,28 +375,32 @@ unsafe fn usageAdvanced(programName: *const core::ffi::c_char) {
         stdout,
         c"  --patch-apply                 Equivalent for `-d --patch-from` \n\n".as_ptr(),
     );
-    fprintf(
-        stdout,
-        c"  -T#                           Spawn # compression threads. [Default: 1; pass 0 for core count.]\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --single-thread               Share a single thread for I/O and compression (slightly different than `-T1`).\n".as_ptr(),
-    );
-    fprintf(stdout, c"  --auto-threads={physical|logical}\n".as_ptr());
-    fprintf(
-        stdout,
-        c"                                Use physical/logical cores when using `-T0`. [Default: Physical]\n\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --jobsize=#                   Set job size to #. [Default: 0 (automatic)]\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --rsyncable                   Compress using a rsync-friendly method (`--jobsize=#` sets unit size). \n".as_ptr(),
-    );
-    fprintf(stdout, c"\n".as_ptr());
+    #[cfg(feature = "multithread")]
+    {
+        fprintf(
+            stdout,
+            c"  -T#                           Spawn # compression threads. [Default: 1; pass 0 for core count.]\n".as_ptr(),
+        );
+        fprintf(
+            stdout,
+            c"  --single-thread               Share a single thread for I/O and compression (slightly different than `-T1`).\n".as_ptr(),
+        );
+        fprintf(stdout, c"  --auto-threads={physical|logical}\n".as_ptr());
+        fprintf(
+            stdout,
+            c"                                Use physical/logical cores when using `-T0`. [Default: Physical]\n\n".as_ptr(),
+        );
+        fprintf(
+            stdout,
+            c"  --jobsize=#                   Set job size to #. [Default: 0 (automatic)]\n"
+                .as_ptr(),
+        );
+        fprintf(
+            stdout,
+            c"  --rsyncable                   Compress using a rsync-friendly method (`--jobsize=#` sets unit size). \n".as_ptr(),
+        );
+        fprintf(stdout, c"\n".as_ptr());
+    }
     fprintf(
         stdout,
         c"  --exclude-compressed          Only compress files that are not already compressed.\n\n"
@@ -1086,7 +1090,14 @@ unsafe fn printVersion() {
             fprintf(stdout, c"zlib version %s\n".as_ptr(), FIO_zlibVersion());
             fprintf(stdout, c"lz4 version %s\n".as_ptr(), FIO_lz4Version());
             fprintf(stdout, c"lzma version %s\n".as_ptr(), FIO_lzmaVersion());
-            fprintf(stdout, c"supports Multithreading \n".as_ptr());
+            fprintf(
+                stdout,
+                cfg_select! {
+                    feature = "multithread" => c"supports Multithreading \n",
+                    _ => c"single-thread operations only \n",
+                }
+                .as_ptr(),
+            );
             fprintf(stdout, c"_POSIX_C_SOURCE defined: %ldL\n".as_ptr(), 200809);
             fprintf(stdout, c"_POSIX_VERSION defined: %ldL \n".as_ptr(), 200809);
             fprintf(
@@ -1269,6 +1280,9 @@ unsafe fn init_cLevel() -> core::ffi::c_int {
     ZSTDCLI_CLEVEL_DEFAULT
 }
 unsafe fn init_nbWorkers() -> core::ffi::c_uint {
+    if !cfg!(feature = "multithread") {
+        return 1;
+    }
     let env: *const core::ffi::c_char = getenv(ENV_NBWORKERS.as_ptr());
     if !env.is_null() {
         let mut ptr = env;
@@ -2091,40 +2105,44 @@ unsafe fn main_0(
                 c"Yann Collet".as_ptr(),
             );
         }
-        if operation == zom_decompress && setThreads_non1 != 0 && g_displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"Warning : decompression does not support multi-threading\n".as_ptr(),
-            );
-        }
-        if nbWorkers == NBWORKERS_AUTOCPU as core::ffi::c_uint && singleThread == 0 {
-            if defaultLogicalCores != 0 {
-                nbWorkers = UTIL_countLogicalCores() as core::ffi::c_uint;
-                if g_displayLevel >= 3 {
-                    fprintf(
-                        stderr,
-                        c"Note: %d logical core(s) detected \n".as_ptr(),
-                        nbWorkers,
-                    );
-                }
-            } else {
-                nbWorkers = UTIL_countPhysicalCores() as core::ffi::c_uint;
-                if g_displayLevel >= 3 {
-                    fprintf(
-                        stderr,
-                        c"Note: %d physical core(s) detected \n".as_ptr(),
-                        nbWorkers,
-                    );
+
+        if cfg!(feature = "multithread") {
+            if operation == zom_decompress && setThreads_non1 != 0 && g_displayLevel >= 2 {
+                fprintf(
+                    stderr,
+                    c"Warning : decompression does not support multi-threading\n".as_ptr(),
+                );
+            }
+            if nbWorkers == NBWORKERS_AUTOCPU as core::ffi::c_uint && singleThread == 0 {
+                if defaultLogicalCores != 0 {
+                    nbWorkers = UTIL_countLogicalCores() as core::ffi::c_uint;
+                    if g_displayLevel >= 3 {
+                        fprintf(
+                            stderr,
+                            c"Note: %d logical core(s) detected \n".as_ptr(),
+                            nbWorkers,
+                        );
+                    }
+                } else {
+                    nbWorkers = UTIL_countPhysicalCores() as core::ffi::c_uint;
+                    if g_displayLevel >= 3 {
+                        fprintf(
+                            stderr,
+                            c"Note: %d physical core(s) detected \n".as_ptr(),
+                            nbWorkers,
+                        );
+                    }
                 }
             }
+            if operation == zom_compress && g_displayLevel >= 4 {
+                fprintf(
+                    stderr,
+                    c"Compressing with %u worker threads \n".as_ptr(),
+                    nbWorkers,
+                );
+            }
         }
-        if operation == zom_compress && g_displayLevel >= 4 {
-            fprintf(
-                stderr,
-                c"Compressing with %u worker threads \n".as_ptr(),
-                nbWorkers,
-            );
-        }
+
         g_utilDisplayLevel = g_displayLevel;
         if followLinks == 0 {
             let mut u: core::ffi::c_uint = 0;

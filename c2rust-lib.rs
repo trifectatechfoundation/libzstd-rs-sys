@@ -54,6 +54,7 @@ pub mod lib {
         pub(crate) mod fse_decompress;
         pub mod huf;
         pub(crate) mod mem;
+        #[cfg_attr(not(feature = "multithread"), path = "pool_single.rs")]
         pub(crate) mod pool;
         pub(crate) mod reader;
         pub(crate) mod xxhash;
@@ -76,6 +77,7 @@ pub mod lib {
         pub mod zstd_ldm;
         pub mod zstd_opt;
         pub mod zstd_preSplit;
+        #[cfg(feature = "multithread")]
         mod zstdmt_compress;
     } // mod compress
     pub mod decompress;

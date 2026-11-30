@@ -386,9 +386,9 @@ pub struct ZSTD_frameProgression {
 }
 
 pub mod experimental {
-    pub use crate::lib::common::pool::{
-        ZSTD_createThreadPool, ZSTD_freeThreadPool, ZSTD_threadPool,
-    };
+    pub use crate::lib::common::pool::ZSTD_threadPool;
+    #[cfg(feature = "multithread")]
+    pub use crate::lib::common::pool::{ZSTD_createThreadPool, ZSTD_freeThreadPool};
 }
 
 /// The advanced API pushes parameters one by one into an existing `ZSTD_DCtx` decompression

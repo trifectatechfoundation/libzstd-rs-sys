@@ -12,12 +12,16 @@ rust-version.workspace = true
 
 [dependencies.libzstd-rs-sys]
 path = ".."
+default-features = false
 features = ["semver-prefix"]
 
 [dependencies]
 zstd-sys = { version = "2.0.15", features = ["experimental"] }
 
 [features]
+default = ["rust-allocator", "multithread"]
+rust-allocator = ["libzstd-rs-sys/rust-allocator"]
+multithread = ["libzstd-rs-sys/multithread"]
 unsafe-performance-experimental = [
     "libzstd-rs-sys/unsafe-performance-experimental",
 ]
