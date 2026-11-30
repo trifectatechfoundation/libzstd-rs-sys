@@ -954,8 +954,7 @@ unsafe fn ZSTDMT_compressionJob(jobDescription: *mut core::ffi::c_void) {
             } else {
                 ZSTD_compressContinue_internal(
                     cctx,
-                    op as *mut core::ffi::c_void,
-                    oend.offset_from_unsigned(op),
+                    core::slice::from_raw_parts_mut(op.cast(), oend.offset_from_unsigned(op)),
                     ip as *const core::ffi::c_void,
                     lastBlockSize,
                     true,
