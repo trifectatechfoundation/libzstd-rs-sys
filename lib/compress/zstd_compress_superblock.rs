@@ -669,9 +669,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
     let mut literals = core::slice::from_raw_parts(lstart, nbLiterals);
     let mut ip = src as *const u8;
     let iend = ip.add(srcSize);
-    let ostart = dst as *mut u8;
-    let oend = ostart.add(dstCapacity);
-    let mut op = ostart;
+    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
     let mut llCodes = core::slice::from_raw_parts(seqStorePtr.llCode, nbSeqs);
     let mut mlCodes = core::slice::from_raw_parts(seqStorePtr.mlCode, nbSeqs);
     let mut ofCodes = core::slice::from_raw_parts(seqStorePtr.ofCode, nbSeqs);
@@ -743,10 +741,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
                 &mlCodes[..seqCount],
                 &ofCodes[..seqCount],
                 cctxParams,
-                core::slice::from_raw_parts_mut(
-                    op.cast::<MaybeUninit<u8>>(),
-                    oend.offset_from_unsigned(op),
-                ),
+                dst,
                 bmi2,
                 writeLitEntropy,
                 writeSeqEntropy,
@@ -759,7 +754,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
             if cSize > 0 && cSize < decompressedSize {
                 ip = ip.add(decompressedSize);
                 literals = &literals[litSize..];
-                op = op.add(cSize);
+                dst = &mut dst[cSize..];
                 llCodes = &llCodes[seqCount..];
                 mlCodes = &mlCodes[seqCount..];
                 ofCodes = &ofCodes[seqCount..];
@@ -792,10 +787,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
         mlCodes,
         ofCodes,
         cctxParams,
-        core::slice::from_raw_parts_mut(
-            op.cast::<MaybeUninit<u8>>(),
-            oend.offset_from_unsigned(op),
-        ),
+        dst,
         bmi2,
         writeLitEntropy,
         writeSeqEntropy,
@@ -807,7 +799,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
     // update pointers, the nb of literals borrowed from next sequence must be preserved
     if cSize_0 > 0 && cSize_0 < decompressedSize_0 {
         ip = ip.add(decompressedSize_0);
-        op = op.add(cSize_0);
+        dst = &mut dst[cSize_0..];
 
         // Entropy only needs to be written once
         if litEntropyWritten {
@@ -835,16 +827,8 @@ unsafe fn ZSTD_compressSubBlock_multi(
     if ip < iend {
         // some data left: last part of the block sent uncompressed
         let rSize = iend.offset_from_unsigned(ip);
-        let cSize_1 = ZSTD_noCompressBlock(
-            core::slice::from_raw_parts_mut(
-                op.cast::<MaybeUninit<u8>>(),
-                oend.offset_from_unsigned(op),
-            ),
-            ip as *const core::ffi::c_void,
-            rSize,
-            lastBlock,
-        )?;
-        op = op.add(cSize_1);
+        let cSize_1 = ZSTD_noCompressBlock(dst, ip as *const core::ffi::c_void, rSize, lastBlock)?;
+        dst = &mut dst[cSize_1..];
 
         // We have to regenerate the repcodes because we've skipped some sequences
         if !sp.is_empty() {
@@ -860,7 +844,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
         }
     }
 
-    Ok(op.offset_from_unsigned(ostart))
+    Ok(dstCapacity - dst.len())
 }
 
 pub unsafe fn ZSTD_compressSuperBlock(
