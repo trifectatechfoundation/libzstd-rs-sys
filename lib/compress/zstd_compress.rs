@@ -9200,13 +9200,17 @@ unsafe fn ZSTD_compressSequences_internal(
 pub unsafe extern "C" fn ZSTD_compressSequences(
     cctx: *mut ZSTD_CCtx,
     dst: *mut core::ffi::c_void,
-    mut dstCapacity: usize,
+    dstCapacity: usize,
     inSeqs: *const ZSTD_Sequence,
     inSeqsSize: usize,
     src: *const core::ffi::c_void,
     srcSize: usize,
 ) -> usize {
-    let mut op = dst as *mut u8;
+    let mut dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
+        &mut []
+    } else {
+        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
+    };
     let mut cSize = 0usize;
 
     // Transparent initialization stage, same as compressStream2()
@@ -9216,8 +9220,8 @@ pub unsafe extern "C" fn ZSTD_compressSequences(
 
     // Begin writing output, starting with frame header
     let frameHeaderSize = match ZSTD_writeFrameHeader(
-        op as *mut core::ffi::c_void,
-        dstCapacity,
+        dst.as_mut_ptr().cast(),
+        dst.len(),
         &(*cctx).appliedParams,
         srcSize as u64,
         (*cctx).dictID,
@@ -9225,8 +9229,7 @@ pub unsafe extern "C" fn ZSTD_compressSequences(
         Ok(size) => size,
         Err(err) => return err.to_error_code(),
     };
-    op = op.add(frameHeaderSize);
-    dstCapacity = dstCapacity.wrapping_sub(frameHeaderSize);
+    dst = &mut dst[frameHeaderSize..];
     cSize = cSize.wrapping_add(frameHeaderSize);
 
     if (*cctx).appliedParams.fParams.checksumFlag != 0 && srcSize != 0 {
@@ -9242,29 +9245,20 @@ pub unsafe extern "C" fn ZSTD_compressSequences(
     } else {
         core::slice::from_raw_parts(inSeqs, inSeqsSize)
     };
-    let cBlocksSize = match ZSTD_compressSequences_internal(
-        cctx,
-        core::slice::from_raw_parts_mut(op.cast::<MaybeUninit<u8>>(), dstCapacity),
-        inSeqs,
-        src,
-        srcSize,
-    ) {
+    let cBlocksSize = match ZSTD_compressSequences_internal(cctx, dst, inSeqs, src, srcSize) {
         Ok(cBlocksSize) => cBlocksSize,
         Err(err) => return err.to_error_code(),
     };
     cSize = cSize.wrapping_add(cBlocksSize);
-    dstCapacity = dstCapacity.wrapping_sub(cBlocksSize);
+    dst = &mut dst[cBlocksSize..];
 
     // Complete with frame checksum, if needed
     if (*cctx).appliedParams.fParams.checksumFlag != 0 {
         let checksum = ZSTD_XXH64_digest(&mut (*cctx).xxhState) as u32;
-        if dstCapacity < 4 {
+        let Some(checksumDst) = dst.first_chunk_mut::<4>() else {
             return Error::dstSize_tooSmall.to_error_code();
-        }
-        MEM_writeLE32(
-            (dst as *mut core::ffi::c_char).add(cSize) as *mut core::ffi::c_void,
-            checksum,
-        );
+        };
+        checksumDst.write_copy_of_slice(&checksum.to_le_bytes());
         cSize = cSize.wrapping_add(4);
     }
 
