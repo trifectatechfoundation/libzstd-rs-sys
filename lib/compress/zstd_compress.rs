@@ -5550,8 +5550,7 @@ unsafe fn ZSTD_compressBlock_splitBlock(
 
 unsafe fn ZSTD_compressBlock_internal(
     zc: *mut ZSTD_CCtx,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: *const core::ffi::c_void,
     srcSize: usize,
     frame: bool,
@@ -5561,7 +5560,6 @@ unsafe fn ZSTD_compressBlock_internal(
     // Finding the real threshold needs further investigation.
     let rleMaxLength = 25;
     let ip = src as *const u8;
-    let dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
 
     let bss = ZSTD_buildSeqStore(zc, src, srcSize)?;
 
@@ -5856,8 +5854,10 @@ unsafe fn ZSTD_compress_frameChunk(
         } else {
             cSize = ZSTD_compressBlock_internal(
                 cctx,
-                op.add(ZSTD_BLOCKHEADERSIZE) as *mut core::ffi::c_void,
-                dstCapacity.wrapping_sub(ZSTD_BLOCKHEADERSIZE),
+                core::slice::from_raw_parts_mut(
+                    op.add(ZSTD_BLOCKHEADERSIZE).cast::<MaybeUninit<u8>>(),
+                    dstCapacity.wrapping_sub(ZSTD_BLOCKHEADERSIZE),
+                ),
                 ip as *const core::ffi::c_void,
                 blockSize,
                 true,
@@ -6122,7 +6122,13 @@ pub(crate) unsafe fn ZSTD_compressContinue_internal(
     let cSize = if frame {
         ZSTD_compress_frameChunk(cctx, dst, dstCapacity, src, srcSize, lastFrameChunk)?
     } else {
-        ZSTD_compressBlock_internal(cctx, dst, dstCapacity, src, srcSize, false)?
+        ZSTD_compressBlock_internal(
+            cctx,
+            core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
+            src,
+            srcSize,
+            false,
+        )?
     };
     (*cctx).consumedSrcSize =
         ((*cctx).consumedSrcSize).wrapping_add(srcSize as core::ffi::c_ulonglong);
