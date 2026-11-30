@@ -9058,8 +9058,7 @@ fn determine_blockSize(
 /// or a ZSTD error.
 unsafe fn ZSTD_compressSequences_internal(
     cctx: *mut ZSTD_CCtx,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    mut dst: &mut [MaybeUninit<u8>],
     inSeqs: &[ZSTD_Sequence],
     src: *const core::ffi::c_void,
     srcSize: usize,
@@ -9075,7 +9074,6 @@ unsafe fn ZSTD_compressSequences_internal(
     };
 
     let mut ip = src as *const u8;
-    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
     let sequenceCopier = ZSTD_selectSequenceCopier((*cctx).appliedParams.blockDelimiters);
 
     // Special case: empty frame
@@ -9246,8 +9244,7 @@ pub unsafe extern "C" fn ZSTD_compressSequences(
     };
     let cBlocksSize = match ZSTD_compressSequences_internal(
         cctx,
-        op as *mut core::ffi::c_void,
-        dstCapacity,
+        core::slice::from_raw_parts_mut(op.cast::<MaybeUninit<u8>>(), dstCapacity),
         inSeqs,
         src,
         srcSize,
