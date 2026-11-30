@@ -5772,13 +5772,12 @@ unsafe fn ZSTD_optimalBlockSize(
 /// The compressed size, or an error code
 unsafe fn ZSTD_compress_frameChunk(
     cctx: *mut ZSTD_CCtx,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    mut dst: &mut [MaybeUninit<u8>],
     src: *const core::ffi::c_void,
     srcSize: usize,
     lastFrameChunk: bool,
 ) -> Result<usize, Error> {
-    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
+    let dstCapacity = dst.len();
     let blockSizeMax = (*cctx).blockSizeMax;
     let mut remaining = srcSize;
     let mut ip = src as *const u8;
@@ -6118,7 +6117,13 @@ pub(crate) unsafe fn ZSTD_compressContinue_internal(
     }
 
     let cSize = if frame {
-        ZSTD_compress_frameChunk(cctx, dst, dstCapacity, src, srcSize, lastFrameChunk)?
+        ZSTD_compress_frameChunk(
+            cctx,
+            core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
+            src,
+            srcSize,
+            lastFrameChunk,
+        )?
     } else {
         ZSTD_compressBlock_internal(
             cctx,
