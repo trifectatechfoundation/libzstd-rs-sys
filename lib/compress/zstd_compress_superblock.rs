@@ -327,8 +327,7 @@ unsafe fn ZSTD_compressSubBlock(
     mlCode: &[u8],
     ofCode: &[u8],
     cctxParams: &ZSTD_CCtx_params,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    dst: &mut [MaybeUninit<u8>],
     bmi2: bool,
     writeLitEntropy: bool,
     writeSeqEntropy: bool,
@@ -336,7 +335,6 @@ unsafe fn ZSTD_compressSubBlock(
     seqEntropyWritten: &mut bool,
     lastBlock: bool,
 ) -> Result<usize, Error> {
-    let dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
     let Some((header, mut body)) = dst.split_first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>() else {
         return Err(Error::dstSize_tooSmall);
     };
@@ -745,8 +743,10 @@ unsafe fn ZSTD_compressSubBlock_multi(
                 &mlCodes[..seqCount],
                 &ofCodes[..seqCount],
                 cctxParams,
-                op as *mut core::ffi::c_void,
-                oend.offset_from_unsigned(op),
+                core::slice::from_raw_parts_mut(
+                    op.cast::<MaybeUninit<u8>>(),
+                    oend.offset_from_unsigned(op),
+                ),
                 bmi2,
                 writeLitEntropy,
                 writeSeqEntropy,
@@ -792,8 +792,10 @@ unsafe fn ZSTD_compressSubBlock_multi(
         mlCodes,
         ofCodes,
         cctxParams,
-        op as *mut core::ffi::c_void,
-        oend.offset_from_unsigned(op),
+        core::slice::from_raw_parts_mut(
+            op.cast::<MaybeUninit<u8>>(),
+            oend.offset_from_unsigned(op),
+        ),
         bmi2,
         writeLitEntropy,
         writeSeqEntropy,
