@@ -658,22 +658,20 @@ pub const ZSTD_OPT_SIZE: usize = ZSTD_OPT_NUM + 3;
 pub const ZSTD_MAX_NB_BLOCK_SPLITS: usize = 196;
 
 #[inline]
-unsafe fn ZSTD_rleCompressBlock(
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+fn ZSTD_rleCompressBlock(
+    dst: &mut [MaybeUninit<u8>],
     src: u8,
     srcSize: usize,
     lastBlock: bool,
 ) -> Result<usize, Error> {
-    let op = dst as *mut u8;
     let cBlockHeader = u32::from(lastBlock)
         .wrapping_add((BlockType::Rle as u32) << 1)
         .wrapping_add((srcSize << 3) as u32);
-    if dstCapacity < 4 {
+    let Some(block) = dst.first_chunk_mut::<4>() else {
         return Err(Error::dstSize_tooSmall);
-    }
-    MEM_writeLE24(op as *mut core::ffi::c_void, cBlockHeader);
-    *op.add(3) = src;
+    };
+    let [b0, b1, b2, _] = cBlockHeader.to_le_bytes();
+    block.write_copy_of_slice(&[b0, b1, b2, src]);
     Ok(4)
 }
 
@@ -5399,7 +5397,7 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
         )?;
         *dRep = dRepOriginal; // reset simulated decompression repcode history
     } else if cSeqsSize == 1 {
-        cSize = ZSTD_rleCompressBlock(dst.as_mut_ptr().cast(), dst.len(), *ip, srcSize, lastBlock)?;
+        cSize = ZSTD_rleCompressBlock(dst, *ip, srcSize, lastBlock)?;
         *dRep = dRepOriginal; // reset simulated decompression repcode history
     } else {
         (*zc).blockState.confirm_repcodes_and_entropy_tables();
@@ -5689,8 +5687,7 @@ unsafe fn ZSTD_compressBlock_targetCBlockSize_body(
             && ZSTD_isRLE(core::slice::from_raw_parts(src.cast::<u8>(), srcSize))
         {
             return ZSTD_rleCompressBlock(
-                dst,
-                dstCapacity,
+                core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
                 *(src as *const u8),
                 srcSize,
                 lastBlock,
@@ -9147,13 +9144,7 @@ unsafe fn ZSTD_compressSequences_internal(
                     lastBlock,
                 )?
             } else if compressedSeqsSize == 1 {
-                ZSTD_rleCompressBlock(
-                    dst.as_mut_ptr().cast(),
-                    dst.len(),
-                    *ip,
-                    blockSize,
-                    lastBlock,
-                )?
+                ZSTD_rleCompressBlock(dst, *ip, blockSize, lastBlock)?
             } else {
                 // Error checking and repcodes update
                 (*cctx).blockState.confirm_repcodes_and_entropy_tables();
