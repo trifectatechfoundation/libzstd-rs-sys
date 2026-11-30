@@ -5668,8 +5668,7 @@ unsafe fn ZSTD_compressBlock_internal(
 
 unsafe fn ZSTD_compressBlock_targetCBlockSize_body(
     zc: *mut ZSTD_CCtx,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: *const core::ffi::c_void,
     srcSize: usize,
     bss: BuildSeqStore,
@@ -5680,14 +5679,16 @@ unsafe fn ZSTD_compressBlock_targetCBlockSize_body(
             && ZSTD_maybeRLE(&(*zc).seqStore)
             && ZSTD_isRLE(core::slice::from_raw_parts(src.cast::<u8>(), srcSize))
         {
-            return ZSTD_rleCompressBlock(
-                core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
-                *(src as *const u8),
-                srcSize,
-                lastBlock,
-            );
+            return ZSTD_rleCompressBlock(dst, *(src as *const u8), srcSize, lastBlock);
         }
-        match ZSTD_compressSuperBlock(zc, dst, dstCapacity, src, srcSize, lastBlock) {
+        match ZSTD_compressSuperBlock(
+            zc,
+            dst.as_mut_ptr().cast(),
+            dst.len(),
+            src,
+            srcSize,
+            lastBlock,
+        ) {
             Ok(cSize) => {
                 let maxCSize = srcSize
                     .wrapping_sub(ZSTD_minGain(srcSize, (*zc).appliedParams.cParams.strategy));
@@ -5703,12 +5704,7 @@ unsafe fn ZSTD_compressBlock_targetCBlockSize_body(
 
     // Superblock compression failed, attempt to emit a single no compress block.
     // The decoder will be able to stream this block since it is uncompressed.
-    ZSTD_noCompressBlock(
-        core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
-        src,
-        srcSize,
-        lastBlock,
-    )
+    ZSTD_noCompressBlock(dst, src, srcSize, lastBlock)
 }
 
 unsafe fn ZSTD_compressBlock_targetCBlockSize(
@@ -5723,8 +5719,7 @@ unsafe fn ZSTD_compressBlock_targetCBlockSize(
 
     let cSize = ZSTD_compressBlock_targetCBlockSize_body(
         zc,
-        dst,
-        dstCapacity,
+        core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
         src,
         srcSize,
         bss,
