@@ -6117,14 +6117,19 @@ pub fn ZSTD_referenceExternalSequences(
 
 pub(crate) unsafe fn ZSTD_compressContinue_internal(
     cctx: *mut ZSTD_CCtx,
-    mut dst: *mut core::ffi::c_void,
-    mut dstCapacity: usize,
+    dst: *mut core::ffi::c_void,
+    dstCapacity: usize,
     src: *const core::ffi::c_void,
     srcSize: usize,
     frame: bool,
     lastFrameChunk: bool,
 ) -> Result<usize, Error> {
     let ms: &mut ZSTD_MatchState_t = &mut (*cctx).blockState.matchState;
+    let mut dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
+        &mut []
+    } else {
+        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
+    };
     let mut fhSize = 0;
 
     if (*cctx).stage == CompressionStage::Created {
@@ -6133,14 +6138,13 @@ pub(crate) unsafe fn ZSTD_compressContinue_internal(
 
     if frame && (*cctx).stage == CompressionStage::Init {
         fhSize = ZSTD_writeFrameHeader(
-            dst,
-            dstCapacity,
+            dst.as_mut_ptr().cast(),
+            dst.len(),
             &(*cctx).appliedParams,
             ((*cctx).pledgedSrcSizePlusOne).wrapping_sub(1),
             (*cctx).dictID,
         )?;
-        dstCapacity = dstCapacity.wrapping_sub(fhSize);
-        dst = (dst as *mut core::ffi::c_char).add(fhSize) as *mut core::ffi::c_void;
+        dst = &mut dst[fhSize..];
         (*cctx).stage = CompressionStage::Ongoing;
     }
 
@@ -6169,21 +6173,9 @@ pub(crate) unsafe fn ZSTD_compressContinue_internal(
     }
 
     let cSize = if frame {
-        ZSTD_compress_frameChunk(
-            cctx,
-            core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
-            src,
-            srcSize,
-            lastFrameChunk,
-        )?
+        ZSTD_compress_frameChunk(cctx, dst, src, srcSize, lastFrameChunk)?
     } else {
-        ZSTD_compressBlock_internal(
-            cctx,
-            core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity),
-            src,
-            srcSize,
-            false,
-        )?
+        ZSTD_compressBlock_internal(cctx, dst, src, srcSize, false)?
     };
     (*cctx).consumedSrcSize =
         ((*cctx).consumedSrcSize).wrapping_add(srcSize as core::ffi::c_ulonglong);
