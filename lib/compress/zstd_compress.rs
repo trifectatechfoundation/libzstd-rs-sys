@@ -9059,7 +9059,7 @@ fn determine_blockSize(
 unsafe fn ZSTD_compressSequences_internal(
     cctx: *mut ZSTD_CCtx,
     dst: *mut core::ffi::c_void,
-    mut dstCapacity: usize,
+    dstCapacity: usize,
     inSeqs: &[ZSTD_Sequence],
     src: *const core::ffi::c_void,
     srcSize: usize,
@@ -9075,18 +9075,17 @@ unsafe fn ZSTD_compressSequences_internal(
     };
 
     let mut ip = src as *const u8;
-    let mut op = dst as *mut u8;
+    let mut dst = core::slice::from_raw_parts_mut(dst.cast::<MaybeUninit<u8>>(), dstCapacity);
     let sequenceCopier = ZSTD_selectSequenceCopier((*cctx).appliedParams.blockDelimiters);
 
     // Special case: empty frame
     if remaining == 0 {
         let cBlockHeader24 = 1u32.wrapping_add((BlockType::Raw as u32) << 1);
-        if dstCapacity < 4 {
+        if dst.len() < 4 {
             return Err(Error::dstSize_tooSmall);
         }
-        MEM_writeLE32(op as *mut core::ffi::c_void, cBlockHeader24);
-        op = op.add(ZSTD_BLOCKHEADERSIZE);
-        dstCapacity = dstCapacity.wrapping_sub(ZSTD_BLOCKHEADERSIZE);
+        dst[..4].write_copy_of_slice(&cBlockHeader24.to_le_bytes());
+        dst = &mut dst[ZSTD_BLOCKHEADERSIZE..];
         cSize = cSize.wrapping_add(ZSTD_BLOCKHEADERSIZE);
     }
 
@@ -9112,8 +9111,8 @@ unsafe fn ZSTD_compressSequences_internal(
         // If blocks are too small, emit as a nocompress block
         if blockSize < MIN_CBLOCK_SIZE + ZSTD_BLOCKHEADERSIZE + 1 + 1 {
             let cBlockSize = ZSTD_noCompressBlock(
-                op as *mut core::ffi::c_void,
-                dstCapacity,
+                dst.as_mut_ptr().cast(),
+                dst.len(),
                 ip as *const core::ffi::c_void,
                 blockSize,
                 lastBlock,
@@ -9121,22 +9120,18 @@ unsafe fn ZSTD_compressSequences_internal(
 
             cSize = cSize.wrapping_add(cBlockSize);
             ip = ip.add(blockSize);
-            op = op.add(cBlockSize);
+            dst = &mut dst[cBlockSize..];
             remaining = remaining.wrapping_sub(blockSize);
-            dstCapacity = dstCapacity.wrapping_sub(cBlockSize);
         } else {
-            if dstCapacity < ZSTD_BLOCKHEADERSIZE {
+            let Some((header, body)) = dst.split_first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>() else {
                 return Err(Error::dstSize_tooSmall);
-            }
+            };
             let mut compressedSeqsSize = ZSTD_entropyCompressSeqStore(
                 &(*cctx).seqStore,
                 &(*(*cctx).blockState.prevCBlock).entropy,
                 &mut (*(*cctx).blockState.nextCBlock).entropy,
                 &(*cctx).appliedParams,
-                core::slice::from_raw_parts_mut(
-                    op.add(ZSTD_BLOCKHEADERSIZE).cast::<MaybeUninit<u8>>(),
-                    dstCapacity.wrapping_sub(ZSTD_BLOCKHEADERSIZE),
-                ),
+                body,
                 blockSize,
                 (*cctx).tmpWorkspace,
                 (*cctx).tmpWkspSize,
@@ -9156,16 +9151,16 @@ unsafe fn ZSTD_compressSequences_internal(
             let cBlockSize = if compressedSeqsSize == 0 {
                 // ZSTD_noCompressBlock writes the block header as well
                 ZSTD_noCompressBlock(
-                    op as *mut core::ffi::c_void,
-                    dstCapacity,
+                    dst.as_mut_ptr().cast(),
+                    dst.len(),
                     ip as *const core::ffi::c_void,
                     blockSize,
                     lastBlock,
                 )?
             } else if compressedSeqsSize == 1 {
                 ZSTD_rleCompressBlock(
-                    op as *mut core::ffi::c_void,
-                    dstCapacity,
+                    dst.as_mut_ptr().cast(),
+                    dst.len(),
                     *ip,
                     blockSize,
                     lastBlock,
@@ -9183,7 +9178,8 @@ unsafe fn ZSTD_compressSequences_internal(
                 let cBlockHeader = u32::from(lastBlock)
                     .wrapping_add((BlockType::Compressed as u32) << 1)
                     .wrapping_add((compressedSeqsSize << 3) as u32);
-                MEM_writeLE24(op as *mut core::ffi::c_void, cBlockHeader);
+                let [b0, b1, b2, _] = cBlockHeader.to_le_bytes();
+                header.write_copy_of_slice(&[b0, b1, b2]);
                 ZSTD_BLOCKHEADERSIZE.wrapping_add(compressedSeqsSize)
             };
 
@@ -9193,9 +9189,8 @@ unsafe fn ZSTD_compressSequences_internal(
                 break;
             }
             ip = ip.add(blockSize);
-            op = op.add(cBlockSize);
+            dst = &mut dst[cBlockSize..];
             remaining = remaining.wrapping_sub(blockSize);
-            dstCapacity = dstCapacity.wrapping_sub(cBlockSize);
             (*cctx).isFirstBlock = 0;
         }
     }
