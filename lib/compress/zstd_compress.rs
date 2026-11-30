@@ -9596,7 +9596,7 @@ unsafe fn ZSTD_compressSequencesAndLiterals_internal(
 pub unsafe extern "C" fn ZSTD_compressSequencesAndLiterals(
     cctx: *mut ZSTD_CCtx,
     dst: *mut core::ffi::c_void,
-    mut dstCapacity: usize,
+    dstCapacity: usize,
     inSeqs: *const ZSTD_Sequence,
     inSeqsSize: usize,
     literals: *const core::ffi::c_void,
@@ -9604,7 +9604,11 @@ pub unsafe extern "C" fn ZSTD_compressSequencesAndLiterals(
     litCapacity: usize,
     decompressedSize: usize,
 ) -> usize {
-    let mut op = dst as *mut u8;
+    let mut dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
+        &mut []
+    } else {
+        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
+    };
     let mut cSize = 0usize;
 
     // Transparent initialization stage, same as compressStream2()
@@ -9627,8 +9631,8 @@ pub unsafe extern "C" fn ZSTD_compressSequencesAndLiterals(
 
     // Begin writing output, starting with frame header
     let frameHeaderSize = match ZSTD_writeFrameHeader(
-        op as *mut core::ffi::c_void,
-        dstCapacity,
+        dst.as_mut_ptr().cast(),
+        dst.len(),
         &(*cctx).appliedParams,
         decompressedSize as u64,
         (*cctx).dictID,
@@ -9636,8 +9640,7 @@ pub unsafe extern "C" fn ZSTD_compressSequencesAndLiterals(
         Ok(size) => size,
         Err(err) => return err.to_error_code(),
     };
-    op = op.add(frameHeaderSize);
-    dstCapacity = dstCapacity.wrapping_sub(frameHeaderSize);
+    dst = &mut dst[frameHeaderSize..];
     cSize = cSize.wrapping_add(frameHeaderSize);
 
     // Now generate compressed blocks
@@ -9653,7 +9656,7 @@ pub unsafe extern "C" fn ZSTD_compressSequencesAndLiterals(
     };
     let cBlocksSize = match ZSTD_compressSequencesAndLiterals_internal(
         cctx,
-        core::slice::from_raw_parts_mut(op.cast::<MaybeUninit<u8>>(), dstCapacity),
+        dst,
         inSeqs,
         literals,
         decompressedSize,
