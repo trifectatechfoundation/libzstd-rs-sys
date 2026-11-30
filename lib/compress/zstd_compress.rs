@@ -6930,10 +6930,14 @@ pub unsafe extern "C" fn ZSTD_compress_advanced(
         return err_code;
     }
     (*cctx).simpleApiParams = ZSTD_CCtx_params::new_internal(&params, ZSTD_NO_CLEVEL);
+    let dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
+        &mut []
+    } else {
+        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
+    };
     ZSTD_compress_advanced_internal(
         cctx,
         dst,
-        dstCapacity,
         src,
         srcSize,
         dict,
@@ -6944,8 +6948,7 @@ pub unsafe extern "C" fn ZSTD_compress_advanced(
 
 pub unsafe fn ZSTD_compress_advanced_internal(
     cctx: *mut ZSTD_CCtx,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: *const core::ffi::c_void,
     srcSize: usize,
     dict: *const core::ffi::c_void,
@@ -6965,11 +6968,6 @@ pub unsafe fn ZSTD_compress_advanced_internal(
     ) {
         return err.to_error_code();
     }
-    let dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
-        &mut []
-    } else {
-        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
-    };
     ZSTD_compressEnd_internal(cctx, dst, src, srcSize).unwrap_or_else(|err| err.to_error_code())
 }
 
@@ -6999,10 +6997,14 @@ pub unsafe extern "C" fn ZSTD_compress_usingDict(
         },
     );
 
+    let dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
+        &mut []
+    } else {
+        core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
+    };
     ZSTD_compress_advanced_internal(
         cctx,
         dst,
-        dstCapacity,
         src,
         srcSize,
         dict,
