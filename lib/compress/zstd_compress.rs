@@ -5281,15 +5281,13 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
     seqStore: &SeqStore_t,
     dRep: &mut RepCodes,
     cRep: &mut RepCodes,
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: *const core::ffi::c_void,
     srcSize: usize,
     lastBlock: bool,
     isPartition: bool,
 ) -> Result<usize, Error> {
     let rleMaxLength = 25;
-    let op = dst as *mut u8;
     let ip = src as *const u8;
 
     // In case of an RLE or raw block, the simulated decompression repcode history must be reset
@@ -5305,18 +5303,15 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
         );
     }
 
-    if dstCapacity < ZSTD_BLOCKHEADERSIZE {
+    let Some(body) = dst.get_mut(ZSTD_BLOCKHEADERSIZE..) else {
         return Err(Error::dstSize_tooSmall);
-    }
+    };
     let mut cSeqsSize = ZSTD_entropyCompressSeqStore(
         seqStore,
         &(*(*zc).blockState.prevCBlock).entropy,
         &mut (*(*zc).blockState.nextCBlock).entropy,
         &(*zc).appliedParams,
-        core::slice::from_raw_parts_mut(
-            op.add(ZSTD_BLOCKHEADERSIZE).cast::<MaybeUninit<u8>>(),
-            dstCapacity.wrapping_sub(ZSTD_BLOCKHEADERSIZE),
-        ),
+        body,
         srcSize,
         (*zc).tmpWorkspace,
         (*zc).tmpWkspSize,
@@ -5343,25 +5338,19 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
     let cSize: usize;
     if cSeqsSize == 0 {
         cSize = ZSTD_noCompressBlock(
-            op as *mut core::ffi::c_void,
-            dstCapacity,
+            dst.as_mut_ptr().cast(),
+            dst.len(),
             ip as *const core::ffi::c_void,
             srcSize,
             lastBlock,
         )?;
         *dRep = dRepOriginal; // reset simulated decompression repcode history
     } else if cSeqsSize == 1 {
-        cSize = ZSTD_rleCompressBlock(
-            op as *mut core::ffi::c_void,
-            dstCapacity,
-            *ip,
-            srcSize,
-            lastBlock,
-        )?;
+        cSize = ZSTD_rleCompressBlock(dst.as_mut_ptr().cast(), dst.len(), *ip, srcSize, lastBlock)?;
         *dRep = dRepOriginal; // reset simulated decompression repcode history
     } else {
         (*zc).blockState.confirm_repcodes_and_entropy_tables();
-        writeBlockHeader(op as *mut core::ffi::c_void, cSeqsSize, srcSize, lastBlock);
+        writeBlockHeader(dst.as_mut_ptr().cast(), cSeqsSize, srcSize, lastBlock);
         cSize = ZSTD_BLOCKHEADERSIZE.wrapping_add(cSeqsSize);
     }
 
@@ -5484,8 +5473,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
             &(*zc).seqStore,
             &mut dRep,
             &mut cRep,
-            op as *mut core::ffi::c_void,
-            dstCapacity,
+            core::slice::from_raw_parts_mut(op.cast::<MaybeUninit<u8>>(), dstCapacity),
             ip as *const core::ffi::c_void,
             blockSize,
             lastBlock,
@@ -5518,8 +5506,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
             currSeqStore,
             &mut dRep,
             &mut cRep,
-            op as *mut core::ffi::c_void,
-            dstCapacity,
+            core::slice::from_raw_parts_mut(op.cast::<MaybeUninit<u8>>(), dstCapacity),
             ip as *const core::ffi::c_void,
             srcBytes,
             lastBlockEntireSrc,
