@@ -24,6 +24,7 @@ use crate::lib::compress::zstd_compress::{
     ZSTD_freeCCtxContent, ZSTD_freeCDict, ZSTD_getParams, ZSTD_initCCtx, ZSTD_loadCEntropy,
     ZSTD_reset_compressedBlockState, ZSTD_seqToCodes,
 };
+use crate::lib::dictBuilder::display::{Display, DisplayLevel};
 use crate::lib::dictBuilder::divsufsort::divsufsort;
 use crate::lib::dictBuilder::fastcover::ZDICT_optimizeTrainFromBuffer_fastCover;
 #[expect(deprecated)]
@@ -78,7 +79,7 @@ const NOISELENGTH: usize = 32;
 static g_selectivity_default: u32 = 9;
 
 /// Prints the bytes as characters, with non-printable characters replaced by '.', used for debug output
-fn ZDICT_printHex(bytes: &[u8]) {
+fn ZDICT_printHex(display: Display, bytes: &[u8]) {
     let s = bytes.iter().map(|byte| {
         if (32..=126).contains(byte) {
             char::from(*byte)
@@ -86,7 +87,7 @@ fn ZDICT_printHex(bytes: &[u8]) {
             '.' // non-printable character
         }
     });
-    eprint!("{}", s.collect::<String>())
+    display.details(format_args!("{}", s.collect::<String>()))
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZDICT_isError))]
@@ -153,7 +154,7 @@ fn ZDICT_analyzePos(
     mut start: u32,
     buffer: &[u8],
     minRatio: usize,
-    notificationLevel: u32,
+    display: Display,
 ) -> DictItem {
     // The C implementation maps index `len` and `-1` to the length of the suffix array.
     let suffix = |index| {
@@ -222,16 +223,12 @@ fn ZDICT_analyzePos(
     let mut refinedStart = start;
     let mut refinedEnd = end;
 
-    if notificationLevel >= 4 {
-        eprintln!();
-        eprint!(
-            "found {:>3} matches of length >= {} at pos {:>7}  ",
-            end.wrapping_sub(start),
-            MINMATCHLENGTH,
-            pos as core::ffi::c_uint,
-        );
-        eprintln!();
-    }
+    display.debug(format_args!(
+        "\nfound {:>3} matches of length >= {} at pos {:>7}  \n",
+        end.wrapping_sub(start),
+        MINMATCHLENGTH,
+        pos as core::ffi::c_uint,
+    ));
 
     let mut mml = MINMATCHLENGTH as u32;
     loop {
@@ -332,15 +329,13 @@ fn ZDICT_analyzePos(
             .wrapping_add(lengthList[u_1].wrapping_mul(u_1.wrapping_sub(3) as u32));
     }
 
-    if notificationLevel >= 4 {
-        eprintln!(
-            "Selected dict at position {}, of length {} : saves {} (ratio: {:.2})  ",
-            pos,
-            maxLength,
-            savings[maxLength],
-            savings[maxLength] as core::ffi::c_double / maxLength as core::ffi::c_double,
-        );
-    }
+    display.debug(format_args!(
+        "Selected dict at position {}, of length {} : saves {} (ratio: {:.2})  \n",
+        pos,
+        maxLength,
+        savings[maxLength],
+        savings[maxLength] as core::ffi::c_double / maxLength as core::ffi::c_double,
+    ));
 
     solution.pos = pos as u32;
     solution.length = maxLength as u32;
@@ -502,24 +497,22 @@ fn ZDICT_trainBuffer_legacy(
     fileSizes: &[usize],
     mut nbFiles: usize,
     mut minRatio: usize,
-    notificationLevel: u32,
+    display: Display,
 ) -> usize {
     let mut displayClock = Instant::now();
     let refresh_rate = Duration::from_millis(300);
 
     // init
-    if notificationLevel >= 2 {
-        eprintln!("\r{:70 }\r", ""); // clean display line
-    }
+    display.progress(format_args!("\r{:70 }\r\n", "")); // clean display line
 
     minRatio = Ord::max(minRatio, MINRATIO);
 
     // limit sample set size (divsufsort limitation)
-    if bufferSize > ZDICT_MAX_SAMPLES_SIZE && notificationLevel >= 3 {
-        eprintln!(
-            "sample set too large : reduced to {} MB ...",
+    if bufferSize > ZDICT_MAX_SAMPLES_SIZE {
+        display.details(format_args!(
+            "sample set too large : reduced to {} MB ...\n",
             2000 << 20 >> 20,
-        );
+        ));
     }
     while bufferSize > ZDICT_MAX_SAMPLES_SIZE {
         nbFiles = nbFiles.wrapping_sub(1);
@@ -527,13 +520,11 @@ fn ZDICT_trainBuffer_legacy(
     }
 
     // sort
-    if notificationLevel >= 2 {
-        eprintln!(
-            "sorting {} files of total size {} MB ...",
-            nbFiles,
-            bufferSize >> 20,
-        );
-    }
+    display.progress(format_args!(
+        "sorting {} files of total size {} MB ...\n",
+        nbFiles,
+        bufferSize >> 20,
+    ));
     let mut suffix = vec![0u32; bufferSize];
     let divSuftSortResult = divsufsort(
         &buffer[..bufferSize],
@@ -559,12 +550,8 @@ fn ZDICT_trainBuffer_legacy(
             (filePos[pos - 1] as usize).wrapping_add(fileSizes[pos.wrapping_sub(1)]) as u32;
     }
 
-    if notificationLevel >= 2 {
-        eprintln!("finding patterns ...");
-    }
-    if notificationLevel >= 3 {
-        eprintln!("minimum ratio : {} ", minRatio);
-    }
+    display.progress(format_args!("finding patterns ...\n"));
+    display.details(format_args!("minimum ratio : {} \n", minRatio));
 
     let mut doneMarks = vec![false; bufferSize + 16];
     let mut cursor = 0usize;
@@ -580,7 +567,7 @@ fn ZDICT_trainBuffer_legacy(
             reverseSuffix[cursor],
             buffer,
             minRatio,
-            notificationLevel,
+            display,
         );
         if solution.length == 0 {
             cursor += 1;
@@ -590,12 +577,12 @@ fn ZDICT_trainBuffer_legacy(
         ZDICT_insertDictItem(dictList, solution, buffer);
         cursor += solution.length as usize;
 
-        if notificationLevel >= 2 && displayClock.elapsed() > refresh_rate {
+        if display.enabled(DisplayLevel::Progress) && displayClock.elapsed() > refresh_rate {
             displayClock = Instant::now();
-            eprint!(
+            display.progress(format_args!(
                 "\r{:4.2} % \r",
                 cursor as core::ffi::c_double / bufferSize as core::ffi::c_double * 100.0f64,
-            );
+            ));
         }
     }
 
@@ -624,7 +611,7 @@ unsafe fn ZDICT_countEStats(
     litlengthCount: &mut [u32; MaxLL as usize + 1],
     repOffsets: &mut [u32; MAXREPOFFSET],
     src: &[u8],
-    notificationLevel: u32,
+    display: Display,
 ) {
     let blockSizeMax = Ord::min(1 << 17, 1 << params.cParams.windowLog);
     let srcSize = Ord::min(src.len(), blockSizeMax);
@@ -632,9 +619,9 @@ unsafe fn ZDICT_countEStats(
     #[allow(deprecated)] // Still used internally
     let errorCode = ZSTD_compressBegin_usingCDict_deprecated(esr.zc.as_mut(), esr.dict);
     if ERR_isError(errorCode) {
-        if notificationLevel >= 1 {
-            eprintln!("warning : ZSTD_compressBegin_usingCDict failed");
-        }
+        display.error(format_args!(
+            "warning : ZSTD_compressBegin_usingCDict failed\n"
+        ));
         return;
     }
 
@@ -647,9 +634,10 @@ unsafe fn ZDICT_countEStats(
         srcSize,
     );
     if ERR_isError(cSize) {
-        if notificationLevel >= 3 {
-            eprintln!("warning : could not compress sample size {} ", srcSize);
-        }
+        display.details(format_args!(
+            "warning : could not compress sample size {} \n",
+            srcSize
+        ));
         return;
     }
 
@@ -742,7 +730,7 @@ unsafe fn ZDICT_analyzeEntropy(
     src: &[u8],
     fileSizes: &[usize],
     dictBuffer: &[u8],
-    notificationLevel: core::ffi::c_uint,
+    display: Display,
 ) -> Result<usize, Error> {
     let mut cctx = Box::new_uninit();
     ZSTD_initCCtx(&mut cctx, ZSTD_customMem::default());
@@ -759,7 +747,7 @@ unsafe fn ZDICT_analyzeEntropy(
         src,
         fileSizes,
         dictBuffer,
-        notificationLevel,
+        display,
         &mut esr,
     );
 
@@ -775,7 +763,7 @@ unsafe fn analyze_entropy_internal(
     src: &[u8],
     fileSizes: &[usize],
     dictBuffer: &[u8],
-    notificationLevel: core::ffi::c_uint,
+    display: Display,
     esr: &mut EStats_ress_t,
 ) -> Result<usize, Error> {
     let mut hufTable = CTable::default();
@@ -826,9 +814,7 @@ unsafe fn analyze_entropy_internal(
 
     esr.workPlace = Box::new_uninit_slice(ZSTD_BLOCKSIZE_MAX as usize);
     if esr.dict.is_null() {
-        if notificationLevel >= 1 {
-            eprintln!("Not enough memory");
-        }
+        display.error(format_args!("Not enough memory\n"));
         return Err(Error::memory_allocation);
     }
 
@@ -844,14 +830,14 @@ unsafe fn analyze_entropy_internal(
             &mut litLengthCount,
             &mut repOffset,
             &src[pos..][..*fileSize],
-            notificationLevel,
+            display,
         );
         pos = pos.wrapping_add(*fileSize);
     }
-    if notificationLevel >= 4 {
-        eprintln!("Offset Code Frequencies :");
+    if display.enabled(DisplayLevel::Debug) {
+        display.debug(format_args!("Offset Code Frequencies :\n"));
         for (i, count) in offcodeCount.iter().enumerate() {
-            eprintln!("{:>2} :{:>7} ", i, count);
+            display.debug(format_args!("{:>2} :{:>7} \n", i, count));
         }
     }
 
@@ -866,15 +852,11 @@ unsafe fn analyze_entropy_internal(
         &mut *wksp.as_mut_ptr().cast(),
     )
     .inspect_err(|_| {
-        if notificationLevel >= 1 {
-            eprintln!(" HUF_buildCTable error");
-        }
+        display.error(format_args!(" HUF_buildCTable error\n"));
     })?;
     if maxNbBits == 8 {
         // not compressible: will fail on HUF_writeCTable
-        if notificationLevel >= 2 {
-            eprintln!("warning : pathological dataset : literals are not compressible : samples are noisy or too regular ");
-        }
+        display.progress(format_args!("warning : pathological dataset : literals are not compressible : samples are noisy or too regular \n"));
         ZDICT_flatLit(&mut countLit); // replace distribution by a fake "mostly flat but still compressible" distribution, that HUF_writeCTable can encode
         maxNbBits = HUF_buildCTable_wksp(
             &mut hufTable,
@@ -884,9 +866,7 @@ unsafe fn analyze_entropy_internal(
             &mut *wksp.as_mut_ptr().cast(),
         )
         .inspect_err(|_| {
-            if notificationLevel >= 1 {
-                eprintln!(" HUF_buildCTable error");
-            }
+            display.error(format_args!(" HUF_buildCTable error\n"));
         })?;
         debug_assert_eq!(maxNbBits, 9);
     }
@@ -907,9 +887,7 @@ unsafe fn analyze_entropy_internal(
         true,
     )
     .inspect_err(|_| {
-        if notificationLevel >= 1 {
-            eprintln!("FSE_normalizeCount error with offcodeCount");
-        }
+        display.error(format_args!("FSE_normalizeCount error with offcodeCount\n"));
     })?;
 
     let total: u32 = matchLengthCount.iter().sum();
@@ -922,9 +900,9 @@ unsafe fn analyze_entropy_internal(
         true,
     )
     .inspect_err(|_| {
-        if notificationLevel >= 1 {
-            eprintln!("FSE_normalizeCount error with matchLengthCount");
-        }
+        display.error(format_args!(
+            "FSE_normalizeCount error with matchLengthCount\n"
+        ));
     })?;
 
     let total: u32 = litLengthCount.iter().sum();
@@ -937,9 +915,9 @@ unsafe fn analyze_entropy_internal(
         true,
     )
     .inspect_err(|_| {
-        if notificationLevel >= 1 {
-            eprintln!("FSE_normalizeCount error with litLengthCount");
-        }
+        display.error(format_args!(
+            "FSE_normalizeCount error with litLengthCount\n"
+        ));
     })?;
 
     // write result to buffer
@@ -951,9 +929,7 @@ unsafe fn analyze_entropy_internal(
         wksp.first_chunk_mut().unwrap(),
     )
     .inspect_err(|_| {
-        if notificationLevel >= 1 {
-            eprintln!("HUF_writeCTable error");
-        }
+        display.error(format_args!("HUF_writeCTable error\n"));
     })?;
     let mut eSize = hhSize;
 
@@ -964,9 +940,7 @@ unsafe fn analyze_entropy_internal(
         offLog,
     )
     .inspect_err(|_| {
-        if notificationLevel >= 1 {
-            eprintln!("FSE_writeNCount error with offcodeNCount");
-        }
+        display.error(format_args!("FSE_writeNCount error with offcodeNCount\n"));
     })?;
     eSize = eSize.wrapping_add(ohSize);
 
@@ -977,9 +951,9 @@ unsafe fn analyze_entropy_internal(
         mlLog,
     )
     .inspect_err(|_| {
-        if notificationLevel >= 1 {
-            eprintln!("FSE_writeNCount error with matchLengthNCount ");
-        }
+        display.error(format_args!(
+            "FSE_writeNCount error with matchLengthNCount \n"
+        ));
     })?;
     eSize = eSize.wrapping_add(mhSize);
 
@@ -990,16 +964,14 @@ unsafe fn analyze_entropy_internal(
         llLog,
     )
     .inspect_err(|_| {
-        if notificationLevel >= 1 {
-            eprintln!("FSE_writeNCount error with litlengthNCount ");
-        }
+        display.error(format_args!(
+            "FSE_writeNCount error with litlengthNCount \n"
+        ));
     })?;
     eSize = eSize.wrapping_add(lhSize);
 
     let ([code0, code1, code2, ..], _) = dst[eSize..].as_chunks_mut() else {
-        if notificationLevel >= 1 {
-            eprintln!("not enough space to write RepOffsets ");
-        }
+        display.error(format_args!("not enough space to write RepOffsets \n"));
         return Err(Error::dstSize_tooSmall);
     };
 
@@ -1063,7 +1035,7 @@ pub(super) unsafe fn finalize_dictionary(
     } else {
         params.compressionLevel
     };
-    let notificationLevel = params.notificationLevel;
+    let display = Display::new(params.notificationLevel.into());
     // the final dictionary content must be at least as large as the largest repcode
     let minContentSize = *repStartValue.iter().max().unwrap() as usize;
 
@@ -1093,10 +1065,8 @@ pub(super) unsafe fn finalize_dictionary(
     header[4..][..4].copy_from_slice(&dictID.to_le_bytes());
 
     // entropy tables
-    if notificationLevel >= 2 {
-        eprintln!("\r{:70 }\r", ""); // clean display line
-        eprintln!("statistics ...");
-    }
+    display.progress(format_args!("\r{:70 }\r\n", "")); // clean display line
+    display.progress(format_args!("statistics ...\n"));
     let hSize = 8;
     let eSize = ZDICT_analyzeEntropy(
         &mut header[hSize..],
@@ -1104,7 +1074,7 @@ pub(super) unsafe fn finalize_dictionary(
         samples,
         samplesSizes,
         dict,
-        notificationLevel,
+        display,
     )?;
     let hSize = hSize.wrapping_add(eSize);
 
@@ -1164,14 +1134,12 @@ unsafe fn ZDICT_addEntropyTablesFromBuffer_advanced(
     } else {
         params.compressionLevel
     };
-    let notificationLevel = params.notificationLevel;
+    let display = Display::new(params.notificationLevel.into());
     let mut hSize = 8;
 
     // calculate entropy tables
-    if notificationLevel >= 2 {
-        eprintln!("\r{:70 }\r", ""); // clean display line
-        eprintln!("statistics ...");
-    }
+    display.progress(format_args!("\r{:70 }\r\n", "")); // clean display line
+    display.progress(format_args!("statistics ...\n"));
     let mut header = [0u8; ENTROPY_TABLES_BOUND];
     let header = &mut header[..Ord::min(
         ENTROPY_TABLES_BOUND,
@@ -1183,7 +1151,7 @@ unsafe fn ZDICT_addEntropyTablesFromBuffer_advanced(
         samples,
         samplesSizes,
         dictBuffer[contentStart..].assume_init_ref(),
-        notificationLevel,
+        display,
     );
     match res {
         Ok(eSize) => {
@@ -1239,7 +1207,7 @@ fn ZDICT_trainFromBuffer_unsafe_legacy(
     };
     let targetDictSize = maxDictSize;
     let samplesBuffSize = samplesSizes.iter().sum();
-    let notificationLevel = params.zParams.notificationLevel;
+    let display = Display::new(params.zParams.notificationLevel.into());
 
     // checks
     if maxDictSize < ZDICT_DICTSIZE_MIN {
@@ -1264,19 +1232,19 @@ fn ZDICT_trainFromBuffer_unsafe_legacy(
         samplesSizes,
         nbSamples,
         minRep,
-        notificationLevel,
+        display,
     );
 
     // display best matches
-    if params.zParams.notificationLevel >= 3 {
+    if display.enabled(DisplayLevel::Details) {
         let nb = Ord::min(25, dictList[0].pos as usize);
         let dictContentSize = ZDICT_dictSize(&dictList);
-        eprintln!(
-            "\n {} segments found, of total size {} ",
+        display.details(format_args!(
+            "\n {} segments found, of total size {} \n",
             dictList[0].pos - 1,
             dictContentSize,
-        );
-        eprintln!("list {} best segments ", nb - 1);
+        ));
+        display.details(format_args!("list {} best segments \n", nb - 1));
         for (u, dictItem) in dictList[1..nb].iter().enumerate() {
             let pos = dictItem.pos as usize;
             let length = dictItem.length as usize;
@@ -1286,12 +1254,12 @@ fn ZDICT_trainFromBuffer_unsafe_legacy(
             if pos > samplesBuffSize || pos + length > samplesBuffSize {
                 return Error::GENERIC.to_error_code(); // should never happen
             }
-            eprint!(
+            display.details(format_args!(
                 "{:3}:{:3} bytes at pos {:8}, savings {:7} bytes |",
                 u, length, pos, dictItem.savings,
-            );
-            ZDICT_printHex(&samples[..printedLength]);
-            eprintln!("|");
+            ));
+            ZDICT_printHex(display, &samples[..printedLength]);
+            display.details(format_args!("|\n"));
         }
     }
 
@@ -1303,46 +1271,48 @@ fn ZDICT_trainFromBuffer_unsafe_legacy(
         return Error::dictionaryCreation_failed.to_error_code();
     }
 
-    if dictContentSize < targetDictSize / 4 && notificationLevel >= 2 {
-        eprintln!(
-            "!  warning : selected content significantly smaller than requested ({} < {}) ",
+    if dictContentSize < targetDictSize / 4 && display.enabled(DisplayLevel::Progress) {
+        display.progress(format_args!(
+            "!  warning : selected content significantly smaller than requested ({} < {}) \n",
             dictContentSize, maxDictSize,
-        );
+        ));
         if samplesBuffSize < 10 * targetDictSize {
-            eprintln!(
-                "!  consider increasing the number of samples (total size : {} MB)",
+            display.progress(format_args!(
+                "!  consider increasing the number of samples (total size : {} MB)\n",
                 samplesBuffSize >> 20,
-            );
+            ));
         }
         if minRep > MINRATIO {
-            eprintln!(
-                "!  consider increasing selectivity to produce larger dictionary (-s{}) ",
+            display.progress(format_args!(
+                "!  consider increasing selectivity to produce larger dictionary (-s{}) \n",
                 selectivity.wrapping_add(1),
-            );
-            eprintln!(
-                "!  note : larger dictionaries are not necessarily better, test its efficiency on samples "
-            );
+            ));
+            display.progress(format_args!(
+                "!  note : larger dictionaries are not necessarily better, test its efficiency on samples \n"
+            ));
         }
     }
 
     if dictContentSize > targetDictSize * 3
         && nbSamples > 2 * MINRATIO
         && selectivity > 1
-        && notificationLevel >= 2
+        && display.enabled(DisplayLevel::Progress)
     {
         let mut proposedSelectivity = selectivity.wrapping_sub(1);
         while nbSamples >> proposedSelectivity <= MINRATIO {
             proposedSelectivity = proposedSelectivity.wrapping_sub(1);
         }
-        eprintln!(
-            "!  note : calculated dictionary significantly larger than requested ({} > {}) ",
+        display.progress(format_args!(
+            "!  note : calculated dictionary significantly larger than requested ({} > {}) \n",
             dictContentSize, maxDictSize,
-        );
-        eprintln!(
-            "!  consider increasing dictionary size, or produce denser dictionary (-s{}) ",
+        ));
+        display.progress(format_args!(
+            "!  consider increasing dictionary size, or produce denser dictionary (-s{}) \n",
             proposedSelectivity,
-        );
-        eprintln!("!  always test dictionary efficiency on real samples");
+        ));
+        display.progress(format_args!(
+            "!  always test dictionary efficiency on real samples\n"
+        ));
     }
 
     // limit dictionary size
