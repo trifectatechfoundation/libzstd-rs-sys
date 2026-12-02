@@ -3884,7 +3884,7 @@ mod tests {
     }
 
     quickcheck! {
-        #[cfg(not(miri))]
+        #[cfg(not(any(miri, bsan)))]
         fn decompress_bound_quickcheck(input: Vec<u8>) -> bool {
             unsafe {
                 let expected = zstd_sys::ZSTD_decompressBound(input.as_ptr().cast(), input.len() );
@@ -3902,7 +3902,7 @@ mod tests {
     }
 
     quickcheck! {
-        #[cfg(not(miri))]
+        #[cfg(not(any(miri, bsan)))]
         fn decompression_margin_quickcheck(input: Vec<u8>) -> bool {
             unsafe {
                 let expected = zstd_sys::ZSTD_decompressionMargin(input.as_ptr().cast(), input.len() );

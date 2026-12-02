@@ -8,6 +8,9 @@ edition = "2021"
 rust-version = "1.100" # MSRV
 version = "0.0.1-prerelease.2"
 
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(bsan)'] }
+
 [package]
 name = "libzstd-rs-sys"
 version.workspace = true
@@ -33,6 +36,9 @@ include = [
 name = "libzstd_rs_sys"
 path = "c2rust-lib.rs"
 crate-type = ["staticlib", "rlib"]
+
+[lints]
+workspace = true
 
 [[bin]]
 name = "programs"
