@@ -2309,7 +2309,7 @@ unsafe fn main_0(
         } else if operation == zom_train {
             let zParams = ZDICT_params_t {
                 compressionLevel: dictCLevel,
-                notificationLevel: g_displayLevel as core::ffi::c_uint,
+                notificationLevel: g_displayLevel.max(0) as core::ffi::c_uint,
                 dictID,
             };
             if dict == cover {

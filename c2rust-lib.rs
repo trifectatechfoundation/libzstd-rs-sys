@@ -86,6 +86,7 @@ pub mod lib {
     pub(crate) mod polyfill;
     pub(crate) mod dictBuilder {
         pub(crate) mod cover;
+        mod display;
         pub(crate) mod divsufsort;
         pub(crate) mod fastcover;
         pub(crate) mod zdict;

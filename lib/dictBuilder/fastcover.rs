@@ -11,6 +11,7 @@ use crate::lib::dictBuilder::cover::{
     COVER_best_finish, COVER_best_start, COVER_best_t, COVER_best_wait, COVER_computeEpochs,
     COVER_dictSelectionError, COVER_segment_t, COVER_selectDict, COVER_warnOnSmallCorpus,
 };
+use crate::lib::dictBuilder::display::{Display, DisplayLevel};
 use crate::lib::dictBuilder::zdict::finalize_dictionary;
 use crate::lib::zdict::experimental::{
     ZDICT_cover_params_t, ZDICT_fastCover_params_t, ZDICT_DICTSIZE_MIN,
@@ -38,7 +39,7 @@ struct FASTCOVER_ctx_t<'a> {
     d: core::ffi::c_uint,
     f: core::ffi::c_uint,
     accelParams: FASTCOVER_accel_t,
-    displayLevel: core::ffi::c_int,
+    display: Display,
 }
 
 #[repr(C)]
@@ -207,7 +208,7 @@ impl<'a> FASTCOVER_ctx_t<'a> {
         splitPoint: core::ffi::c_double,
         f: core::ffi::c_uint,
         accelParams: FASTCOVER_accel_t,
-        displayLevel: core::ffi::c_int,
+        display: Display,
     ) -> Result<Self, Error> {
         let nbSamples = samplesSizes.len();
         let totalSamplesSize = samplesSizes.iter().sum::<usize>();
@@ -235,45 +236,35 @@ impl<'a> FASTCOVER_ctx_t<'a> {
         if totalSamplesSize < Ord::max(d as usize, size_of::<u64>())
             || totalSamplesSize >= FASTCOVER_MAX_SAMPLES_SIZE
         {
-            if displayLevel >= 1 {
-                eprintln!(
-                    "Total samples size is too large ({} MB), maximum size is {} MB",
-                    totalSamplesSize >> 20,
-                    FASTCOVER_MAX_SAMPLES_SIZE >> 20,
-                );
-            }
+            display.error(format_args!(
+                "Total samples size is too large ({} MB), maximum size is {} MB\n",
+                totalSamplesSize >> 20,
+                FASTCOVER_MAX_SAMPLES_SIZE >> 20,
+            ));
             return Err(Error::srcSize_wrong);
         }
         if nbTrainSamples < 5 {
-            if displayLevel >= 1 {
-                eprintln!(
-                    "Total number of training samples is {} and is invalid",
-                    nbTrainSamples,
-                );
-            }
+            display.error(format_args!(
+                "Total number of training samples is {} and is invalid\n",
+                nbTrainSamples,
+            ));
             return Err(Error::srcSize_wrong);
         }
         if nbTestSamples < 1 {
-            if displayLevel >= 1 {
-                eprintln!(
-                    "Total number of testing samples is {} and is invalid.",
-                    nbTestSamples,
-                );
-            }
+            display.error(format_args!(
+                "Total number of testing samples is {} and is invalid.\n",
+                nbTestSamples,
+            ));
             return Err(Error::srcSize_wrong);
         }
-        if displayLevel >= 2 {
-            eprintln!(
-                "Training on {} samples of total size {}",
-                nbTrainSamples, trainingSamplesSize,
-            );
-        }
-        if displayLevel >= 2 {
-            eprintln!(
-                "Testing on {} samples of total size {}",
-                nbTestSamples, testSamplesSize,
-            );
-        }
+        display.progress(format_args!(
+            "Training on {} samples of total size {}\n",
+            nbTrainSamples, trainingSamplesSize,
+        ));
+        display.progress(format_args!(
+            "Testing on {} samples of total size {}\n",
+            nbTestSamples, testSamplesSize,
+        ));
         let mut ctx = FASTCOVER_ctx_t {
             samples,
             offsets: Box::from(vec![0usize; nbSamples + 1]),
@@ -286,16 +277,14 @@ impl<'a> FASTCOVER_ctx_t<'a> {
             d,
             f,
             accelParams,
-            displayLevel,
+            display,
         };
 
         for i in 1..nbSamples + 1 {
             ctx.offsets[i] = ctx.offsets[i - 1] + samplesSizes[i - 1];
         }
 
-        if displayLevel >= 2 {
-            eprintln!("Computing frequencies");
-        }
+        display.progress(format_args!("Computing frequencies\n"));
         ctx.compute_frequency();
         Ok(ctx)
     }
@@ -311,15 +300,13 @@ fn FASTCOVER_buildDictionary<'a>(
     let mut tail = dict.len();
     let epochs = COVER_computeEpochs(dict.len() as u32, ctx.nbDmers as u32, parameters.k, 1);
     let maxZeroScoreRun = 10;
-    let displayLevel = ctx.displayLevel;
+    let display = ctx.display;
     let mut zeroScoreRun = 0usize;
     let mut last_update_time = Instant::now();
-    if displayLevel >= 2 {
-        eprintln!(
-            "Breaking content into {} epochs of size {}",
-            epochs.num, epochs.size,
-        );
-    }
+    display.progress(format_args!(
+        "Breaking content into {} epochs of size {}\n",
+        epochs.num, epochs.size,
+    ));
     let mut epoch: usize = 0;
     while tail > 0 {
         let epochBegin = (epoch * epochs.size as usize) as u32;
@@ -343,22 +330,21 @@ fn FASTCOVER_buildDictionary<'a>(
             tail = tail.wrapping_sub(segmentSize);
             dict[tail..][..segmentSize]
                 .write_copy_of_slice(&ctx.samples[segment.begin as usize..][..segmentSize]);
-            if displayLevel >= 2 {
+            if display.enabled(DisplayLevel::Progress) {
                 let refresh_rate = Duration::from_millis(150);
-                if last_update_time.elapsed() > refresh_rate || displayLevel >= 4 {
+                if last_update_time.elapsed() > refresh_rate || display.enabled(DisplayLevel::Debug)
+                {
                     last_update_time = Instant::now();
-                    eprint!(
+                    display.progress(format_args!(
                         "\r{}%       ",
                         dict.len().wrapping_sub(tail) * 100 / dict.len()
-                    );
+                    ));
                 }
             }
         }
         epoch = epoch.wrapping_add(1) % epochs.num as usize;
     }
-    if displayLevel >= 2 {
-        println!("\r{:79 }\r", "");
-    }
+    display.progress(format_args!("\r{:79 }\r", ""));
 
     // SAFETY: the `tail..` elements were copied from a `&[u8]` above.
     unsafe { dict[tail..].assume_init_ref() }
@@ -379,7 +365,7 @@ fn FASTCOVER_tryParameters(data: Box<FASTCOVER_tryParameters_data_t>) {
     let mut segmentFreqs: Box<[u16]> = Box::from(vec![0u16; 1 << ctx.f]);
     let mut dict: Box<[MaybeUninit<u8>]> = Box::new_uninit_slice(dictBufferCapacity);
 
-    let displayLevel = ctx.displayLevel;
+    let display = ctx.display;
     let mut freqs = ctx.freqs.clone();
 
     let dict_tail =
@@ -397,8 +383,8 @@ fn FASTCOVER_tryParameters(data: Box<FASTCOVER_tryParameters_data_t>) {
         parameters,
         &ctx.offsets,
     );
-    if selection.is_err() && displayLevel >= 1 {
-        eprintln!("Failed to select dictionary");
+    if selection.is_err() {
+        display.error(format_args!("Failed to select dictionary\n"));
     }
 
     drop(dict);
@@ -509,7 +495,7 @@ fn train_from_buffer_fastcover(
 ) -> Result<usize, Error> {
     let dictBufferCapacity = dict.len();
 
-    let displayLevel = parameters.zParams.notificationLevel as core::ffi::c_int;
+    let display = Display::new(parameters.zParams.notificationLevel.into());
     parameters.splitPoint = 1.0f64;
     parameters.f = if parameters.f == 0 {
         DEFAULT_F
@@ -528,21 +514,20 @@ fn train_from_buffer_fastcover(
         parameters.f,
         parameters.accel,
     ) {
-        if displayLevel >= 1 {
-            eprintln!("FASTCOVER parameters incorrect");
-        }
+        display.error(format_args!("FASTCOVER parameters incorrect\n"));
         return Err(Error::parameter_outOfBound);
     }
     if samplesSizes.is_empty() {
-        if displayLevel >= 1 {
-            eprintln!("FASTCOVER must have at least one input file");
-        }
+        display.error(format_args!(
+            "FASTCOVER must have at least one input file\n"
+        ));
         return Err(Error::srcSize_wrong);
     }
     if dictBufferCapacity < ZDICT_DICTSIZE_MIN {
-        if displayLevel >= 1 {
-            eprintln!("dictBufferCapacity must be at least {}", 256);
-        }
+        display.error(format_args!(
+            "dictBufferCapacity must be at least {}\n",
+            256
+        ));
         return Err(Error::dstSize_tooSmall);
     }
     let accelParams = FASTCOVER_defaultAccelParameters[parameters.accel as usize];
@@ -554,17 +539,13 @@ fn train_from_buffer_fastcover(
         parameters.splitPoint,
         parameters.f,
         accelParams,
-        displayLevel,
+        display,
     )
     .inspect_err(|_| {
-        if displayLevel >= 1 {
-            eprintln!("Failed to initialize context");
-        }
+        display.error(format_args!("Failed to initialize context\n"));
     })?;
-    COVER_warnOnSmallCorpus(dictBufferCapacity, ctx.nbDmers, displayLevel);
-    if displayLevel >= 2 {
-        eprintln!("Building dictionary");
-    }
+    COVER_warnOnSmallCorpus(dictBufferCapacity, ctx.nbDmers, display);
+    display.progress(format_args!("Building dictionary\n"));
     let mut segmentFreqs: Box<[u16]> = Box::from(vec![0u16; 1 << parameters.f]);
 
     let mut freqs = core::mem::take(&mut ctx.freqs);
@@ -591,9 +572,7 @@ fn train_from_buffer_fastcover(
         )
     }
     .inspect(|size| {
-        if displayLevel >= 2 {
-            eprintln!("Constructed dictionary of size {}", size);
-        }
+        display.progress(format_args!("Constructed dictionary of size {}\n", size));
     });
     drop(segmentFreqs);
     dictionarySize
@@ -714,38 +693,33 @@ fn optimize_train_from_buffer_fastcover(
         parameters.accel
     };
     let shrinkDict = 0;
-    let displayLevel = parameters.zParams.notificationLevel as core::ffi::c_int;
+    let display = Display::new(parameters.zParams.notificationLevel.into());
     let mut iteration = 1 as core::ffi::c_uint;
     let mut warned = 0;
     let mut last_update_time = Instant::now();
     if splitPoint <= 0.0 || splitPoint > 1.0 {
-        if displayLevel >= 1 {
-            eprintln!("Incorrect splitPoint");
-        }
+        display.error(format_args!("Incorrect splitPoint\n"));
         return Error::parameter_outOfBound.to_error_code();
     }
     if accel == 0 || accel > FASTCOVER_MAX_ACCEL {
-        if displayLevel >= 1 {
-            eprintln!("Incorrect accel");
-        }
+        display.error(format_args!("Incorrect accel\n"));
         return Error::parameter_outOfBound.to_error_code();
     }
     if kMinK < kMaxD || kMaxK < kMinK {
-        if displayLevel >= 1 {
-            eprintln!("Incorrect k");
-        }
+        display.error(format_args!("Incorrect k\n"));
         return Error::parameter_outOfBound.to_error_code();
     }
     if samplesSizes.is_empty() {
-        if displayLevel >= 1 {
-            eprintln!("FASTCOVER must have at least one input file");
-        }
+        display.error(format_args!(
+            "FASTCOVER must have at least one input file\n"
+        ));
         return Error::srcSize_wrong.to_error_code();
     }
     if dict.len() < ZDICT_DICTSIZE_MIN {
-        if displayLevel >= 1 {
-            eprintln!("dictBufferCapacity must be at least {}", 256);
-        }
+        display.error(format_args!(
+            "dictBufferCapacity must be at least {}\n",
+            256
+        ));
         return Error::dstSize_tooSmall.to_error_code();
     }
 
@@ -760,19 +734,14 @@ fn optimize_train_from_buffer_fastcover(
     let best = COVER_best_t::new();
     let coverParams = ZDICT_cover_params_t::from(*parameters);
     let accelParams = FASTCOVER_defaultAccelParameters[accel as usize];
-    if displayLevel >= 2 {
-        eprintln!("Trying {} different sets of parameters", kIterations);
-    }
+    display.progress(format_args!(
+        "Trying {} different sets of parameters\n",
+        kIterations
+    ));
 
     for d in (kMinD..=kMaxD).step_by(2) {
-        if displayLevel >= 3 {
-            eprintln!("d={}", d);
-        }
-        let childDisplayLevel = if displayLevel == 0 {
-            0
-        } else {
-            displayLevel - 1
-        };
+        display.details(format_args!("d={}\n", d));
+        let child_display = display.lower();
 
         let ctx = match FASTCOVER_ctx_t::new(
             samples,
@@ -781,27 +750,23 @@ fn optimize_train_from_buffer_fastcover(
             splitPoint,
             f,
             accelParams,
-            childDisplayLevel,
+            child_display,
         ) {
             Ok(ctx) => ctx,
             Err(err) => {
-                if displayLevel >= 1 {
-                    eprintln!("Failed to initialize context");
-                }
+                display.error(format_args!("Failed to initialize context\n"));
                 drop(COVER_best_wait(&best));
                 unsafe { POOL_free(pool) };
                 return err.to_error_code();
             }
         };
         if warned == 0 {
-            COVER_warnOnSmallCorpus(dictBufferCapacity, ctx.nbDmers, displayLevel);
+            COVER_warnOnSmallCorpus(dictBufferCapacity, ctx.nbDmers, display);
             warned = 1;
         }
 
         for k in (kMinK..=kMaxK).step_by(kStepSize as usize) {
-            if displayLevel >= 3 {
-                eprintln!("k={}", k);
-            }
+            display.details(format_args!("k={}\n", k));
 
             let parameters = ZDICT_cover_params_t {
                 k,
@@ -810,7 +775,7 @@ fn optimize_train_from_buffer_fastcover(
                 steps: kSteps,
                 shrinkDict,
                 zParams: ZDICT_params_t {
-                    notificationLevel: ctx.displayLevel as core::ffi::c_uint,
+                    notificationLevel: ctx.display.notification_level(),
                     ..coverParams.zParams
                 },
                 ..coverParams
@@ -824,9 +789,7 @@ fn optimize_train_from_buffer_fastcover(
             });
 
             if !FASTCOVER_checkParameters(data.parameters, dictBufferCapacity, data.ctx.f, accel) {
-                if displayLevel >= 1 {
-                    eprintln!("FASTCOVER parameters incorrect");
-                }
+                display.error(format_args!("FASTCOVER parameters incorrect\n"));
                 drop(data);
             } else {
                 COVER_best_start(&best);
@@ -837,14 +800,16 @@ fn optimize_train_from_buffer_fastcover(
                 } else {
                     FASTCOVER_tryParameters(data);
                 }
-                if displayLevel >= 2 {
+                if display.enabled(DisplayLevel::Progress) {
                     let refresh_rate = Duration::from_millis(150);
-                    if last_update_time.elapsed() > refresh_rate || displayLevel >= 4 {
+                    if last_update_time.elapsed() > refresh_rate
+                        || display.enabled(DisplayLevel::Debug)
+                    {
                         last_update_time = Instant::now();
-                        eprintln!(
+                        display.progress(format_args!(
                             "\r{}%       ",
                             iteration.wrapping_mul(100).wrapping_div(kIterations),
-                        );
+                        ));
                     }
                 }
                 iteration = iteration.wrapping_add(1);
@@ -854,9 +819,7 @@ fn optimize_train_from_buffer_fastcover(
         drop(COVER_best_wait(&best));
     }
 
-    if displayLevel >= 2 {
-        println!("\r{:79 }\r", "");
-    }
+    display.progress(format_args!("\r{:79 }\r", ""));
 
     let best = COVER_best_wait(&best);
 
