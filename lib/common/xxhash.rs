@@ -307,7 +307,7 @@ mod tests {
     }
 
     quickcheck! {
-        #[cfg(not(miri))]
+        #[cfg(not(any(miri, bsan)))]
         fn prop_xxh64_state_matches_chunked(input: Vec<Vec<u8>>, seed: u64) -> bool {
             let mut expected = xxhash_rust::xxh64::Xxh64::new( seed);
             let mut actual = {

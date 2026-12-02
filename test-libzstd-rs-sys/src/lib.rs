@@ -8,7 +8,7 @@ mod parameters;
 #[macro_export]
 macro_rules! assert_eq_rs_c {
     ($tt:tt) => {{
-        #[cfg(not(miri))]
+        #[cfg(not(any(miri, bsan)))]
         #[allow(clippy::macro_metavars_in_unsafe)]
         #[allow(unused_unsafe)]
         let _c = unsafe {
@@ -27,7 +27,7 @@ macro_rules! assert_eq_rs_c {
             $tt
         };
 
-        #[cfg(not(miri))]
+        #[cfg(not(any(miri, bsan)))]
         assert_eq!(_rs, _c);
 
         _rs
