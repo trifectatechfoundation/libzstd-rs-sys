@@ -280,7 +280,7 @@ fn test_train_from_buffer_legacy() {
 
 #[test]
 #[cfg(not(target_family = "wasm"))]
-#[cfg_attr(any(miri, bsan), ignore = "slow")]
+#[cfg_attr(miri, ignore = "slow")]
 fn test_train_from_buffer_legacy_try_merge_1() {
     let _ = assert_eq_rs_c!({
         let sample_data: Vec<u8> = vec![
@@ -392,7 +392,7 @@ fn test_train_from_buffer_legacy_try_merge_1() {
 
 #[test]
 #[cfg(not(target_family = "wasm"))]
-#[cfg_attr(any(miri, bsan), ignore = "slow")]
+#[cfg_attr(miri, ignore = "slow")]
 fn test_train_from_buffer_legacy_try_merge_2() {
     let _ = assert_eq_rs_c!({
         let mut sample_data: Vec<u8> = vec![
@@ -474,7 +474,7 @@ fn test_train_from_buffer_legacy_try_merge_2() {
 
 #[test]
 #[cfg(not(target_family = "wasm"))]
-#[cfg_attr(any(miri, bsan), ignore = "slow")]
+#[cfg_attr(miri, ignore = "slow")]
 fn test_train_from_buffer_legacy_try_merge_3() {
     let _ = assert_eq_rs_c!({
         let mut sample_data: Vec<u8> = vec![
