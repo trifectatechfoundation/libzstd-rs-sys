@@ -2,10 +2,10 @@ mod compress2_strats {
     use crate::assert_eq_rs_c;
     use std::ffi::c_void;
 
-    #[cfg(any(miri, bsan))]
-    const INPUT: &[u8] = include_bytes!("../test-data/compress-input-tiny.dat");
-    #[cfg(not(any(miri, bsan)))]
-    const INPUT: &[u8] = include_bytes!("../test-data/compress-input-small.dat");
+    const INPUT: &[u8] = cfg_select! {
+        any(miri, bsan) => include_bytes!("../test-data/compress-input-tiny.dat"),
+        _ => include_bytes!("../test-data/compress-input-small.dat"),
+    };
 
     const DICT: &[u8] = include_bytes!("../test-data/compression-corpus.zstd");
 
@@ -351,10 +351,10 @@ mod compress2_strats {
             }};
         }
 
-        #[cfg(not(any(miri, bsan)))]
-        const STRATEGIES: [i32; 4] = [1, 3, 6, 9];
-        #[cfg(any(miri, bsan))]
-        const STRATEGIES: [i32; 1] = [1];
+        cfg_select! {
+            any(miri, bsan) => { const STRATEGIES: [i32; 1] = [1]; }
+            _ => { const STRATEGIES: [i32; 4] = [1, 3, 6, 9]; }
+        }
 
         #[test]
         fn compressible_input() {
@@ -542,10 +542,10 @@ mod long_distance_matching {
     use crate::assert_eq_rs_c;
     use std::ffi::c_void;
 
-    #[cfg(any(miri, bsan))]
-    const SIZE: usize = 1 << 13;
-    #[cfg(not(any(miri, bsan)))]
-    const SIZE: usize = 1 << 18;
+    const SIZE: usize = cfg_select! {
+        any(miri, bsan) => 1 << 13,
+        _ => 1 << 18,
+    };
 
     /// Random data with many short repeats copied from the first half into the
     /// second, at lengths around the default `ldmMinMatch` of 64.
@@ -621,10 +621,10 @@ mod long_distance_matching {
     }
 
     // 1 = fast, 6 = btlazy2, 9 = btultra2.
-    #[cfg(not(any(miri, bsan)))]
-    const STRATEGIES: [i32; 3] = [1, 6, 9];
-    #[cfg(any(miri, bsan))]
-    const STRATEGIES: [i32; 1] = [1];
+    cfg_select! {
+        any(miri, bsan) => { const STRATEGIES: [i32; 1] = [1]; }
+        _ => { const STRATEGIES: [i32; 3] = [1, 6, 9]; }
+    }
 
     #[test]
     fn many_short_repeats() {
@@ -679,10 +679,10 @@ mod long_distance_matching {
     fn hash_rate_logs() {
         let input = mosaic();
 
-        #[cfg(any(miri, bsan))]
-        let hash_rate_logs = [0, 1, 12];
-        #[cfg(not(any(miri, bsan)))]
-        let hash_rate_logs = [0, 1, 4, 7, 12];
+        let hash_rate_logs = cfg_select! {
+            any(miri, bsan) => [0, 1, 12],
+            _ => [0, 1, 4, 7, 12],
+        };
 
         for hash_rate_log in hash_rate_logs {
             assert_eq_rs_c!({ compress_ldm!(input, 1, 64, hash_rate_log, 3) });
@@ -819,10 +819,10 @@ mod sequences_and_literals {
     use libzstd_rs_sys::ZSTD_Sequence;
     use std::ffi::c_void;
 
-    #[cfg(any(miri, bsan))]
-    const INPUT: &[u8] = include_bytes!("../test-data/compress-input-tiny.dat");
-    #[cfg(not(any(miri, bsan)))]
-    const INPUT: &[u8] = include_bytes!("../test-data/compress-input-small.dat");
+    const INPUT: &[u8] = cfg_select! {
+        any(miri, bsan) => include_bytes!("../test-data/compress-input-tiny.dat"),
+        _ => include_bytes!("../test-data/compress-input-small.dat"),
+    };
 
     /// A sequence with `offset == 0` and `matchLength == 0` ends a block,
     /// its `litLength` are the literals that follow the last match of the block.
