@@ -96,6 +96,7 @@ mod compress2_strats {
         }
 
         #[test]
+        #[cfg_attr(miri, ignore = "slow")]
         fn btlazy2() {
             check_strategy(6);
         }
@@ -106,13 +107,13 @@ mod compress2_strats {
         }
 
         #[test]
-        #[cfg_attr(any(miri, bsan), ignore = "slow")]
+        #[cfg_attr(miri, ignore = "slow")]
         fn btultra() {
             check_strategy(8);
         }
 
         #[test]
-        #[cfg_attr(any(miri, bsan), ignore = "slow")]
+        #[cfg_attr(miri, ignore = "slow")]
         fn btultra2() {
             check_strategy(9);
         }
@@ -159,6 +160,7 @@ mod compress2_strats {
         }
 
         #[test]
+        #[cfg_attr(miri, ignore = "slow")]
         fn greedy() {
             check_strategy(3);
         }
@@ -213,12 +215,13 @@ mod compress2_strats {
         }
 
         #[test]
+        #[cfg_attr(miri, ignore = "slow")]
         fn btultra() {
             check_strategy(8, 64);
         }
 
         #[test]
-        #[cfg_attr(any(miri, bsan), ignore = "slow")]
+        #[cfg_attr(miri, ignore = "slow")]
         fn btultra2() {
             check_strategy(9, 64);
         }
@@ -257,6 +260,7 @@ mod compress2_strats {
         }
 
         #[test]
+        #[cfg_attr(miri, ignore = "slow")]
         fn dfast_7() {
             check_strategy(2, 7);
         }
@@ -278,6 +282,7 @@ mod compress2_strats {
         }
 
         #[test]
+        #[cfg_attr(miri, ignore = "slow")]
         fn dfast_6() {
             check_strategy(2, 6);
         }
@@ -294,12 +299,13 @@ mod compress2_strats {
         }
 
         #[test]
+        #[cfg_attr(miri, ignore = "slow")]
         fn btultra_3() {
             check_strategy(8, 3);
         }
 
         #[test]
-        #[cfg_attr(any(miri, bsan), ignore = "slow")]
+        #[cfg_attr(miri, ignore = "slow")]
         fn btultra2_3() {
             check_strategy(9, 3);
         }
@@ -361,6 +367,7 @@ mod compress2_strats {
         }
 
         #[test]
+        #[cfg_attr(miri, ignore = "slow")]
         fn incompressible_input() {
             for strategy in STRATEGIES {
                 assert_eq_rs_c!({ compress_target!(strategy, 1340, INCOMPRESSIBLE_INPUT) });
@@ -668,6 +675,7 @@ mod long_distance_matching {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "slow")]
     fn hash_rate_logs() {
         let input = mosaic();
 
@@ -1025,7 +1033,7 @@ mod sequences_and_literals {
     }
 
     #[test]
-    #[cfg_attr(any(miri, bsan), ignore = "slow")]
+    #[cfg_attr(miri, ignore = "slow")]
     fn small_blocks() {
         let case = Case::new(INPUT, None);
         for k in 1..=5 {
@@ -1034,7 +1042,7 @@ mod sequences_and_literals {
     }
 
     #[test]
-    #[cfg_attr(any(miri, bsan), ignore = "slow")]
+    #[cfg_attr(miri, ignore = "slow")]
     fn long_lengths() {
         // Literal and match lengths above 65535 need the `longLengthType` escape
         let mut input = pseudo_random(66_000, 3);
@@ -1088,6 +1096,7 @@ mod pre_split {
     };
 
     #[test]
+    #[cfg_attr(any(miri, bsan), ignore = "slow")]
     fn chunk_split_positions() {
         // These split positions agree with zstd_preSplit.c for all four sampling
         // rates: an early, middle, or final transition, and a uniform block.

@@ -1118,7 +1118,7 @@ fn decompression_by_small_increment() {
 }
 
 #[test]
-#[cfg_attr(any(miri, bsan), ignore = "slow")]
+#[cfg_attr(miri, ignore = "slow")]
 fn test_multi_fragments_decompression() {
     const DICT: &[u8] = include_bytes!("../test-data/multi-fragments-dict.dat");
     const INPUT: &[u8] = include_bytes!("../test-data/multi-fragments-input.dat");
@@ -1332,6 +1332,7 @@ mod ddict {
 
     /// Based on the "ZSTD_decompressDCtx() with multiple ddicts" test in `tests/fuzzer.c`
     #[test]
+    #[cfg_attr(miri, ignore = "slow")]
     fn decompress_with_multiple_ddicts() {
         const DICT: &[u8] = include_bytes!("../test-data/test-dict.dat");
         const INPUT: &[u8] = include_bytes!("../test-data/The fastest WASM zlib.md");
