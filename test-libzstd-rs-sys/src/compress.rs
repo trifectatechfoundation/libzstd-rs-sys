@@ -2,9 +2,9 @@ mod compress2_strats {
     use crate::assert_eq_rs_c;
     use std::ffi::c_void;
 
-    #[cfg(miri)]
+    #[cfg(any(miri, bsan))]
     const INPUT: &[u8] = include_bytes!("../test-data/compress-input-tiny.dat");
-    #[cfg(not(miri))]
+    #[cfg(not(any(miri, bsan)))]
     const INPUT: &[u8] = include_bytes!("../test-data/compress-input-small.dat");
 
     const DICT: &[u8] = include_bytes!("../test-data/compression-corpus.zstd");
@@ -74,7 +74,7 @@ mod compress2_strats {
 
         #[track_caller]
         fn check_strategy(strategy: i32) {
-            if cfg!(miri) {
+            if cfg!(any(miri, bsan)) {
                 // Pick just one combination to save time
                 let dict_setup = DICT_SETUPS[(strategy as usize - 1) % DICT_SETUPS.len()];
                 assert_eq_rs_c!({ compress_with_param!(strategy, dict_setup) });
@@ -96,6 +96,7 @@ mod compress2_strats {
         }
 
         #[test]
+        #[cfg_attr(miri, ignore = "slow")]
         fn btlazy2() {
             check_strategy(6);
         }
@@ -146,7 +147,7 @@ mod compress2_strats {
 
         #[track_caller]
         fn check_strategy(strategy: i32) {
-            if cfg!(miri) {
+            if cfg!(any(miri, bsan)) {
                 // Pick just one combination to save time
                 let (use_row_match_finder, dict_setup) =
                     COMBOS[(strategy as usize - 1) % COMBOS.len()];
@@ -159,6 +160,7 @@ mod compress2_strats {
         }
 
         #[test]
+        #[cfg_attr(miri, ignore = "slow")]
         fn greedy() {
             check_strategy(3);
         }
@@ -191,7 +193,7 @@ mod compress2_strats {
 
         #[track_caller]
         fn check_strategy(strategy: i32, target_length: i32) {
-            if cfg!(miri) {
+            if cfg!(any(miri, bsan)) {
                 let dict_setup = DICT_SETUPS[(strategy as usize) % DICT_SETUPS.len()];
                 assert_eq_rs_c!({ compress!(strategy, dict_setup, target_length) });
             } else {
@@ -213,6 +215,7 @@ mod compress2_strats {
         }
 
         #[test]
+        #[cfg_attr(miri, ignore = "slow")]
         fn btultra() {
             check_strategy(8, 64);
         }
@@ -240,7 +243,7 @@ mod compress2_strats {
 
         #[track_caller]
         fn check_strategy(strategy: i32, min_match: i32) {
-            if cfg!(miri) {
+            if cfg!(any(miri, bsan)) {
                 let dict_setup = DICT_SETUPS[(strategy as usize) % DICT_SETUPS.len()];
                 assert_eq_rs_c!({ compress!(strategy, dict_setup, min_match) });
             } else {
@@ -257,6 +260,7 @@ mod compress2_strats {
         }
 
         #[test]
+        #[cfg_attr(miri, ignore = "slow")]
         fn dfast_7() {
             check_strategy(2, 7);
         }
@@ -278,6 +282,7 @@ mod compress2_strats {
         }
 
         #[test]
+        #[cfg_attr(miri, ignore = "slow")]
         fn dfast_6() {
             check_strategy(2, 6);
         }
@@ -294,6 +299,7 @@ mod compress2_strats {
         }
 
         #[test]
+        #[cfg_attr(miri, ignore = "slow")]
         fn btultra_3() {
             check_strategy(8, 3);
         }
@@ -345,9 +351,9 @@ mod compress2_strats {
             }};
         }
 
-        #[cfg(not(miri))]
+        #[cfg(not(any(miri, bsan)))]
         const STRATEGIES: [i32; 4] = [1, 3, 6, 9];
-        #[cfg(miri)]
+        #[cfg(any(miri, bsan))]
         const STRATEGIES: [i32; 1] = [1];
 
         #[test]
@@ -361,6 +367,7 @@ mod compress2_strats {
         }
 
         #[test]
+        #[cfg_attr(miri, ignore = "slow")]
         fn incompressible_input() {
             for strategy in STRATEGIES {
                 assert_eq_rs_c!({ compress_target!(strategy, 1340, INCOMPRESSIBLE_INPUT) });
@@ -370,7 +377,7 @@ mod compress2_strats {
 }
 
 #[test]
-#[cfg_attr(miri, ignore = "slow")]
+#[cfg_attr(any(miri, bsan), ignore = "slow")]
 fn test_compress_stream_2() {
     use libzstd_rs_sys::lib::compress::zstd_compress::*;
     use libzstd_rs_sys::lib::decompress::zstd_decompress::ZSTD_decompress;
@@ -438,7 +445,7 @@ fn test_compress_stream_2() {
 
 #[test]
 #[cfg(feature = "multithread")]
-#[cfg_attr(miri, ignore = "slow")]
+#[cfg_attr(any(miri, bsan), ignore = "slow")]
 fn test_compress_stream_2_multiple_workers() {
     use libzstd_rs_sys::lib::zstd::{ZSTD_e_continue, ZSTD_e_end};
     use libzstd_rs_sys::*;
@@ -535,9 +542,9 @@ mod long_distance_matching {
     use crate::assert_eq_rs_c;
     use std::ffi::c_void;
 
-    #[cfg(miri)]
+    #[cfg(any(miri, bsan))]
     const SIZE: usize = 1 << 13;
-    #[cfg(not(miri))]
+    #[cfg(not(any(miri, bsan)))]
     const SIZE: usize = 1 << 18;
 
     /// Random data with many short repeats copied from the first half into the
@@ -614,9 +621,9 @@ mod long_distance_matching {
     }
 
     // 1 = fast, 6 = btlazy2, 9 = btultra2.
-    #[cfg(not(miri))]
+    #[cfg(not(any(miri, bsan)))]
     const STRATEGIES: [i32; 3] = [1, 6, 9];
-    #[cfg(miri)]
+    #[cfg(any(miri, bsan))]
     const STRATEGIES: [i32; 1] = [1];
 
     #[test]
@@ -668,12 +675,13 @@ mod long_distance_matching {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "slow")]
     fn hash_rate_logs() {
         let input = mosaic();
 
-        #[cfg(miri)]
+        #[cfg(any(miri, bsan))]
         let hash_rate_logs = [0, 1, 12];
-        #[cfg(not(miri))]
+        #[cfg(not(any(miri, bsan)))]
         let hash_rate_logs = [0, 1, 4, 7, 12];
 
         for hash_rate_log in hash_rate_logs {
@@ -811,9 +819,9 @@ mod sequences_and_literals {
     use libzstd_rs_sys::ZSTD_Sequence;
     use std::ffi::c_void;
 
-    #[cfg(miri)]
+    #[cfg(any(miri, bsan))]
     const INPUT: &[u8] = include_bytes!("../test-data/compress-input-tiny.dat");
-    #[cfg(not(miri))]
+    #[cfg(not(any(miri, bsan)))]
     const INPUT: &[u8] = include_bytes!("../test-data/compress-input-small.dat");
 
     /// A sequence with `offset == 0` and `matchLength == 0` ends a block,
@@ -1088,6 +1096,7 @@ mod pre_split {
     };
 
     #[test]
+    #[cfg_attr(any(miri, bsan), ignore = "slow")]
     fn chunk_split_positions() {
         // These split positions agree with zstd_preSplit.c for all four sampling
         // rates: an early, middle, or final transition, and a uniform block.

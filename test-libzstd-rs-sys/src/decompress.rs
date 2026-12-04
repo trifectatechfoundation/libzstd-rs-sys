@@ -83,7 +83,7 @@ mod fastest_wasm_zlib {
 
     #[track_caller]
     fn helper(compressed: &[u8]) {
-        if cfg!(miri) {
+        if cfg!(any(miri, bsan)) {
             // Just check that the rust implementation does not have UB.
             decompress_rs(compressed, None);
         } else {
@@ -124,7 +124,7 @@ mod fastest_wasm_zlib {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore = "we use the C api for dictionary creation")]
+    #[cfg_attr(any(miri, bsan), ignore = "we use the C api for dictionary creation")]
     fn zstd_custom_dict() {
         const DICT: &[u8] = include_bytes!("../test-data/compression-corpus.zstd");
         const COMPRESSED: &[u8] =
@@ -138,7 +138,7 @@ mod fastest_wasm_zlib {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore = "we use the C api for dictionary creation")]
+    #[cfg_attr(any(miri, bsan), ignore = "we use the C api for dictionary creation")]
     fn zstd_custom_dict_v07() {
         const DICT: &[u8] = include_bytes!("../test-data/compression-corpus-0.7.4.zstd");
         const COMPRESSED: &[u8] =
@@ -263,7 +263,7 @@ mod fastest_wasm_zlib_overlapping {
 
     #[track_caller]
     fn helper(compressed: &[u8]) {
-        if cfg!(miri) {
+        if cfg!(any(miri, bsan)) {
             // Just check that the rust implementation does not have UB.
             decompress_rs_overlapping(compressed, None);
         } else {
@@ -400,7 +400,7 @@ mod fastest_wasm_zlib_stream {
 
     #[track_caller]
     fn helper(compressed: &[u8]) {
-        if cfg!(miri) {
+        if cfg!(any(miri, bsan)) {
             // Just check that the rust implementation does not have UB.
             decompress_stream_rs(compressed, None);
         } else {
@@ -441,7 +441,7 @@ mod fastest_wasm_zlib_stream {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore = "we use the C api for dictionary creation")]
+    #[cfg_attr(any(miri, bsan), ignore = "we use the C api for dictionary creation")]
     fn zstd_custom_dict() {
         const DICT: &[u8] = include_bytes!("../test-data/compression-corpus.zstd");
         const COMPRESSED: &[u8] =
@@ -455,7 +455,7 @@ mod fastest_wasm_zlib_stream {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore = "we use the C api for dictionary creation")]
+    #[cfg_attr(any(miri, bsan), ignore = "we use the C api for dictionary creation")]
     fn zstd_custom_dict_v07() {
         const DICT: &[u8] = include_bytes!("../test-data/compression-corpus-0.7.4.zstd");
         const COMPRESSED: &[u8] =
@@ -591,7 +591,7 @@ mod fastest_wasm_zlib_stream_simple_args {
 
     #[track_caller]
     fn helper(compressed: &[u8]) {
-        if cfg!(miri) {
+        if cfg!(any(miri, bsan)) {
             // Just check that the rust implementation does not have UB.
             decompress_stream_simple_args_rs(compressed, None);
         } else {
@@ -632,7 +632,7 @@ mod fastest_wasm_zlib_stream_simple_args {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore = "we use the C api for dictionary creation")]
+    #[cfg_attr(any(miri, bsan), ignore = "we use the C api for dictionary creation")]
     fn zstd_custom_dict() {
         const DICT: &[u8] = include_bytes!("../test-data/compression-corpus.zstd");
         const COMPRESSED: &[u8] =
@@ -646,7 +646,7 @@ mod fastest_wasm_zlib_stream_simple_args {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore = "we use the C api for dictionary creation")]
+    #[cfg_attr(any(miri, bsan), ignore = "we use the C api for dictionary creation")]
     fn zstd_custom_dict_v07() {
         const DICT: &[u8] = include_bytes!("../test-data/compression-corpus-0.7.4.zstd");
         const COMPRESSED: &[u8] =
@@ -780,7 +780,7 @@ mod fastest_wasm_zlib_continue {
 
     #[track_caller]
     fn helper(compressed: &[u8]) {
-        if cfg!(miri) {
+        if cfg!(any(miri, bsan)) {
             // Just check that the rust implementation does not have UB.
             decompress_continue_rs(compressed, None);
         } else {
@@ -826,7 +826,7 @@ mod fastest_wasm_zlib_continue {
         const COMPRESSED: &[u8] =
             include_bytes!("../test-data/The fastest WASM zlib.md.zstd-custom-dict.zst");
 
-        if cfg!(miri) {
+        if cfg!(any(miri, bsan)) {
             decompress_continue_rs(COMPRESSED, Some(DICT));
             return;
         }
@@ -840,7 +840,7 @@ mod fastest_wasm_zlib_continue {
 }
 
 #[test]
-#[cfg_attr(miri, ignore = "we use the C api for dictionary creation")]
+#[cfg_attr(any(miri, bsan), ignore = "we use the C api for dictionary creation")]
 fn decompress_using_dict() {
     use std::ffi::c_void;
 
@@ -989,7 +989,7 @@ fn test_find_decompressed_size() {
 }
 
 #[test]
-#[cfg_attr(miri, ignore = "slow")]
+#[cfg_attr(any(miri, bsan), ignore = "slow")]
 fn test_decompress_stream_with_dict() {
     const DICT: &[u8] = include_bytes!("../test-data/decompress-stream-dict.dat");
     const INPUT: &[u8] = include_bytes!("../test-data/decompress-stream-input.dat");
@@ -1034,7 +1034,7 @@ fn test_decompress_stream_with_dict() {
 }
 
 #[test]
-#[cfg_attr(miri, ignore = "slow")]
+#[cfg_attr(any(miri, bsan), ignore = "slow")]
 fn decompression_by_small_increment() {
     const DICT: &[u8] = include_bytes!("../test-data/decompress-stream-dict.dat");
     const INPUT: &[u8] = include_bytes!("../test-data/decompress-stream-input.dat");
@@ -1332,12 +1332,13 @@ mod ddict {
 
     /// Based on the "ZSTD_decompressDCtx() with multiple ddicts" test in `tests/fuzzer.c`
     #[test]
+    #[cfg_attr(miri, ignore = "slow")]
     fn decompress_with_multiple_ddicts() {
         const DICT: &[u8] = include_bytes!("../test-data/test-dict.dat");
         const INPUT: &[u8] = include_bytes!("../test-data/The fastest WASM zlib.md");
 
         // Enough dicts to make the ddict hash set expand
-        const NUM_DICTS: usize = if cfg!(miri) { 20 } else { 128 };
+        const NUM_DICTS: usize = if cfg!(any(miri, bsan)) { 20 } else { 128 };
 
         // Index of the dict used to compress each frame
         const FRAME_DICTS: [usize; 4] = [3, NUM_DICTS - 1, NUM_DICTS / 2, 17];

@@ -303,6 +303,27 @@ jobs:
         run: |
           MIRIFLAGS="-Zmiri-tree-borrows" cargo +nightly miri nextest run -j4 --workspace
 
+  bsan:
+    name: BorrowSanitizer
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/borrowsanitizer/bsan@sha256:854ca786f83331224124a62094a2f2e59670baf1101024e234a18a87e9fa19c3
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: cargo-nextest
+      - name: Run unit tests with BorrowSanitizer
+        env:
+          QUICKCHECK_TESTS: 10
+          RUSTFLAGS: "-Awarnings"
+          BSAN_OPTIONS: "wildcard=0"
+        run: cargo bsan nextest run -j4 --workspace
 
   zstreamtest:
     name: "zstreamtest"

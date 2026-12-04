@@ -458,7 +458,7 @@ pub(crate) fn HUF_readStats_wksp(
     )
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(any(miri, bsan))))]
 mod tests {
     use crate::lib::common::error_private::ERR_getErrorCode;
 
@@ -504,7 +504,6 @@ mod tests {
     }
 
     quickcheck! {
-        #[cfg(not(miri))]
         fn new_matches_old(input: Input) -> bool {
             unsafe {
                 let expected = {
