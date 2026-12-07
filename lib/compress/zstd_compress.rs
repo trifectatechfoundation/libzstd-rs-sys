@@ -4504,8 +4504,7 @@ unsafe fn ZSTD_buildSeqStore(
         )
     };
 
-    let lastLiterals = src.as_ptr().add(srcSize).sub(lastLLSize as usize);
-    let lastLiterals = core::slice::from_raw_parts(lastLiterals, lastLLSize);
+    let lastLiterals = &src[src.len() - lastLLSize..];
     ZSTD_storeLastLiterals(&mut (*zc).seqStore, lastLiterals);
 
     ZSTD_validateSeqStore(&(*zc).seqStore, &(*zc).appliedParams.cParams);
