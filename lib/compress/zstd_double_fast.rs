@@ -105,8 +105,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_noDict_generic<const MLS: u32>(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
     let cParams = &ms.cParams;
     let hashLong = ms.hashTable;
@@ -114,13 +113,13 @@ unsafe fn ZSTD_compressBlock_doubleFast_noDict_generic<const MLS: u32>(
     let hashSmall = ms.chainTable;
     let hBitsS = cParams.chainLog;
     let base = ms.window.base;
-    let istart = src as *const u8;
+    let istart = src.as_ptr();
     let mut anchor = istart;
-    let endIndex = (istart.wrapping_offset_from(base) as usize).wrapping_add(srcSize) as u32;
+    let endIndex = (istart.wrapping_offset_from(base) as usize).wrapping_add(src.len()) as u32;
     // presumes that, if there is a dictionary, it must be using Attach mode
     let prefixLowestIndex = ms.get_lowest_prefix_index(endIndex, cParams.windowLog);
     let prefixLowest = base.wrapping_offset(prefixLowestIndex as isize);
-    let iend = istart.add(srcSize);
+    let iend = istart.add(src.len());
     let ilimit = iend.sub(HASH_READ_SIZE);
     let mut offset_1 = rep[0];
     let mut offset_2 = rep[1];
@@ -389,8 +388,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_dictMatchState_generic<const MLS: u32>(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
     let cParams = &ms.cParams;
     let hashLong = ms.hashTable;
@@ -398,14 +396,14 @@ unsafe fn ZSTD_compressBlock_doubleFast_dictMatchState_generic<const MLS: u32>(
     let hashSmall = ms.chainTable;
     let hBitsS = cParams.chainLog;
     let base = ms.window.base;
-    let istart = src as *const u8;
+    let istart = src.as_ptr();
     let mut ip = istart;
     let mut anchor = istart;
-    let endIndex = (istart.wrapping_offset_from(base) as usize).wrapping_add(srcSize) as u32;
+    let endIndex = (istart.wrapping_offset_from(base) as usize).wrapping_add(src.len()) as u32;
     // presumes that, if there is a dictionary, it must be using Attach mode
     let prefixLowestIndex = ms.get_lowest_prefix_index(endIndex, cParams.windowLog);
     let prefixLowest = base.wrapping_offset(prefixLowestIndex as isize);
-    let iend = istart.add(srcSize);
+    let iend = istart.add(src.len());
     let ilimit = iend.sub(HASH_READ_SIZE);
     let mut offset_1 = rep[0];
     let mut offset_2 = rep[1];
@@ -726,15 +724,14 @@ pub unsafe fn ZSTD_compressBlock_doubleFast(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
     let mls = ms.cParams.minMatch;
     match mls {
-        5 => ZSTD_compressBlock_doubleFast_noDict_generic::<5>(ms, seqStore, rep, src, srcSize),
-        6 => ZSTD_compressBlock_doubleFast_noDict_generic::<6>(ms, seqStore, rep, src, srcSize),
-        7 => ZSTD_compressBlock_doubleFast_noDict_generic::<7>(ms, seqStore, rep, src, srcSize),
-        _ => ZSTD_compressBlock_doubleFast_noDict_generic::<4>(ms, seqStore, rep, src, srcSize),
+        5 => ZSTD_compressBlock_doubleFast_noDict_generic::<5>(ms, seqStore, rep, src),
+        6 => ZSTD_compressBlock_doubleFast_noDict_generic::<6>(ms, seqStore, rep, src),
+        7 => ZSTD_compressBlock_doubleFast_noDict_generic::<7>(ms, seqStore, rep, src),
+        _ => ZSTD_compressBlock_doubleFast_noDict_generic::<4>(ms, seqStore, rep, src),
     }
 }
 
@@ -742,23 +739,14 @@ pub unsafe fn ZSTD_compressBlock_doubleFast_dictMatchState(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
     let mls = ms.cParams.minMatch;
     match mls {
-        5 => ZSTD_compressBlock_doubleFast_dictMatchState_generic::<5>(
-            ms, seqStore, rep, src, srcSize,
-        ),
-        6 => ZSTD_compressBlock_doubleFast_dictMatchState_generic::<6>(
-            ms, seqStore, rep, src, srcSize,
-        ),
-        7 => ZSTD_compressBlock_doubleFast_dictMatchState_generic::<7>(
-            ms, seqStore, rep, src, srcSize,
-        ),
-        _ => ZSTD_compressBlock_doubleFast_dictMatchState_generic::<4>(
-            ms, seqStore, rep, src, srcSize,
-        ),
+        5 => ZSTD_compressBlock_doubleFast_dictMatchState_generic::<5>(ms, seqStore, rep, src),
+        6 => ZSTD_compressBlock_doubleFast_dictMatchState_generic::<6>(ms, seqStore, rep, src),
+        7 => ZSTD_compressBlock_doubleFast_dictMatchState_generic::<7>(ms, seqStore, rep, src),
+        _ => ZSTD_compressBlock_doubleFast_dictMatchState_generic::<4>(ms, seqStore, rep, src),
     }
 }
 
@@ -766,21 +754,20 @@ unsafe fn ZSTD_compressBlock_doubleFast_extDict_generic<const MLS: u32>(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
     let cParams = &ms.cParams;
     let hashLong = ms.hashTable;
     let hBitsL = cParams.hashLog;
     let hashSmall = ms.chainTable;
     let hBitsS = cParams.chainLog;
-    let istart = src as *const u8;
+    let istart = src.as_ptr();
     let mut ip = istart;
     let mut anchor = istart;
-    let iend = istart.add(srcSize);
+    let iend = istart.add(src.len());
     let ilimit = iend.sub(8);
     let base = ms.window.base;
-    let endIndex = (istart.wrapping_offset_from(base) as usize).wrapping_add(srcSize) as u32;
+    let endIndex = (istart.wrapping_offset_from(base) as usize).wrapping_add(src.len()) as u32;
     let lowLimit = ms.get_lowest_match_index(endIndex, cParams.windowLog);
     let dictStartIndex = lowLimit;
     let dictLimit = ms.window.dictLimit;
@@ -794,7 +781,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_extDict_generic<const MLS: u32>(
 
     // if extDict is invalidated due to maxDistance, switch to "regular" variant
     if prefixStartIndex == dictStartIndex {
-        return ZSTD_compressBlock_doubleFast(ms, seqStore, rep, src, srcSize);
+        return ZSTD_compressBlock_doubleFast(ms, seqStore, rep, src);
     }
 
     // Search Loop (< instead of <=, because ip+1)
@@ -1035,14 +1022,13 @@ pub unsafe fn ZSTD_compressBlock_doubleFast_extDict(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
     let mls = ms.cParams.minMatch;
     match mls {
-        5 => ZSTD_compressBlock_doubleFast_extDict_generic::<5>(ms, seqStore, rep, src, srcSize),
-        6 => ZSTD_compressBlock_doubleFast_extDict_generic::<6>(ms, seqStore, rep, src, srcSize),
-        7 => ZSTD_compressBlock_doubleFast_extDict_generic::<7>(ms, seqStore, rep, src, srcSize),
-        _ => ZSTD_compressBlock_doubleFast_extDict_generic::<4>(ms, seqStore, rep, src, srcSize),
+        5 => ZSTD_compressBlock_doubleFast_extDict_generic::<5>(ms, seqStore, rep, src),
+        6 => ZSTD_compressBlock_doubleFast_extDict_generic::<6>(ms, seqStore, rep, src),
+        7 => ZSTD_compressBlock_doubleFast_extDict_generic::<7>(ms, seqStore, rep, src),
+        _ => ZSTD_compressBlock_doubleFast_extDict_generic::<4>(ms, seqStore, rep, src),
     }
 }

@@ -56,7 +56,7 @@ fn ZSTD_newRep(rep: &RepCodes, offBase: u32, ll0: bool) -> RepCodes {
 
 pub const ZSTD_LITFREQ_ADD: u32 = 2;
 pub const ZSTD_MAX_PRICE: core::ffi::c_int = 1 << 30;
-/// if srcSize < ZSTD_PREDEF_THRESHOLD, symbols' cost is assumed static, directly determined by pre-defined distributions
+/// if src.len() < ZSTD_PREDEF_THRESHOLD, symbols' cost is assumed static, directly determined by pre-defined distributions
 pub const ZSTD_PREDEF_THRESHOLD: usize = 8;
 pub const BITCOST_ACCURACY: u32 = 8;
 pub const BITCOST_MULTIPLIER: u32 = 1 << BITCOST_ACCURACY;
@@ -1135,14 +1135,13 @@ unsafe fn ZSTD_compressBlock_opt_generic<const OPT_LEVEL: u32>(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
     dictMode: DictMode,
 ) -> usize {
-    let istart = src as *const u8;
+    let istart = src.as_ptr();
     let mut ip = istart;
     let mut anchor = istart;
-    let iend = istart.add(srcSize);
+    let iend = istart.add(src.len());
     let ilimit = iend.sub(8);
     let base = ms.window.base;
     let prefixStart = base.wrapping_offset(ms.window.dictLimit as isize);
@@ -1176,7 +1175,7 @@ unsafe fn ZSTD_compressBlock_opt_generic<const OPT_LEVEL: u32>(
     // init
     ZSTD_rescaleFreqs(
         &mut ms.opt,
-        core::slice::from_raw_parts(istart, srcSize),
+        core::slice::from_raw_parts(istart, src.len()),
         OPT_LEVEL,
     );
     ip = ip.add(usize::from(ip == prefixStart));
@@ -1528,10 +1527,9 @@ pub unsafe fn ZSTD_compressBlock_btopt(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_opt_generic::<0>(ms, seqStore, rep, src, srcSize, DictMode::NoDict)
+    ZSTD_compressBlock_opt_generic::<0>(ms, seqStore, rep, src, DictMode::NoDict)
 }
 
 /// Make a first compression pass, just to seed stats with more accurate starting values.
@@ -1541,18 +1539,17 @@ unsafe fn ZSTD_initStats_ultra(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) {
     let mut tmpRep = *rep; // updated rep codes will sink here
 
     // generate stats into ms->opt
-    ZSTD_compressBlock_opt_generic::<2>(ms, seqStore, &mut tmpRep, src, srcSize, DictMode::NoDict);
+    ZSTD_compressBlock_opt_generic::<2>(ms, seqStore, &mut tmpRep, src, DictMode::NoDict);
 
     // invalidate first scan from history, only keep entropy stats
     ZSTD_resetSeqStore(seqStore);
-    ms.window.base = ms.window.base.wrapping_sub(srcSize);
-    ms.window.dictLimit = ms.window.dictLimit.wrapping_add(srcSize as u32);
+    ms.window.base = ms.window.base.wrapping_sub(src.len());
+    ms.window.dictLimit = ms.window.dictLimit.wrapping_add(src.len() as u32);
     ms.window.lowLimit = ms.window.dictLimit;
     ms.nextToUpdate = ms.window.dictLimit;
 }
@@ -1561,20 +1558,18 @@ pub unsafe fn ZSTD_compressBlock_btultra(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_opt_generic::<2>(ms, seqStore, rep, src, srcSize, DictMode::NoDict)
+    ZSTD_compressBlock_opt_generic::<2>(ms, seqStore, rep, src, DictMode::NoDict)
 }
 
 pub unsafe fn ZSTD_compressBlock_btultra2(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    let curr = (src as *const u8).wrapping_offset_from(ms.window.base) as u32;
+    let curr = src.as_ptr().wrapping_offset_from(ms.window.base) as u32;
 
     // 2-passes strategy:
     // this strategy makes a first pass over first block to collect statistics
@@ -1588,52 +1583,48 @@ pub unsafe fn ZSTD_compressBlock_btultra2(
         && seqStore.sequences == seqStore.sequencesStart
         && ms.window.dictLimit == ms.window.lowLimit
         && curr == ms.window.dictLimit
-        && srcSize > ZSTD_PREDEF_THRESHOLD
+        && src.len() > ZSTD_PREDEF_THRESHOLD
     {
-        ZSTD_initStats_ultra(ms, seqStore, rep, src, srcSize);
+        ZSTD_initStats_ultra(ms, seqStore, rep, src);
     }
 
-    ZSTD_compressBlock_opt_generic::<2>(ms, seqStore, rep, src, srcSize, DictMode::NoDict)
+    ZSTD_compressBlock_opt_generic::<2>(ms, seqStore, rep, src, DictMode::NoDict)
 }
 
 pub unsafe fn ZSTD_compressBlock_btopt_dictMatchState(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_opt_generic::<0>(ms, seqStore, rep, src, srcSize, DictMode::DictMatchState)
+    ZSTD_compressBlock_opt_generic::<0>(ms, seqStore, rep, src, DictMode::DictMatchState)
 }
 
 pub unsafe fn ZSTD_compressBlock_btopt_extDict(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_opt_generic::<0>(ms, seqStore, rep, src, srcSize, DictMode::ExtDict)
+    ZSTD_compressBlock_opt_generic::<0>(ms, seqStore, rep, src, DictMode::ExtDict)
 }
 
 pub unsafe fn ZSTD_compressBlock_btultra_dictMatchState(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_opt_generic::<2>(ms, seqStore, rep, src, srcSize, DictMode::DictMatchState)
+    ZSTD_compressBlock_opt_generic::<2>(ms, seqStore, rep, src, DictMode::DictMatchState)
 }
 
 pub unsafe fn ZSTD_compressBlock_btultra_extDict(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_opt_generic::<2>(ms, seqStore, rep, src, srcSize, DictMode::ExtDict)
+    ZSTD_compressBlock_opt_generic::<2>(ms, seqStore, rep, src, DictMode::ExtDict)
 }
 
 // note: no btultra2 variant for extDict nor dictMatchState,
