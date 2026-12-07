@@ -419,11 +419,11 @@ unsafe fn ZSTD_insertAndFindFirstIndexHash3(
     let hashLog3 = ms.hashLog3;
     let base = ms.window.base;
     let target = ip.wrapping_offset_from(base) as u32;
-    let hash3 = ZSTD_hash32Ptr::<3>(ip as *const core::ffi::c_void, hashLog3);
+    let hash3 = ZSTD_hash32Ptr::<3>(&*ip.cast(), hashLog3);
 
     for idx in *nextToUpdate3..target {
         *hashTable3.add(ZSTD_hash32Ptr::<3>(
-            base.wrapping_offset(idx as isize) as *const core::ffi::c_void,
+            &*base.wrapping_offset(idx as isize).cast(),
             hashLog3,
         )) = idx;
     }

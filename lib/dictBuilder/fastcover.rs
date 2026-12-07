@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use crate::lib::common::error_private::{ERR_isError, Error};
 use crate::lib::common::mem::MEM_64bits;
 use crate::lib::common::pool::{POOL_create, POOL_free};
-use crate::lib::compress::zstd_compress_internal::ZSTD_hash64Ptr_array;
+use crate::lib::compress::zstd_compress_internal::ZSTD_hash64Ptr;
 use crate::lib::dictBuilder::cover::{
     COVER_best_finish, COVER_best_start, COVER_best_t, COVER_best_wait, COVER_computeEpochs,
     COVER_dictSelectionError, COVER_segment_t, COVER_selectDict, COVER_warnOnSmallCorpus,
@@ -61,8 +61,8 @@ const DEFAULT_ACCEL: core::ffi::c_uint = 1;
 
 fn FASTCOVER_hashPtrToIndex(p: &[u8; 8], f: u32, d: core::ffi::c_uint) -> usize {
     match d {
-        6 => ZSTD_hash64Ptr_array::<6>(p, f),
-        _ => ZSTD_hash64Ptr_array::<8>(p, f),
+        6 => ZSTD_hash64Ptr::<6>(p, f),
+        _ => ZSTD_hash64Ptr::<8>(p, f),
     }
 }
 
