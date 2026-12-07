@@ -1593,15 +1593,14 @@ unsafe fn ZSTD_compressBlock_lazy_generic<
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
     let searchMethod = SEARCH_METHOD::SEARCH_METHOD;
     let dictMode = DICT_MODE::DICT_MODE;
-    let istart = src as *const u8;
+    let istart = src.as_ptr();
     let mut ip = istart;
     let mut anchor = istart;
-    let iend = istart.add(srcSize);
+    let iend = istart.add(src.len());
     let ilimit = if searchMethod == SearchMethod::RowHash {
         iend.sub(8).sub(ZSTD_ROW_HASH_CACHE_SIZE)
     } else {
@@ -2076,214 +2075,180 @@ pub unsafe fn ZSTD_compressBlock_greedy(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<HashChain, NoDict, 0>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_generic::<HashChain, NoDict, 0>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_greedy_dictMatchState(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<HashChain, DictMatchState, 0>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_generic::<HashChain, DictMatchState, 0>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_greedy_dedicatedDictSearch(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<HashChain, DedicatedDictSearch, 0>(
-        ms, seqStore, rep, src, srcSize,
-    )
+    ZSTD_compressBlock_lazy_generic::<HashChain, DedicatedDictSearch, 0>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_greedy_row(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<RowHash, NoDict, 0>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_generic::<RowHash, NoDict, 0>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_greedy_dictMatchState_row(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<RowHash, DictMatchState, 0>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_generic::<RowHash, DictMatchState, 0>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_greedy_dedicatedDictSearch_row(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<RowHash, DedicatedDictSearch, 0>(
-        ms, seqStore, rep, src, srcSize,
-    )
+    ZSTD_compressBlock_lazy_generic::<RowHash, DedicatedDictSearch, 0>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_lazy(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<HashChain, NoDict, 1>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_generic::<HashChain, NoDict, 1>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_lazy_dictMatchState(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<HashChain, DictMatchState, 1>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_generic::<HashChain, DictMatchState, 1>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_lazy_dedicatedDictSearch(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<HashChain, DedicatedDictSearch, 1>(
-        ms, seqStore, rep, src, srcSize,
-    )
+    ZSTD_compressBlock_lazy_generic::<HashChain, DedicatedDictSearch, 1>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_lazy_row(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<RowHash, NoDict, 1>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_generic::<RowHash, NoDict, 1>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_lazy_dictMatchState_row(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<RowHash, DictMatchState, 1>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_generic::<RowHash, DictMatchState, 1>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_lazy_dedicatedDictSearch_row(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<RowHash, DedicatedDictSearch, 1>(
-        ms, seqStore, rep, src, srcSize,
-    )
+    ZSTD_compressBlock_lazy_generic::<RowHash, DedicatedDictSearch, 1>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_lazy2(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<HashChain, NoDict, 2>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_generic::<HashChain, NoDict, 2>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_lazy2_dictMatchState(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<HashChain, DictMatchState, 2>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_generic::<HashChain, DictMatchState, 2>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_lazy2_dedicatedDictSearch(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<HashChain, DedicatedDictSearch, 2>(
-        ms, seqStore, rep, src, srcSize,
-    )
+    ZSTD_compressBlock_lazy_generic::<HashChain, DedicatedDictSearch, 2>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_lazy2_row(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<RowHash, NoDict, 2>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_generic::<RowHash, NoDict, 2>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_lazy2_dictMatchState_row(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<RowHash, DictMatchState, 2>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_generic::<RowHash, DictMatchState, 2>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_lazy2_dedicatedDictSearch_row(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<RowHash, DedicatedDictSearch, 2>(
-        ms, seqStore, rep, src, srcSize,
-    )
+    ZSTD_compressBlock_lazy_generic::<RowHash, DedicatedDictSearch, 2>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_btlazy2(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<BinaryTree, NoDict, 2>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_generic::<BinaryTree, NoDict, 2>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_btlazy2_dictMatchState(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_generic::<BinaryTree, DictMatchState, 2>(
-        ms, seqStore, rep, src, srcSize,
-    )
+    ZSTD_compressBlock_lazy_generic::<BinaryTree, DictMatchState, 2>(ms, seqStore, rep, src)
 }
 
 #[inline(always)]
@@ -2294,14 +2259,13 @@ unsafe fn ZSTD_compressBlock_lazy_extDict_generic<
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
     let searchMethod = SEARCH_METHOD::SEARCH_METHOD;
-    let istart = src as *const u8;
+    let istart = src.as_ptr();
     let mut ip = istart;
     let mut anchor = istart;
-    let iend = istart.add(srcSize);
+    let iend = istart.add(src.len());
     let ilimit = if searchMethod == SearchMethod::RowHash {
         iend.sub(8).sub(ZSTD_ROW_HASH_CACHE_SIZE)
     } else {
@@ -2624,67 +2588,60 @@ pub unsafe fn ZSTD_compressBlock_greedy_extDict(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_extDict_generic::<HashChain, 0>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_extDict_generic::<HashChain, 0>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_greedy_extDict_row(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_extDict_generic::<RowHash, 0>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_extDict_generic::<RowHash, 0>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_lazy_extDict(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_extDict_generic::<HashChain, 1>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_extDict_generic::<HashChain, 1>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_lazy_extDict_row(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_extDict_generic::<RowHash, 1>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_extDict_generic::<RowHash, 1>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_lazy2_extDict(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_extDict_generic::<HashChain, 2>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_extDict_generic::<HashChain, 2>(ms, seqStore, rep, src)
 }
 pub unsafe fn ZSTD_compressBlock_lazy2_extDict_row(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_extDict_generic::<RowHash, 2>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_extDict_generic::<RowHash, 2>(ms, seqStore, rep, src)
 }
 
 pub unsafe fn ZSTD_compressBlock_btlazy2_extDict(
     ms: &mut ZSTD_MatchState_t,
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
-    ZSTD_compressBlock_lazy_extDict_generic::<BinaryTree, 2>(ms, seqStore, rep, src, srcSize)
+    ZSTD_compressBlock_lazy_extDict_generic::<BinaryTree, 2>(ms, seqStore, rep, src)
 }

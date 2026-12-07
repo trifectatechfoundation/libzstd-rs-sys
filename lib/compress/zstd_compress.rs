@@ -4486,8 +4486,7 @@ unsafe fn ZSTD_buildSeqStore(
                     ms,
                     &mut (*zc).seqStore,
                     &mut (*(*zc).blockState.nextCBlock).rep,
-                    src,
-                    srcSize,
+                    core::slice::from_raw_parts(src.cast(), srcSize),
                 )
             }
         }
@@ -4504,8 +4503,7 @@ unsafe fn ZSTD_buildSeqStore(
             ms,
             &mut (*zc).seqStore,
             &mut (*(*zc).blockState.nextCBlock).rep,
-            src,
-            srcSize,
+            core::slice::from_raw_parts(src.cast(), srcSize),
         )
     };
 

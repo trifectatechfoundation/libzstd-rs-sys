@@ -934,7 +934,12 @@ pub unsafe fn ZSTD_ldm_blockCompress(
     // If using opt parser, use LDMs only as candidates rather than always accepting them
     if cParams.strategy >= ZSTD_btopt {
         ms.ldmSeqStore = rawSeqStore;
-        let lastLLSize = blockCompressor.unwrap_unchecked()(ms, seqStore, rep, src, srcSize);
+        let lastLLSize = blockCompressor.unwrap_unchecked()(
+            ms,
+            seqStore,
+            rep,
+            core::slice::from_raw_parts(src.cast(), srcSize),
+        );
         ZSTD_ldm_skipRawSeqStoreBytes(rawSeqStore, srcSize);
         return lastLLSize;
     }
@@ -961,8 +966,7 @@ pub unsafe fn ZSTD_ldm_blockCompress(
             ms,
             seqStore,
             rep,
-            ip as *const core::ffi::c_void,
-            sequence.litLength as usize,
+            core::slice::from_raw_parts(ip, sequence.litLength as usize),
         );
         ip = ip.offset(sequence.litLength as isize);
         // Update the repcodes
@@ -991,7 +995,6 @@ pub unsafe fn ZSTD_ldm_blockCompress(
         ms,
         seqStore,
         rep,
-        ip as *const core::ffi::c_void,
-        iend.offset_from_unsigned(ip),
+        core::slice::from_raw_parts(ip, iend.offset_from_unsigned(ip)),
     )
 }

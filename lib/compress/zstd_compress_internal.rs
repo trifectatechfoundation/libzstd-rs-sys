@@ -511,13 +511,8 @@ impl From<i32> for CParamMode {
     }
 }
 
-pub type ZSTD_BlockCompressor_f = unsafe fn(
-    &mut ZSTD_MatchState_t,
-    &mut SeqStore_t,
-    &mut RepCodes,
-    *const core::ffi::c_void,
-    usize,
-) -> usize;
+pub type ZSTD_BlockCompressor_f =
+    unsafe fn(&mut ZSTD_MatchState_t, &mut SeqStore_t, &mut RepCodes, &[u8]) -> usize;
 
 /// Writes uncompressed block to dst buffer from given src.
 /// Returns the size of the block
