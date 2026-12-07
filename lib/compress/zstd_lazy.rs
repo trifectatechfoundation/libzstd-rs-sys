@@ -38,8 +38,8 @@ use crate::lib::common::zstd_internal::{RepCodes, ZSTD_REP_NUM};
 use crate::lib::compress::zstd_compress::{SeqStore_t, ZSTD_MatchState_t};
 use crate::lib::compress::zstd_compress_internal::{
     kSearchStrength, DedicatedDictSearch, DictMatchState, DictMode, DictModeMarker, ExtDict,
-    NoDict, ZSTD_count, ZSTD_count_2segments, ZSTD_hash, ZSTD_hashPtrSalted,
-    ZSTD_index_overlap_check, ZSTD_storeSeq, REPCODE1_TO_OFFBASE, ZSTD_DUBT_UNSORTED_MARK,
+    NoDict, ZSTD_count, ZSTD_count_2segments, ZSTD_hash, ZSTD_hashSalted, ZSTD_index_overlap_check,
+    ZSTD_storeSeq, REPCODE1_TO_OFFBASE, ZSTD_DUBT_UNSORTED_MARK,
 };
 use crate::lib::polyfill::PointerExt;
 
@@ -1003,8 +1003,8 @@ unsafe fn ZSTD_row_fillHashCache(
     ));
 
     for idx in idx..lim {
-        let hash = ZSTD_hashPtrSalted(
-            base.wrapping_offset(idx as isize).cast(),
+        let hash = ZSTD_hashSalted(
+            &*base.wrapping_offset(idx as isize).cast(),
             hashLog.wrapping_add(ZSTD_ROW_HASH_TAG_BITS),
             mls,
             ms.hashSalt,
@@ -1029,8 +1029,9 @@ unsafe fn ZSTD_row_nextCachedHash(
     mls: u32,
     hashSalt: u64,
 ) -> u32 {
-    let newHash = ZSTD_hashPtrSalted(
-        base.wrapping_offset(idx as isize)
+    let newHash = ZSTD_hashSalted(
+        &*base
+            .wrapping_offset(idx as isize)
             .add(ZSTD_ROW_HASH_CACHE_SIZE)
             .cast(),
         hashLog.wrapping_add(ZSTD_ROW_HASH_TAG_BITS),
@@ -1073,8 +1074,8 @@ unsafe fn ZSTD_row_update_internalImpl(
                 ms.hashSalt,
             )
         } else {
-            ZSTD_hashPtrSalted(
-                base.wrapping_offset(idx as isize).cast(),
+            ZSTD_hashSalted(
+                &*base.wrapping_offset(idx as isize).cast(),
                 hashLog.wrapping_add(ZSTD_ROW_HASH_TAG_BITS),
                 mls,
                 ms.hashSalt,
@@ -1363,8 +1364,8 @@ unsafe fn ZSTD_RowFindBestMatch<DICT_MODE: DictModeMarker, const MLS: u32, const
     } else {
         // Stop inserting every position when in the lazy skipping mode.
         // The hash cache is also not kept up to date in this mode.
-        let hash = ZSTD_hashPtrSalted(
-            ip.cast(),
+        let hash = ZSTD_hashSalted(
+            &*ip.cast(),
             hashLog.wrapping_add(ZSTD_ROW_HASH_TAG_BITS),
             MLS,
             hashSalt,

@@ -833,18 +833,13 @@ pub(crate) fn ZSTD_hash(p: &[u8; 8], hBits: u32, mls: u32) -> usize {
 }
 
 #[inline(always)]
-pub(crate) unsafe fn ZSTD_hashPtrSalted(
-    p: *const core::ffi::c_void,
-    hBits: u32,
-    mls: u32,
-    hashSalt: u64,
-) -> usize {
+pub(crate) fn ZSTD_hashSalted(p: &[u8; 8], hBits: u32, mls: u32, hashSalt: u64) -> usize {
     match mls {
-        5 => ZSTD_hash64PtrS::<5>(&*p.cast(), hBits, hashSalt),
-        6 => ZSTD_hash64PtrS::<6>(&*p.cast(), hBits, hashSalt),
-        7 => ZSTD_hash64PtrS::<7>(&*p.cast(), hBits, hashSalt),
-        8 => ZSTD_hash64PtrS::<8>(&*p.cast(), hBits, hashSalt),
-        _ => ZSTD_hash32PtrS::<4>(&*p.cast(), hBits, hashSalt as u32),
+        5 => ZSTD_hash64PtrS::<5>(p, hBits, hashSalt),
+        6 => ZSTD_hash64PtrS::<6>(p, hBits, hashSalt),
+        7 => ZSTD_hash64PtrS::<7>(p, hBits, hashSalt),
+        8 => ZSTD_hash64PtrS::<8>(p, hBits, hashSalt),
+        _ => ZSTD_hash32PtrS::<4>(p.first_chunk().unwrap(), hBits, hashSalt as u32),
     }
 }
 
