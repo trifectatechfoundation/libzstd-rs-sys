@@ -1173,11 +1173,7 @@ unsafe fn ZSTD_compressBlock_opt_generic<const OPT_LEVEL: u32>(
     );
 
     // init
-    ZSTD_rescaleFreqs(
-        &mut ms.opt,
-        core::slice::from_raw_parts(istart, src.len()),
-        OPT_LEVEL,
-    );
+    ZSTD_rescaleFreqs(&mut ms.opt, src, OPT_LEVEL);
     ip = ip.add(usize::from(ip == prefixStart));
 
     // Match Loop
