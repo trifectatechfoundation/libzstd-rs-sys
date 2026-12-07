@@ -5,75 +5,66 @@ use std::{
 
 use crate::assert_eq_rs_c;
 
-macro_rules! decompress {
-    ($compressed:expr, $dict:expr) => {
-        unsafe {
-            // Allocate and initialize a decompression context
-            let dctx = ZSTD_createDCtx();
-            if dctx.is_null() {
-                panic!("Failed to create DCtx");
-            }
-
-            if let Some(dict) = $dict {
-                // Initialize decompression with the dictionary
-                let ddict = ZSTD_createDDict(dict.as_ptr() as *const c_void, dict.len());
-                if ddict.is_null() {
-                    panic!("Failed to create DDict");
-                }
-
-                // Reference the dictionary in the decompression context
-                let res = ZSTD_DCtx_refDDict(dctx, ddict);
-                assert_eq!(ZSTD_isError(res), 0, "Failed to reference DDict");
-            }
-
-            let mut size =
-                ZSTD_getFrameContentSize($compressed.as_ptr() as *const c_void, $compressed.len());
-
-            if size == ZSTD_CONTENTSIZE_UNKNOWN as _ {
-                size = 16_000; // use default size of 16kb
-            }
-
-            if size == ZSTD_CONTENTSIZE_ERROR as _ {
-                panic!("ZSTD_CONTENTSIZE_ERROR")
-            };
-
-            let mut output_buf = vec![0u8; size as usize];
-
-            let size = ZSTD_decompressDCtx(
-                dctx,
-                output_buf.as_mut_ptr() as *mut c_void,
-                size as usize,
-                $compressed.as_ptr() as *const c_void,
-                $compressed.len(),
-            );
-
-            if ZSTD_isError(size) != 0 {
-                let err = ZSTD_getErrorName(size);
-                panic!(
-                    "ZSTD_decompressStream failed: {}",
-                    std::ffi::CStr::from_ptr(err).to_string_lossy()
-                );
-            }
-
-            ZSTD_freeDCtx(dctx);
-
-            output_buf.truncate(size);
-
-            output_buf
+#[track_caller]
+fn decompress(compressed: &[u8], dict: Option<&[u8]>) -> Vec<u8> {
+    assert_eq_rs_c!({
+        // Allocate and initialize a decompression context
+        let dctx = ZSTD_createDCtx();
+        if dctx.is_null() {
+            panic!("Failed to create DCtx");
         }
-    };
-}
 
-fn decompress_c(compressed: &[u8], dict: Option<&[u8]>) -> Vec<u8> {
-    use zstd_sys::*;
+        let ddict = if let Some(dict) = dict {
+            // Initialize decompression with the dictionary
+            let ddict = ZSTD_createDDict(dict.as_ptr() as *const c_void, dict.len());
+            if ddict.is_null() {
+                panic!("Failed to create DDict");
+            }
 
-    decompress!(compressed, dict)
-}
+            // Reference the dictionary in the decompression context
+            let res = ZSTD_DCtx_refDDict(dctx, ddict);
+            assert_eq!(ZSTD_isError(res), 0, "Failed to reference DDict");
+            ddict
+        } else {
+            core::ptr::null_mut()
+        };
 
-fn decompress_rs(compressed: &[u8], dict: Option<&[u8]>) -> Vec<u8> {
-    use libzstd_rs_sys::*;
+        let mut size =
+            ZSTD_getFrameContentSize(compressed.as_ptr() as *const c_void, compressed.len());
 
-    decompress!(compressed, dict)
+        if size == ZSTD_CONTENTSIZE_UNKNOWN as _ {
+            size = 16_000; // use default size of 16kb
+        }
+
+        if size == ZSTD_CONTENTSIZE_ERROR as _ {
+            panic!("ZSTD_CONTENTSIZE_ERROR")
+        };
+
+        let mut output_buf = vec![0u8; size as usize];
+
+        let size = ZSTD_decompressDCtx(
+            dctx,
+            output_buf.as_mut_ptr() as *mut c_void,
+            size as usize,
+            compressed.as_ptr() as *const c_void,
+            compressed.len(),
+        );
+
+        if ZSTD_isError(size) != 0 {
+            let err = ZSTD_getErrorName(size);
+            panic!(
+                "ZSTD_decompressStream failed: {}",
+                std::ffi::CStr::from_ptr(err).to_string_lossy()
+            );
+        }
+
+        ZSTD_freeDCtx(dctx);
+        ZSTD_freeDDict(ddict);
+
+        output_buf.truncate(size);
+
+        output_buf
+    })
 }
 
 mod fastest_wasm_zlib {
@@ -83,16 +74,7 @@ mod fastest_wasm_zlib {
 
     #[track_caller]
     fn helper(compressed: &[u8]) {
-        if cfg!(any(miri, bsan)) {
-            // Just check that the rust implementation does not have UB.
-            decompress_rs(compressed, None);
-        } else {
-            let c = decompress_c(compressed, None);
-            assert_eq!(DECOMPRESSED, c);
-
-            let rs = decompress_rs(compressed, None);
-            assert_eq!(c, rs);
-        }
+        assert_eq!(DECOMPRESSED, decompress(compressed, None));
     }
 
     #[test]
@@ -124,31 +106,21 @@ mod fastest_wasm_zlib {
     }
 
     #[test]
-    #[cfg_attr(any(miri, bsan), ignore = "we use the C api for dictionary creation")]
     fn zstd_custom_dict() {
         const DICT: &[u8] = include_bytes!("../test-data/compression-corpus.zstd");
         const COMPRESSED: &[u8] =
             include_bytes!("../test-data/The fastest WASM zlib.md.zstd-custom-dict.zst");
 
-        let c = decompress_stream_c(COMPRESSED, Some(DICT));
-        assert_eq!(DECOMPRESSED, c);
-
-        let rs = decompress_stream_rs(COMPRESSED, Some(DICT));
-        assert_eq!(c, rs);
+        assert_eq!(DECOMPRESSED, decompress(COMPRESSED, Some(DICT)));
     }
 
     #[test]
-    #[cfg_attr(any(miri, bsan), ignore = "we use the C api for dictionary creation")]
     fn zstd_custom_dict_v07() {
         const DICT: &[u8] = include_bytes!("../test-data/compression-corpus-0.7.4.zstd");
         const COMPRESSED: &[u8] =
             include_bytes!("../test-data/The fastest WASM zlib.md.zstd-0.7.4-custom-dict.zst");
 
-        let rs = decompress_stream_rs(COMPRESSED, Some(DICT));
-        assert_eq!(DECOMPRESSED, rs);
-
-        let c = decompress_stream_c(COMPRESSED, Some(DICT));
-        assert_eq!(c, rs);
+        assert_eq!(DECOMPRESSED, decompress(COMPRESSED, Some(DICT)));
     }
 
     #[test]
@@ -173,87 +145,78 @@ mod fastest_wasm_zlib {
     }
 }
 
-macro_rules! decompress_overlapping {
-    ($compressed:expr, $dict:expr) => {
-        unsafe {
-            // Allocate and initialize a decompression context
-            let dctx = ZSTD_createDCtx();
-            if dctx.is_null() {
-                panic!("Failed to create DCtx");
-            }
-
-            if let Some(dict) = $dict {
-                // Initialize decompression with the dictionary
-                let ddict = ZSTD_createDDict(dict.as_ptr() as *const c_void, dict.len());
-                if ddict.is_null() {
-                    panic!("Failed to create DDict");
-                }
-
-                // Reference the dictionary in the decompression context
-                let res = ZSTD_DCtx_refDDict(dctx, ddict);
-                assert_eq!(ZSTD_isError(res), 0, "Failed to reference DDict");
-            }
-
-            let mut size =
-                ZSTD_getFrameContentSize($compressed.as_ptr() as *const c_void, $compressed.len());
-
-            if size == ZSTD_CONTENTSIZE_UNKNOWN as _ {
-                size = 16_000; // use default size of 16kb
-            }
-
-            if size == ZSTD_CONTENTSIZE_ERROR as _ {
-                panic!("ZSTD_CONTENTSIZE_ERROR")
-            };
-
-            // Allocate buffer for decompressed output
-            let margin = ZSTD_decompressionMargin($compressed.as_ptr().cast(), $compressed.len());
-            assert_eq!(ZSTD_isError(margin), 0, "could not determine margin");
-
-            size += margin as u64;
-            size = Ord::max(size, $compressed.len() as u64);
-            let mut output_buf = vec![0u8; size as usize];
-
-            output_buf[size as usize - $compressed.len()..].copy_from_slice($compressed);
-
-            let size = ZSTD_decompressDCtx(
-                dctx,
-                output_buf.as_mut_ptr() as *mut c_void,
-                output_buf.len(),
-                output_buf
-                    .as_mut_ptr()
-                    .add(size as usize)
-                    .sub($compressed.len())
-                    .cast(),
-                $compressed.len(),
-            );
-
-            if ZSTD_isError(size) != 0 {
-                let err = ZSTD_getErrorName(size);
-                panic!(
-                    "ZSTD_decompressStream failed: {}",
-                    std::ffi::CStr::from_ptr(err).to_string_lossy()
-                );
-            }
-
-            ZSTD_freeDCtx(dctx);
-
-            output_buf.truncate(size);
-
-            output_buf
+#[track_caller]
+fn decompress_overlapping(compressed: &[u8], dict: Option<&[u8]>) -> Vec<u8> {
+    assert_eq_rs_c!({
+        // Allocate and initialize a decompression context
+        let dctx = ZSTD_createDCtx();
+        if dctx.is_null() {
+            panic!("Failed to create DCtx");
         }
-    };
-}
 
-fn decompress_c_overlapping(compressed: &[u8], dict: Option<&[u8]>) -> Vec<u8> {
-    use zstd_sys::*;
+        let ddict = if let Some(dict) = dict {
+            // Initialize decompression with the dictionary
+            let ddict = ZSTD_createDDict(dict.as_ptr() as *const c_void, dict.len());
+            if ddict.is_null() {
+                panic!("Failed to create DDict");
+            }
 
-    decompress_overlapping!(compressed, dict)
-}
+            // Reference the dictionary in the decompression context
+            let res = ZSTD_DCtx_refDDict(dctx, ddict);
+            assert_eq!(ZSTD_isError(res), 0, "Failed to reference DDict");
+            ddict
+        } else {
+            core::ptr::null_mut()
+        };
 
-fn decompress_rs_overlapping(compressed: &[u8], dict: Option<&[u8]>) -> Vec<u8> {
-    use libzstd_rs_sys::*;
+        let mut size =
+            ZSTD_getFrameContentSize(compressed.as_ptr() as *const c_void, compressed.len());
 
-    decompress_overlapping!(compressed, dict)
+        if size == ZSTD_CONTENTSIZE_UNKNOWN as _ {
+            size = 16_000; // use default size of 16kb
+        }
+
+        if size == ZSTD_CONTENTSIZE_ERROR as _ {
+            panic!("ZSTD_CONTENTSIZE_ERROR")
+        };
+
+        // Allocate buffer for decompressed output
+        let margin = ZSTD_decompressionMargin(compressed.as_ptr().cast(), compressed.len());
+        assert_eq!(ZSTD_isError(margin), 0, "could not determine margin");
+
+        size += margin as u64;
+        size = Ord::max(size, compressed.len() as u64);
+        let mut output_buf = vec![0u8; size as usize];
+
+        output_buf[size as usize - compressed.len()..].copy_from_slice(compressed);
+
+        let size = ZSTD_decompressDCtx(
+            dctx,
+            output_buf.as_mut_ptr() as *mut c_void,
+            output_buf.len(),
+            output_buf
+                .as_mut_ptr()
+                .add(size as usize)
+                .sub(compressed.len())
+                .cast(),
+            compressed.len(),
+        );
+
+        if ZSTD_isError(size) != 0 {
+            let err = ZSTD_getErrorName(size);
+            panic!(
+                "ZSTD_decompressStream failed: {}",
+                std::ffi::CStr::from_ptr(err).to_string_lossy()
+            );
+        }
+
+        ZSTD_freeDCtx(dctx);
+        ZSTD_freeDDict(ddict);
+
+        output_buf.truncate(size);
+
+        output_buf
+    })
 }
 
 mod fastest_wasm_zlib_overlapping {
@@ -263,16 +226,7 @@ mod fastest_wasm_zlib_overlapping {
 
     #[track_caller]
     fn helper(compressed: &[u8]) {
-        if cfg!(any(miri, bsan)) {
-            // Just check that the rust implementation does not have UB.
-            decompress_rs_overlapping(compressed, None);
-        } else {
-            let c = decompress_c_overlapping(compressed, None);
-            assert_eq!(DECOMPRESSED, c);
-
-            let rs = decompress_rs_overlapping(compressed, None);
-            assert_eq!(c, rs);
-        }
+        assert_eq!(DECOMPRESSED, decompress_overlapping(compressed, None));
     }
 
     #[test]
@@ -304,93 +258,84 @@ mod fastest_wasm_zlib_overlapping {
     }
 }
 
-macro_rules! decompress_stream {
-    ($compressed:expr, $dict:expr) => {
-        unsafe {
-            // Allocate and initialize a decompression context
-            let dctx = ZSTD_createDCtx();
-            if dctx.is_null() {
-                panic!("Failed to create DCtx");
-            }
-
-            if let Some(dict) = $dict {
-                // Initialize decompression with the dictionary
-                let ddict = ZSTD_createDDict(dict.as_ptr() as *const c_void, dict.len());
-                if ddict.is_null() {
-                    panic!("Failed to create DDict");
-                }
-
-                // Reference the dictionary in the decompression context
-                let res = ZSTD_DCtx_refDDict(dctx, ddict);
-                assert_eq!(ZSTD_isError(res), 0, "Failed to reference DDict");
-            }
-
-            // Prepare input/output buffers for streaming
-            let mut input = ZSTD_inBuffer {
-                src: $compressed.as_ptr() as *const c_void,
-                size: $compressed.len(),
-                pos: 0,
-            };
-
-            let mut size =
-                ZSTD_getFrameContentSize($compressed.as_ptr() as *const c_void, $compressed.len());
-
-            if size == ZSTD_CONTENTSIZE_UNKNOWN as _ {
-                size = 16_000; // use default size of 16kb
-            }
-
-            if size == ZSTD_CONTENTSIZE_ERROR as _ {
-                panic!("ZSTD_CONTENTSIZE_ERROR")
-            };
-
-            let mut output_buf = vec![0u8; size as usize];
-            let mut output = ZSTD_outBuffer {
-                dst: output_buf.as_mut_ptr() as *mut c_void,
-                size: output_buf.len(),
-                pos: 0,
-            };
-            let mut size = 0; // recount size in case default size was used
-
-            loop {
-                let remaining = ZSTD_decompressStream(dctx, &mut output, &mut input);
-                if ZSTD_isError(remaining) != 0 {
-                    let err = ZSTD_getErrorName(remaining);
-                    panic!(
-                        "ZSTD_decompressStream failed: {}",
-                        std::ffi::CStr::from_ptr(err).to_string_lossy()
-                    );
-                }
-
-                if output.pos > 0 {
-                    size += output.pos;
-                    // print!("{}", String::from_utf8_lossy(&output_buf[..output.pos]));
-                    output.pos = 0; // reset for next chunk
-                }
-
-                if remaining == 0 {
-                    break; // finished
-                }
-            }
-
-            ZSTD_freeDCtx(dctx);
-
-            output_buf.truncate(size);
-
-            output_buf
+#[track_caller]
+fn decompress_stream(compressed: &[u8], dict: Option<&[u8]>) -> Vec<u8> {
+    assert_eq_rs_c!({
+        // Allocate and initialize a decompression context
+        let dctx = ZSTD_createDCtx();
+        if dctx.is_null() {
+            panic!("Failed to create DCtx");
         }
-    };
-}
 
-fn decompress_stream_c(compressed: &[u8], dict: Option<&[u8]>) -> Vec<u8> {
-    use zstd_sys::*;
+        let ddict = if let Some(dict) = dict {
+            // Initialize decompression with the dictionary
+            let ddict = ZSTD_createDDict(dict.as_ptr() as *const c_void, dict.len());
+            if ddict.is_null() {
+                panic!("Failed to create DDict");
+            }
 
-    decompress_stream!(compressed, dict)
-}
+            // Reference the dictionary in the decompression context
+            let res = ZSTD_DCtx_refDDict(dctx, ddict);
+            assert_eq!(ZSTD_isError(res), 0, "Failed to reference DDict");
+            ddict
+        } else {
+            core::ptr::null_mut()
+        };
 
-fn decompress_stream_rs(compressed: &[u8], dict: Option<&[u8]>) -> Vec<u8> {
-    use libzstd_rs_sys::*;
+        // Prepare input/output buffers for streaming
+        let mut input = ZSTD_inBuffer {
+            src: compressed.as_ptr() as *const c_void,
+            size: compressed.len(),
+            pos: 0,
+        };
 
-    decompress_stream!(compressed, dict)
+        let mut size =
+            ZSTD_getFrameContentSize(compressed.as_ptr() as *const c_void, compressed.len());
+
+        if size == ZSTD_CONTENTSIZE_UNKNOWN as _ {
+            size = 16_000; // use default size of 16kb
+        }
+
+        if size == ZSTD_CONTENTSIZE_ERROR as _ {
+            panic!("ZSTD_CONTENTSIZE_ERROR")
+        };
+
+        let mut output_buf = vec![0u8; size as usize];
+        let mut output = ZSTD_outBuffer {
+            dst: output_buf.as_mut_ptr() as *mut c_void,
+            size: output_buf.len(),
+            pos: 0,
+        };
+        let mut size = 0; // recount size in case default size was used
+
+        loop {
+            let remaining = ZSTD_decompressStream(dctx, &mut output, &mut input);
+            if ZSTD_isError(remaining) != 0 {
+                let err = ZSTD_getErrorName(remaining);
+                panic!(
+                    "ZSTD_decompressStream failed: {}",
+                    std::ffi::CStr::from_ptr(err).to_string_lossy()
+                );
+            }
+
+            if output.pos > 0 {
+                size += output.pos;
+                // print!("{}", String::from_utf8_lossy(&output_buf[..output.pos]));
+                output.pos = 0; // reset for next chunk
+            }
+
+            if remaining == 0 {
+                break; // finished
+            }
+        }
+
+        ZSTD_freeDCtx(dctx);
+        ZSTD_freeDDict(ddict);
+
+        output_buf.truncate(size);
+
+        output_buf
+    })
 }
 
 mod fastest_wasm_zlib_stream {
@@ -400,16 +345,7 @@ mod fastest_wasm_zlib_stream {
 
     #[track_caller]
     fn helper(compressed: &[u8]) {
-        if cfg!(any(miri, bsan)) {
-            // Just check that the rust implementation does not have UB.
-            decompress_stream_rs(compressed, None);
-        } else {
-            let c = decompress_stream_c(compressed, None);
-            assert_eq!(DECOMPRESSED, c);
-
-            let rs = decompress_stream_rs(compressed, None);
-            assert_eq!(c, rs);
-        }
+        assert_eq!(DECOMPRESSED, decompress_stream(compressed, None));
     }
 
     #[test]
@@ -441,31 +377,21 @@ mod fastest_wasm_zlib_stream {
     }
 
     #[test]
-    #[cfg_attr(any(miri, bsan), ignore = "we use the C api for dictionary creation")]
     fn zstd_custom_dict() {
         const DICT: &[u8] = include_bytes!("../test-data/compression-corpus.zstd");
         const COMPRESSED: &[u8] =
             include_bytes!("../test-data/The fastest WASM zlib.md.zstd-custom-dict.zst");
 
-        let c = decompress_stream_c(COMPRESSED, Some(DICT));
-        assert_eq!(DECOMPRESSED, c);
-
-        let rs = decompress_stream_rs(COMPRESSED, Some(DICT));
-        assert_eq!(c, rs);
+        assert_eq!(DECOMPRESSED, decompress_stream(COMPRESSED, Some(DICT)));
     }
 
     #[test]
-    #[cfg_attr(any(miri, bsan), ignore = "we use the C api for dictionary creation")]
     fn zstd_custom_dict_v07() {
         const DICT: &[u8] = include_bytes!("../test-data/compression-corpus-0.7.4.zstd");
         const COMPRESSED: &[u8] =
             include_bytes!("../test-data/The fastest WASM zlib.md.zstd-0.7.4-custom-dict.zst");
 
-        let rs = decompress_stream_rs(COMPRESSED, Some(DICT));
-        assert_eq!(DECOMPRESSED, rs);
-
-        let c = decompress_stream_c(COMPRESSED, Some(DICT));
-        assert_eq!(c, rs);
+        assert_eq!(DECOMPRESSED, decompress_stream(COMPRESSED, Some(DICT)));
     }
 
     #[test]
@@ -490,98 +416,89 @@ mod fastest_wasm_zlib_stream {
     }
 }
 
-macro_rules! decompress_stream_simple_args {
-    ($compressed:expr, $dict:expr) => {
-        unsafe {
-            // Allocate and initialize a decompression context
-            let dctx = ZSTD_createDCtx();
-            if dctx.is_null() {
-                panic!("Failed to create DCtx");
-            }
-
-            if let Some(dict) = $dict {
-                // Initialize decompression with the dictionary
-                let ddict = ZSTD_createDDict(dict.as_ptr() as *const c_void, dict.len());
-                if ddict.is_null() {
-                    panic!("Failed to create DDict");
-                }
-
-                // Reference the dictionary in the decompression context
-                let res = ZSTD_DCtx_refDDict(dctx, ddict);
-                assert_eq!(ZSTD_isError(res), 0, "Failed to reference DDict");
-            }
-
-            // Prepare input/output buffers for streaming
-            let src = $compressed.as_ptr() as *const c_void;
-            let src_size = $compressed.len();
-            let mut src_pos = 0;
-
-            let mut size =
-                ZSTD_getFrameContentSize($compressed.as_ptr() as *const c_void, $compressed.len());
-
-            if size == ZSTD_CONTENTSIZE_UNKNOWN as _ {
-                size = 16_000; // use default size of 16kb
-            }
-
-            if size == ZSTD_CONTENTSIZE_ERROR as _ {
-                panic!("ZSTD_CONTENTSIZE_ERROR")
-            };
-
-            let mut output_buf = vec![0u8; size as usize];
-            let dst = output_buf.as_mut_ptr() as *mut c_void;
-            let dst_capacity = output_buf.len();
-            let mut dst_pos = 0;
-
-            let mut size = 0; // recount size in case default size was used
-
-            loop {
-                let remaining = ZSTD_decompressStream_simpleArgs(
-                    dctx,
-                    dst,
-                    dst_capacity,
-                    &mut dst_pos,
-                    src,
-                    src_size,
-                    &mut src_pos,
-                );
-                if ZSTD_isError(remaining) != 0 {
-                    let err = ZSTD_getErrorName(remaining);
-                    panic!(
-                        "ZSTD_decompressStream failed: {}",
-                        std::ffi::CStr::from_ptr(err).to_string_lossy()
-                    );
-                }
-
-                if dst_pos > 0 {
-                    size += dst_pos;
-                    // print!("{}", String::from_utf8_lossy(&output_buf[..output.pos]));
-                    dst_pos = 0; // reset for next chunk
-                }
-
-                if remaining == 0 {
-                    break; // finished
-                }
-            }
-
-            ZSTD_freeDCtx(dctx);
-
-            output_buf.truncate(size);
-
-            output_buf
+#[track_caller]
+fn decompress_stream_simple_args(compressed: &[u8], dict: Option<&[u8]>) -> Vec<u8> {
+    assert_eq_rs_c!({
+        // Allocate and initialize a decompression context
+        let dctx = ZSTD_createDCtx();
+        if dctx.is_null() {
+            panic!("Failed to create DCtx");
         }
-    };
-}
 
-fn decompress_stream_simple_args_c(compressed: &[u8], dict: Option<&[u8]>) -> Vec<u8> {
-    use zstd_sys::*;
+        let ddict = if let Some(dict) = dict {
+            // Initialize decompression with the dictionary
+            let ddict = ZSTD_createDDict(dict.as_ptr() as *const c_void, dict.len());
+            if ddict.is_null() {
+                panic!("Failed to create DDict");
+            }
 
-    decompress_stream_simple_args!(compressed, dict)
-}
+            // Reference the dictionary in the decompression context
+            let res = ZSTD_DCtx_refDDict(dctx, ddict);
+            assert_eq!(ZSTD_isError(res), 0, "Failed to reference DDict");
+            ddict
+        } else {
+            core::ptr::null_mut()
+        };
 
-fn decompress_stream_simple_args_rs(compressed: &[u8], dict: Option<&[u8]>) -> Vec<u8> {
-    use libzstd_rs_sys::*;
+        // Prepare input/output buffers for streaming
+        let src = compressed.as_ptr() as *const c_void;
+        let src_size = compressed.len();
+        let mut src_pos = 0;
 
-    decompress_stream_simple_args!(compressed, dict)
+        let mut size =
+            ZSTD_getFrameContentSize(compressed.as_ptr() as *const c_void, compressed.len());
+
+        if size == ZSTD_CONTENTSIZE_UNKNOWN as _ {
+            size = 16_000; // use default size of 16kb
+        }
+
+        if size == ZSTD_CONTENTSIZE_ERROR as _ {
+            panic!("ZSTD_CONTENTSIZE_ERROR")
+        };
+
+        let mut output_buf = vec![0u8; size as usize];
+        let dst = output_buf.as_mut_ptr() as *mut c_void;
+        let dst_capacity = output_buf.len();
+        let mut dst_pos = 0;
+
+        let mut size = 0; // recount size in case default size was used
+
+        loop {
+            let remaining = ZSTD_decompressStream_simpleArgs(
+                dctx,
+                dst,
+                dst_capacity,
+                &mut dst_pos,
+                src,
+                src_size,
+                &mut src_pos,
+            );
+            if ZSTD_isError(remaining) != 0 {
+                let err = ZSTD_getErrorName(remaining);
+                panic!(
+                    "ZSTD_decompressStream failed: {}",
+                    std::ffi::CStr::from_ptr(err).to_string_lossy()
+                );
+            }
+
+            if dst_pos > 0 {
+                size += dst_pos;
+                // print!("{}", String::from_utf8_lossy(&output_buf[..output.pos]));
+                dst_pos = 0; // reset for next chunk
+            }
+
+            if remaining == 0 {
+                break; // finished
+            }
+        }
+
+        ZSTD_freeDCtx(dctx);
+        ZSTD_freeDDict(ddict);
+
+        output_buf.truncate(size);
+
+        output_buf
+    })
 }
 
 mod fastest_wasm_zlib_stream_simple_args {
@@ -591,16 +508,10 @@ mod fastest_wasm_zlib_stream_simple_args {
 
     #[track_caller]
     fn helper(compressed: &[u8]) {
-        if cfg!(any(miri, bsan)) {
-            // Just check that the rust implementation does not have UB.
-            decompress_stream_simple_args_rs(compressed, None);
-        } else {
-            let c = decompress_stream_simple_args_c(compressed, None);
-            assert_eq!(DECOMPRESSED, c);
-
-            let rs = decompress_stream_simple_args_rs(compressed, None);
-            assert_eq!(c, rs);
-        }
+        assert_eq!(
+            DECOMPRESSED,
+            decompress_stream_simple_args(compressed, None)
+        );
     }
 
     #[test]
@@ -632,31 +543,27 @@ mod fastest_wasm_zlib_stream_simple_args {
     }
 
     #[test]
-    #[cfg_attr(any(miri, bsan), ignore = "we use the C api for dictionary creation")]
     fn zstd_custom_dict() {
         const DICT: &[u8] = include_bytes!("../test-data/compression-corpus.zstd");
         const COMPRESSED: &[u8] =
             include_bytes!("../test-data/The fastest WASM zlib.md.zstd-custom-dict.zst");
 
-        let c = decompress_stream_c(COMPRESSED, Some(DICT));
-        assert_eq!(DECOMPRESSED, c);
-
-        let rs = decompress_stream_rs(COMPRESSED, Some(DICT));
-        assert_eq!(c, rs);
+        assert_eq!(
+            DECOMPRESSED,
+            decompress_stream_simple_args(COMPRESSED, Some(DICT))
+        );
     }
 
     #[test]
-    #[cfg_attr(any(miri, bsan), ignore = "we use the C api for dictionary creation")]
     fn zstd_custom_dict_v07() {
         const DICT: &[u8] = include_bytes!("../test-data/compression-corpus-0.7.4.zstd");
         const COMPRESSED: &[u8] =
             include_bytes!("../test-data/The fastest WASM zlib.md.zstd-0.7.4-custom-dict.zst");
 
-        let rs = decompress_stream_rs(COMPRESSED, Some(DICT));
-        assert_eq!(DECOMPRESSED, rs);
-
-        let c = decompress_stream_c(COMPRESSED, Some(DICT));
-        assert_eq!(c, rs);
+        assert_eq!(
+            DECOMPRESSED,
+            decompress_stream_simple_args(COMPRESSED, Some(DICT))
+        );
     }
 
     #[test]
@@ -681,96 +588,79 @@ mod fastest_wasm_zlib_stream_simple_args {
     }
 }
 
-macro_rules! decompress_continue {
-    ($compressed:expr, $dict:expr) => {{
-        use core::ffi::c_void;
-        use std::ffi::CStr;
+#[track_caller]
+fn decompress_continue(compressed: &[u8], dict: Option<&[u8]>) -> Vec<u8> {
+    assert_eq_rs_c!({
+        let dctx = ZSTD_createDCtx();
+        if dctx.is_null() {
+            panic!("Failed to create DCtx");
+        }
 
-        unsafe {
-            let dctx = ZSTD_createDCtx();
-            if dctx.is_null() {
-                panic!("Failed to create DCtx");
+        let init_res = if let Some(dict) = dict {
+            ZSTD_decompressBegin_usingDict(dctx, dict.as_ptr() as *const c_void, dict.len())
+        } else {
+            ZSTD_decompressBegin(dctx)
+        };
+
+        if ZSTD_isError(init_res) != 0 {
+            let err = ZSTD_getErrorName(init_res);
+            panic!(
+                "Failed to begin decompression: {}",
+                CStr::from_ptr(err).to_string_lossy()
+            );
+        }
+
+        let size = ZSTD_getFrameContentSize(compressed.as_ptr() as *const c_void, compressed.len());
+
+        if size == ZSTD_CONTENTSIZE_UNKNOWN as _ {
+            panic!("ZSTD_CONTENTSIZE_UNKNOWN");
+        }
+        if size == ZSTD_CONTENTSIZE_ERROR as _ {
+            panic!("ZSTD_CONTENTSIZE_ERROR");
+        }
+
+        let mut output_buf = vec![0u8; size as usize];
+        let mut out_pos = 0;
+
+        let mut in_pos = 0;
+        while in_pos < compressed.len() {
+            // how many bytes does the decoder expect next?
+            let needed = ZSTD_nextSrcSizeToDecompress(dctx);
+
+            if needed == 0 {
+                break; // done
+            }
+            if in_pos + needed > compressed.len() {
+                panic!("Truncated input, expected {} more bytes", needed);
             }
 
-            let init_res = if let Some(dict) = $dict {
-                ZSTD_decompressBegin_usingDict(dctx, dict.as_ptr() as *const c_void, dict.len())
-            } else {
-                ZSTD_decompressBegin(dctx)
-            };
+            let chunk = &compressed[in_pos..in_pos + needed];
 
-            if ZSTD_isError(init_res) != 0 {
-                let err = ZSTD_getErrorName(init_res);
+            let decompressed = ZSTD_decompressContinue(
+                dctx,
+                output_buf[out_pos..].as_mut_ptr() as *mut c_void,
+                (output_buf.len() - out_pos) as usize,
+                chunk.as_ptr() as *const c_void,
+                needed,
+            );
+
+            if ZSTD_isError(decompressed) != 0 {
+                let err = ZSTD_getErrorName(decompressed);
                 panic!(
-                    "Failed to begin decompression: {}",
+                    "ZSTD_decompressContinue failed: {}",
                     CStr::from_ptr(err).to_string_lossy()
                 );
             }
 
-            let size =
-                ZSTD_getFrameContentSize($compressed.as_ptr() as *const c_void, $compressed.len());
-
-            if size == ZSTD_CONTENTSIZE_UNKNOWN as _ {
-                panic!("ZSTD_CONTENTSIZE_UNKNOWN");
-            }
-            if size == ZSTD_CONTENTSIZE_ERROR as _ {
-                panic!("ZSTD_CONTENTSIZE_ERROR");
-            }
-
-            let mut output_buf = vec![0u8; size as usize];
-            let mut out_pos = 0;
-
-            let mut in_pos = 0;
-            while in_pos < $compressed.len() {
-                // how many bytes does the decoder expect next?
-                let needed = ZSTD_nextSrcSizeToDecompress(dctx);
-
-                if needed == 0 {
-                    break; // done
-                }
-                if in_pos + needed > $compressed.len() {
-                    panic!("Truncated input, expected {} more bytes", needed);
-                }
-
-                let chunk = &$compressed[in_pos..in_pos + needed];
-
-                let decompressed = ZSTD_decompressContinue(
-                    dctx,
-                    output_buf[out_pos..].as_mut_ptr() as *mut c_void,
-                    (output_buf.len() - out_pos) as usize,
-                    chunk.as_ptr() as *const c_void,
-                    needed,
-                );
-
-                if ZSTD_isError(decompressed) != 0 {
-                    let err = ZSTD_getErrorName(decompressed);
-                    panic!(
-                        "ZSTD_decompressContinue failed: {}",
-                        CStr::from_ptr(err).to_string_lossy()
-                    );
-                }
-
-                out_pos += decompressed;
-                in_pos += needed;
-            }
-
-            ZSTD_freeDCtx(dctx);
-
-            output_buf.truncate(out_pos);
-            output_buf
+            out_pos += decompressed;
+            in_pos += needed;
         }
-    }};
-}
 
-fn decompress_continue_c(compressed: &[u8], dict: Option<&[u8]>) -> Vec<u8> {
-    use zstd_sys::*;
+        ZSTD_freeDCtx(dctx);
 
-    decompress_continue!(compressed, dict)
-}
-
-fn decompress_continue_rs(compressed: &[u8], dict: Option<&[u8]>) -> Vec<u8> {
-    use libzstd_rs_sys::*;
-
-    decompress_continue!(compressed, dict)
+        output_buf.truncate(out_pos);
+        output_buf
+    })
 }
 
 mod fastest_wasm_zlib_continue {
@@ -780,16 +670,7 @@ mod fastest_wasm_zlib_continue {
 
     #[track_caller]
     fn helper(compressed: &[u8]) {
-        if cfg!(any(miri, bsan)) {
-            // Just check that the rust implementation does not have UB.
-            decompress_continue_rs(compressed, None);
-        } else {
-            let rs = decompress_continue_rs(compressed, None);
-            assert_eq!(DECOMPRESSED, rs);
-
-            let c = decompress_continue_c(compressed, None);
-            assert_eq!(c, rs);
-        }
+        assert_eq!(DECOMPRESSED, decompress_continue(compressed, None));
     }
 
     #[test]
@@ -826,21 +707,12 @@ mod fastest_wasm_zlib_continue {
         const COMPRESSED: &[u8] =
             include_bytes!("../test-data/The fastest WASM zlib.md.zstd-custom-dict.zst");
 
-        if cfg!(any(miri, bsan)) {
-            decompress_continue_rs(COMPRESSED, Some(DICT));
-            return;
-        }
-
-        let c = decompress_continue_c(COMPRESSED, Some(DICT));
-        assert_eq!(DECOMPRESSED, c);
-
-        let rs = decompress_continue_rs(COMPRESSED, Some(DICT));
-        assert_eq!(c, rs);
+        assert_eq!(DECOMPRESSED, decompress_continue(COMPRESSED, Some(DICT)));
     }
 }
 
 #[test]
-#[cfg_attr(any(miri, bsan), ignore = "we use the C api for dictionary creation")]
+#[cfg_attr(miri, ignore = "slow")]
 fn decompress_using_dict() {
     use std::ffi::c_void;
 
