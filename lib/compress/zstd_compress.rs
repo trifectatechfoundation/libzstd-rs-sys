@@ -4362,6 +4362,7 @@ unsafe fn ZSTD_buildSeqStore(
         // don't even attempt compression below a certain srcSize
         return Ok(BuildSeqStore::NoCompress);
     }
+    let src = core::slice::from_raw_parts(src.cast::<u8>(), srcSize);
     ZSTD_resetSeqStore(&mut (*zc).seqStore);
     // required for optimal parser to read stats from dictionary
     ms.opt.symbolCosts = &mut (*(*zc).blockState.prevCBlock).entropy;
@@ -4370,7 +4371,7 @@ unsafe fn ZSTD_buildSeqStore(
 
     // limited update after a very long match
     let base = ms.window.base;
-    let istart = src as *const u8;
+    let istart = src.as_ptr();
     let curr = istart.wrapping_offset_from(base) as u32;
 
     if size_of::<isize>() == 8 {
@@ -4401,7 +4402,7 @@ unsafe fn ZSTD_buildSeqStore(
             &mut (*zc).seqStore,
             &mut (*(*zc).blockState.nextCBlock).rep,
             (*zc).appliedParams.useRowMatchFinder,
-            core::slice::from_raw_parts(src.cast(), srcSize),
+            src,
         )
     } else if (*zc).appliedParams.ldmParams.enableLdm == ParamSwitch::Enable {
         let mut ldmSeqStore = RawSeqStore::default();
@@ -4411,11 +4412,9 @@ unsafe fn ZSTD_buildSeqStore(
         ldmSeqStore.seq = (*zc).ldmSequences;
         ldmSeqStore.capacity = (*zc).maxNbLdmSequences;
 
-        (*zc).ldmState.generate_sequences(
-            &mut ldmSeqStore,
-            &(*zc).appliedParams.ldmParams,
-            core::slice::from_raw_parts(src.cast(), srcSize),
-        )?;
+        (*zc)
+            .ldmState
+            .generate_sequences(&mut ldmSeqStore, &(*zc).appliedParams.ldmParams, src)?;
 
         ZSTD_ldm_blockCompress(
             &mut ldmSeqStore,
@@ -4423,7 +4422,7 @@ unsafe fn ZSTD_buildSeqStore(
             &mut (*zc).seqStore,
             &mut (*(*zc).blockState.nextCBlock).rep,
             (*zc).appliedParams.useRowMatchFinder,
-            core::slice::from_raw_parts(src.cast(), srcSize),
+            src,
         )
     } else if (*zc).appliedParams.has_ext_seq_prod() {
         let windowSize = 1 << (*zc).appliedParams.cParams.windowLog;
@@ -4432,7 +4431,7 @@ unsafe fn ZSTD_buildSeqStore(
             (*zc).appliedParams.extSeqProdState,
             (*zc).extSeqBuf,
             (*zc).extSeqBufCapacity,
-            src,
+            src.as_ptr().cast(),
             srcSize,
             core::ptr::null(),
             0,
@@ -4461,7 +4460,7 @@ unsafe fn ZSTD_buildSeqStore(
                     zc,
                     &mut seqPos,
                     extSeqs,
-                    core::slice::from_raw_parts(src.cast(), srcSize),
+                    src,
                     (*zc).appliedParams.searchForExternalRepcodes,
                 )?;
                 ms.ldmSeqStore = core::ptr::null();
@@ -4484,7 +4483,7 @@ unsafe fn ZSTD_buildSeqStore(
                     ms,
                     &mut (*zc).seqStore,
                     &mut (*(*zc).blockState.nextCBlock).rep,
-                    core::slice::from_raw_parts(src.cast(), srcSize),
+                    src,
                 )
             }
         }
@@ -4501,11 +4500,11 @@ unsafe fn ZSTD_buildSeqStore(
             ms,
             &mut (*zc).seqStore,
             &mut (*(*zc).blockState.nextCBlock).rep,
-            core::slice::from_raw_parts(src.cast(), srcSize),
+            src,
         )
     };
 
-    let lastLiterals = (src as *const u8).add(srcSize).sub(lastLLSize as usize);
+    let lastLiterals = src.as_ptr().add(srcSize).sub(lastLLSize as usize);
     let lastLiterals = core::slice::from_raw_parts(lastLiterals, lastLLSize);
     ZSTD_storeLastLiterals(&mut (*zc).seqStore, lastLiterals);
 
