@@ -822,13 +822,13 @@ fn ZSTD_hash64PtrS<const MLS: u32>(p: &[u8; 8], h: u32, s: u64) -> usize {
 }
 
 #[inline(always)]
-pub(crate) unsafe fn ZSTD_hashPtr(p: *const core::ffi::c_void, hBits: u32, mls: u32) -> usize {
+pub(crate) fn ZSTD_hash(p: &[u8; 8], hBits: u32, mls: u32) -> usize {
     match mls {
-        5 => ZSTD_hash64Ptr::<5>(&*p.cast(), hBits),
-        6 => ZSTD_hash64Ptr::<6>(&*p.cast(), hBits),
-        7 => ZSTD_hash64Ptr::<7>(&*p.cast(), hBits),
-        8 => ZSTD_hash64Ptr::<8>(&*p.cast(), hBits),
-        _ => ZSTD_hash32Ptr::<4>(&*p.cast(), hBits),
+        5 => ZSTD_hash64Ptr::<5>(p, hBits),
+        6 => ZSTD_hash64Ptr::<6>(p, hBits),
+        7 => ZSTD_hash64Ptr::<7>(p, hBits),
+        8 => ZSTD_hash64Ptr::<8>(p, hBits),
+        _ => ZSTD_hash32Ptr::<4>(p.first_chunk().unwrap(), hBits),
     }
 }
 

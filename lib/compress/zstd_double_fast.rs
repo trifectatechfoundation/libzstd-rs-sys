@@ -6,7 +6,7 @@ use crate::lib::common::zstd_internal::{RepCodes, ZSTD_REP_NUM};
 use crate::lib::compress::zstd_compress::{SeqStore_t, ZSTD_MatchState_t};
 use crate::lib::compress::zstd_compress_internal::{
     kSearchStrength, DictTableLoadMethod, TableFillPurpose, ZSTD_comparePackedTags, ZSTD_count,
-    ZSTD_count_2segments, ZSTD_hashPtr, ZSTD_index_overlap_check, ZSTD_storeSeq,
+    ZSTD_count_2segments, ZSTD_hash, ZSTD_index_overlap_check, ZSTD_storeSeq,
     ZSTD_writeTaggedIndex, HASH_READ_SIZE, REPCODE1_TO_OFFBASE, ZSTD_SHORT_CACHE_TAG_BITS,
 };
 
@@ -32,8 +32,8 @@ unsafe fn ZSTD_fillDoubleHashTableForCDict(
     while ip.offset(fastHashFillStep as isize).sub(1) <= iend {
         let curr = ip.wrapping_offset_from(base) as u32;
         for i in 0..fastHashFillStep {
-            let smHashAndTag = ZSTD_hashPtr(ip.offset(i as isize).cast(), hBitsS, mls);
-            let lgHashAndTag = ZSTD_hashPtr(ip.offset(i as isize).cast(), hBitsL, 8);
+            let smHashAndTag = ZSTD_hash(&*ip.offset(i as isize).cast(), hBitsS, mls);
+            let lgHashAndTag = ZSTD_hash(&*ip.offset(i as isize).cast(), hBitsL, 8);
             if i == 0 {
                 ZSTD_writeTaggedIndex(hashSmall, smHashAndTag, curr.wrapping_add(i));
             }
@@ -71,8 +71,8 @@ unsafe fn ZSTD_fillDoubleHashTableForCCtx(
     while ip.offset(fastHashFillStep as isize).sub(1) <= iend {
         let curr = ip.wrapping_offset_from(base) as u32;
         for i in 0..fastHashFillStep {
-            let smHash = ZSTD_hashPtr(ip.offset(i as isize).cast(), hBitsS, mls);
-            let lgHash = ZSTD_hashPtr(ip.offset(i as isize).cast(), hBitsL, 8);
+            let smHash = ZSTD_hash(&*ip.offset(i as isize).cast(), hBitsS, mls);
+            let lgHash = ZSTD_hash(&*ip.offset(i as isize).cast(), hBitsL, 8);
             if i == 0 {
                 *hashSmall.add(smHash) = curr.wrapping_add(i);
             }
@@ -166,13 +166,13 @@ unsafe fn ZSTD_compressBlock_doubleFast_noDict_generic<const MLS: u32>(
             break;
         }
 
-        let mut hl0 = ZSTD_hashPtr(ip.cast(), hBitsL, 8); // the long hash at ip
+        let mut hl0 = ZSTD_hash(&*ip.cast(), hBitsL, 8); // the long hash at ip
         let mut idxl0 = *hashLong.add(hl0); // the long match index for ip
         let mut matchl0 = base.wrapping_offset(idxl0 as isize); // the long match for ip
 
         // Inner Loop: one iteration per search / position
         let mLength = loop {
-            let hs0 = ZSTD_hashPtr(ip.cast(), hBitsS, MLS);
+            let hs0 = ZSTD_hash(&*ip.cast(), hBitsS, MLS);
             let idxs0 = *hashSmall.add(hs0);
             curr = ip.wrapping_offset_from(base) as u32;
             let mut matchs0 = base.wrapping_offset(idxs0 as isize); // the short match for ip
@@ -205,7 +205,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_noDict_generic<const MLS: u32>(
                 break mLength;
             }
 
-            let hl1 = ZSTD_hashPtr(ip1.cast(), hBitsL, 8); // the long hash at ip1
+            let hl1 = ZSTD_hash(&*ip1.cast(), hBitsL, 8); // the long hash at ip1
 
             // idxl0 > prefixLowestIndex is a (somewhat) unpredictable branch.
             // However expression below compiles into conditional move. Since
@@ -328,19 +328,19 @@ unsafe fn ZSTD_compressBlock_doubleFast_noDict_generic<const MLS: u32>(
             // Complementary insertion
             // done after iLimit test, as candidates could be > iend-8
             let indexToInsert = curr.wrapping_add(2);
-            *hashLong.add(ZSTD_hashPtr(
-                base.wrapping_offset(indexToInsert as isize).cast(),
+            *hashLong.add(ZSTD_hash(
+                &*base.wrapping_offset(indexToInsert as isize).cast(),
                 hBitsL,
                 8,
             )) = indexToInsert;
-            *hashLong.add(ZSTD_hashPtr(ip.sub(2).cast(), hBitsL, 8)) =
+            *hashLong.add(ZSTD_hash(&*ip.sub(2).cast(), hBitsL, 8)) =
                 ip.sub(2).wrapping_offset_from(base) as u32;
-            *hashSmall.add(ZSTD_hashPtr(
-                base.wrapping_offset(indexToInsert as isize).cast(),
+            *hashSmall.add(ZSTD_hash(
+                &*base.wrapping_offset(indexToInsert as isize).cast(),
                 hBitsS,
                 MLS,
             )) = indexToInsert;
-            *hashSmall.add(ZSTD_hashPtr(ip.sub(1).cast(), hBitsS, MLS)) =
+            *hashSmall.add(ZSTD_hash(&*ip.sub(1).cast(), hBitsS, MLS)) =
                 ip.sub(1).wrapping_offset_from(base) as u32;
 
             // check immediate repcode
@@ -352,9 +352,9 @@ unsafe fn ZSTD_compressBlock_doubleFast_noDict_generic<const MLS: u32>(
                 let rLength =
                     (ZSTD_count(ip.add(4), ip.add(4).sub(offset_2 as usize), iend)).wrapping_add(4);
                 core::mem::swap(&mut offset_2, &mut offset_1);
-                *hashSmall.add(ZSTD_hashPtr(ip.cast(), hBitsS, MLS)) =
+                *hashSmall.add(ZSTD_hash(&*ip.cast(), hBitsS, MLS)) =
                     ip.wrapping_offset_from(base) as u32;
-                *hashLong.add(ZSTD_hashPtr(ip.cast(), hBitsL, 8)) =
+                *hashLong.add(ZSTD_hash(&*ip.cast(), hBitsL, 8)) =
                     ip.wrapping_offset_from(base) as u32;
                 ZSTD_storeSeq(seqStore, 0, anchor, iend, REPCODE1_TO_OFFBASE, rLength);
                 ip = ip.add(rLength);
@@ -437,10 +437,10 @@ unsafe fn ZSTD_compressBlock_doubleFast_dictMatchState_generic<const MLS: u32>(
 
     // Main Search Loop (< instead of <=, because repcode check at ip+1)
     'search: while ip < ilimit {
-        let h2 = ZSTD_hashPtr(ip.cast(), hBitsL, 8);
-        let h = ZSTD_hashPtr(ip.cast(), hBitsS, MLS);
-        let dictHashAndTagL = ZSTD_hashPtr(ip.cast(), dictHBitsL, 8);
-        let dictHashAndTagS = ZSTD_hashPtr(ip.cast(), dictHBitsS, MLS);
+        let h2 = ZSTD_hash(&*ip.cast(), hBitsL, 8);
+        let h = ZSTD_hash(&*ip.cast(), hBitsS, MLS);
+        let dictHashAndTagL = ZSTD_hash(&*ip.cast(), dictHBitsL, 8);
+        let dictHashAndTagS = ZSTD_hash(&*ip.cast(), dictHBitsS, MLS);
         let dictMatchIndexAndTagL = *dictHashLong.add(dictHashAndTagL >> ZSTD_SHORT_CACHE_TAG_BITS);
         let dictMatchIndexAndTagS =
             *dictHashSmall.add(dictHashAndTagS >> ZSTD_SHORT_CACHE_TAG_BITS);
@@ -559,8 +559,8 @@ unsafe fn ZSTD_compressBlock_doubleFast_dictMatchState_generic<const MLS: u32>(
                 continue 'search;
             }
 
-            let hl3 = ZSTD_hashPtr(ip.add(1).cast(), hBitsL, 8);
-            let dictHashAndTagL3 = ZSTD_hashPtr(ip.add(1).cast(), dictHBitsL, 8);
+            let hl3 = ZSTD_hash(&*ip.add(1).cast(), hBitsL, 8);
+            let dictHashAndTagL3 = ZSTD_hash(&*ip.add(1).cast(), dictHBitsL, 8);
             let matchIndexL3 = *hashLong.add(hl3);
             let dictMatchIndexAndTagL3 =
                 *dictHashLong.add(dictHashAndTagL3 >> ZSTD_SHORT_CACHE_TAG_BITS);
@@ -660,19 +660,19 @@ unsafe fn ZSTD_compressBlock_doubleFast_dictMatchState_generic<const MLS: u32>(
             // Complementary insertion
             // done after iLimit test, as candidates could be > iend-8
             let indexToInsert = curr.wrapping_add(2);
-            *hashLong.add(ZSTD_hashPtr(
-                base.wrapping_add(indexToInsert as usize).cast(),
+            *hashLong.add(ZSTD_hash(
+                &*base.wrapping_add(indexToInsert as usize).cast(),
                 hBitsL,
                 8,
             )) = indexToInsert;
-            *hashLong.add(ZSTD_hashPtr(ip.sub(2).cast(), hBitsL, 8)) =
+            *hashLong.add(ZSTD_hash(&*ip.sub(2).cast(), hBitsL, 8)) =
                 ip.sub(2).wrapping_offset_from(base) as u32;
-            *hashSmall.add(ZSTD_hashPtr(
-                base.wrapping_offset(indexToInsert as isize).cast(),
+            *hashSmall.add(ZSTD_hash(
+                &*base.wrapping_offset(indexToInsert as isize).cast(),
                 hBitsS,
                 MLS,
             )) = indexToInsert;
-            *hashSmall.add(ZSTD_hashPtr(ip.sub(1).cast(), hBitsS, MLS)) =
+            *hashSmall.add(ZSTD_hash(&*ip.sub(1).cast(), hBitsS, MLS)) =
                 ip.sub(1).wrapping_offset_from(base) as u32;
 
             // check immediate repcode
@@ -706,8 +706,8 @@ unsafe fn ZSTD_compressBlock_doubleFast_dictMatchState_generic<const MLS: u32>(
                 .wrapping_add(4);
                 core::mem::swap(&mut offset_2, &mut offset_1);
                 ZSTD_storeSeq(seqStore, 0, anchor, iend, REPCODE1_TO_OFFBASE, repLength2);
-                *hashSmall.add(ZSTD_hashPtr(ip.cast(), hBitsS, MLS)) = current2;
-                *hashLong.add(ZSTD_hashPtr(ip.cast(), hBitsL, 8)) = current2;
+                *hashSmall.add(ZSTD_hash(&*ip.cast(), hBitsS, MLS)) = current2;
+                *hashLong.add(ZSTD_hash(&*ip.cast(), hBitsL, 8)) = current2;
                 ip = ip.add(repLength2);
                 anchor = ip;
             }
@@ -799,7 +799,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_extDict_generic<const MLS: u32>(
 
     // Search Loop (< instead of <=, because ip+1)
     while ip < ilimit {
-        let hSmall = ZSTD_hashPtr(ip.cast(), hBitsS, MLS);
+        let hSmall = ZSTD_hash(&*ip.cast(), hBitsS, MLS);
         let matchIndex = *hashSmall.add(hSmall);
         let matchBase = if matchIndex < prefixStartIndex {
             dictBase
@@ -808,7 +808,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_extDict_generic<const MLS: u32>(
         };
         let mut match_0 = matchBase.wrapping_offset(matchIndex as isize);
 
-        let hLong = ZSTD_hashPtr(ip.cast(), hBitsL, 8);
+        let hLong = ZSTD_hash(&*ip.cast(), hBitsL, 8);
         let matchLongIndex = *hashLong.add(hLong);
         let matchLongBase = if matchLongIndex < prefixStartIndex {
             dictBase
@@ -892,7 +892,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_extDict_generic<const MLS: u32>(
             );
         } else if matchIndex > dictStartIndex && MEM_read32(match_0.cast()) == MEM_read32(ip.cast())
         {
-            let h3 = ZSTD_hashPtr(ip.add(1).cast(), hBitsL, 8);
+            let h3 = ZSTD_hash(&*ip.add(1).cast(), hBitsL, 8);
             let matchIndex3 = *hashLong.add(h3);
             let match3Base = if matchIndex3 < prefixStartIndex {
                 dictBase
@@ -975,19 +975,19 @@ unsafe fn ZSTD_compressBlock_doubleFast_extDict_generic<const MLS: u32>(
             // Complementary insertion
             // done after iLimit test, as candidates could be > iend-8
             let indexToInsert = curr.wrapping_add(2);
-            *hashLong.add(ZSTD_hashPtr(
-                base.wrapping_offset(indexToInsert as isize).cast(),
+            *hashLong.add(ZSTD_hash(
+                &*base.wrapping_offset(indexToInsert as isize).cast(),
                 hBitsL,
                 8,
             )) = indexToInsert;
-            *hashLong.add(ZSTD_hashPtr(ip.sub(2).cast(), hBitsL, 8)) =
+            *hashLong.add(ZSTD_hash(&*ip.sub(2).cast(), hBitsL, 8)) =
                 ip.sub(2).wrapping_offset_from(base) as u32;
-            *hashSmall.add(ZSTD_hashPtr(
-                base.wrapping_offset(indexToInsert as isize).cast(),
+            *hashSmall.add(ZSTD_hash(
+                &*base.wrapping_offset(indexToInsert as isize).cast(),
                 hBitsS,
                 MLS,
             )) = indexToInsert;
-            *hashSmall.add(ZSTD_hashPtr(ip.sub(1).cast(), hBitsS, MLS)) =
+            *hashSmall.add(ZSTD_hash(&*ip.sub(1).cast(), hBitsS, MLS)) =
                 ip.sub(1).wrapping_offset_from(base) as u32;
 
             // check immediate repcode
@@ -1015,8 +1015,8 @@ unsafe fn ZSTD_compressBlock_doubleFast_extDict_generic<const MLS: u32>(
                         .wrapping_add(4);
                 core::mem::swap(&mut offset_2, &mut offset_1);
                 ZSTD_storeSeq(seqStore, 0, anchor, iend, REPCODE1_TO_OFFBASE, repLength2);
-                *hashSmall.add(ZSTD_hashPtr(ip.cast(), hBitsS, MLS)) = current2;
-                *hashLong.add(ZSTD_hashPtr(ip.cast(), hBitsL, 8)) = current2;
+                *hashSmall.add(ZSTD_hash(&*ip.cast(), hBitsS, MLS)) = current2;
+                *hashLong.add(ZSTD_hash(&*ip.cast(), hBitsL, 8)) = current2;
                 ip = ip.add(repLength2);
                 anchor = ip;
             }
