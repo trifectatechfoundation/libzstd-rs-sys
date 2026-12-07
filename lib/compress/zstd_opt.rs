@@ -1492,7 +1492,8 @@ unsafe fn ZSTD_compressBlock_opt_generic<const OPT_LEVEL: u32>(
                     } else {
                         ZSTD_updateStats(
                             &mut ms.opt,
-                            core::slice::from_raw_parts(anchor, llen as usize),
+                            &src[anchor.addr() - istart.addr()
+                                ..anchor.addr() - istart.addr() + llen as usize],
                             offBase,
                             mlen,
                         );
