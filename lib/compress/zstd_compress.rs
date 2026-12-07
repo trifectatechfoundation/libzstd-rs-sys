@@ -4401,8 +4401,7 @@ unsafe fn ZSTD_buildSeqStore(
             &mut (*zc).seqStore,
             &mut (*(*zc).blockState.nextCBlock).rep,
             (*zc).appliedParams.useRowMatchFinder,
-            src,
-            srcSize,
+            core::slice::from_raw_parts(src.cast(), srcSize),
         )
     } else if (*zc).appliedParams.ldmParams.enableLdm == ParamSwitch::Enable {
         let mut ldmSeqStore = RawSeqStore::default();
@@ -4424,8 +4423,7 @@ unsafe fn ZSTD_buildSeqStore(
             &mut (*zc).seqStore,
             &mut (*(*zc).blockState.nextCBlock).rep,
             (*zc).appliedParams.useRowMatchFinder,
-            src,
-            srcSize,
+            core::slice::from_raw_parts(src.cast(), srcSize),
         )
     } else if (*zc).appliedParams.has_ext_seq_prod() {
         let windowSize = 1 << (*zc).appliedParams.cParams.windowLog;

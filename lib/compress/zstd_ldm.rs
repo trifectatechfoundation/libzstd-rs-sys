@@ -916,8 +916,7 @@ pub unsafe fn ZSTD_ldm_blockCompress(
     seqStore: &mut SeqStore_t,
     rep: &mut RepCodes,
     useRowMatchFinder: ParamSwitch,
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> usize {
     let cParams = &ms.cParams;
     let minMatch = cParams.minMatch;
@@ -925,8 +924,8 @@ pub unsafe fn ZSTD_ldm_blockCompress(
         ZSTD_selectBlockCompressor(cParams.strategy, useRowMatchFinder, ms.dict_mode());
 
     // Input bounds
-    let istart = src as *const u8;
-    let iend = istart.add(srcSize);
+    let istart = src.as_ptr();
+    let iend = istart.add(src.len());
 
     // Input positions
     let mut ip = istart;
@@ -934,13 +933,8 @@ pub unsafe fn ZSTD_ldm_blockCompress(
     // If using opt parser, use LDMs only as candidates rather than always accepting them
     if cParams.strategy >= ZSTD_btopt {
         ms.ldmSeqStore = rawSeqStore;
-        let lastLLSize = blockCompressor.unwrap_unchecked()(
-            ms,
-            seqStore,
-            rep,
-            core::slice::from_raw_parts(src.cast(), srcSize),
-        );
-        ZSTD_ldm_skipRawSeqStoreBytes(rawSeqStore, srcSize);
+        let lastLLSize = blockCompressor.unwrap_unchecked()(ms, seqStore, rep, src);
+        ZSTD_ldm_skipRawSeqStoreBytes(rawSeqStore, src.len());
         return lastLLSize;
     }
 
