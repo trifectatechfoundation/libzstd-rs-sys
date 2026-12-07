@@ -38,7 +38,7 @@ use crate::lib::common::zstd_internal::{RepCodes, ZSTD_REP_NUM};
 use crate::lib::compress::zstd_compress::{SeqStore_t, ZSTD_MatchState_t};
 use crate::lib::compress::zstd_compress_internal::{
     kSearchStrength, DedicatedDictSearch, DictMatchState, DictMode, DictModeMarker, ExtDict,
-    NoDict, ZSTD_count, ZSTD_count_2segments, ZSTD_hashPtr, ZSTD_hashPtrSalted,
+    NoDict, ZSTD_count, ZSTD_count_2segments, ZSTD_hash, ZSTD_hashPtrSalted,
     ZSTD_index_overlap_check, ZSTD_storeSeq, REPCODE1_TO_OFFBASE, ZSTD_DUBT_UNSORTED_MARK,
 };
 use crate::lib::polyfill::PointerExt;
@@ -71,11 +71,11 @@ unsafe fn ZSTD_updateDUBT(ms: &mut ZSTD_MatchState_t, ip: *const u8, iend: *cons
 
     let base = ms.window.base;
     let target = ip.wrapping_offset_from(base) as u32;
-    assert!(ip.wrapping_add(8) <= iend); // condition for ZSTD_hashPtr
+    assert!(ip.wrapping_add(8) <= iend); // condition for ZSTD_hash
 
     for idx in ms.nextToUpdate..target {
         // assumption: ip + 8 <= iend
-        let h = ZSTD_hashPtr(base.wrapping_offset(idx as isize).cast(), hashLog, mls);
+        let h = ZSTD_hash(&*base.wrapping_offset(idx as isize).cast(), hashLog, mls);
         let matchIndex = *hashTable.add(h);
         let nextCandidatePtr = bt.offset((2 * (idx & btMask)) as isize);
         let sortMarkPtr = nextCandidatePtr.add(1);
@@ -228,7 +228,7 @@ unsafe fn ZSTD_DUBT_findBetterDictMatch(
     let dmsCParams = &(*dms).cParams;
     let dictHashTable: *const u32 = (*dms).hashTable;
     let hashLog = dmsCParams.hashLog;
-    let h = ZSTD_hashPtr(ip.cast(), hashLog, mls);
+    let h = ZSTD_hash(&*ip.cast(), hashLog, mls);
     let mut dictMatchIndex = *dictHashTable.add(h);
 
     let base = ms.window.base;
@@ -320,7 +320,7 @@ unsafe fn ZSTD_DUBT_findBestMatch(
     let cParams = &ms.cParams;
     let hashTable = ms.hashTable;
     let hashLog = cParams.hashLog;
-    let h = ZSTD_hashPtr(ip.cast(), hashLog, mls);
+    let h = ZSTD_hash(&*ip.cast(), hashLog, mls);
     let mut matchIndex = *hashTable.add(h);
 
     let base = ms.window.base;
@@ -530,8 +530,8 @@ pub unsafe fn ZSTD_dedicatedDictSearch_lazy_loadDictionary(
 
     // fill conventional hash table and conventional chain table
     for idx in idx..target {
-        let h = ZSTD_hashPtr(
-            base.offset(idx as isize).cast(),
+        let h = ZSTD_hash(
+            &*base.offset(idx as isize).cast(),
             hashLog,
             ms.cParams.minMatch,
         ) as u32;
@@ -607,8 +607,8 @@ pub unsafe fn ZSTD_dedicatedDictSearch_lazy_loadDictionary(
 
     // fill the buckets of the hash table
     for idx in ms.nextToUpdate..target {
-        let h = ZSTD_hashPtr(
-            base.offset(idx as isize).cast(),
+        let h = ZSTD_hash(
+            &*base.offset(idx as isize).cast(),
             hashLog,
             ms.cParams.minMatch,
         ) << ZSTD_LAZY_DDSS_BUCKET_LOG;
@@ -754,7 +754,7 @@ unsafe fn ZSTD_insertAndFindFirstIndex_internal(
     let target = ip.wrapping_offset_from(base) as u32;
 
     for idx in ms.nextToUpdate..target {
-        let h = ZSTD_hashPtr(base.wrapping_offset(idx as isize).cast(), hashLog, mls);
+        let h = ZSTD_hash(&*base.wrapping_offset(idx as isize).cast(), hashLog, mls);
         *chainTable.offset((idx & chainMask) as isize) = *hashTable.add(h);
         *hashTable.add(h) = idx;
         // Stop inserting every position when in the lazy skipping mode
@@ -764,7 +764,7 @@ unsafe fn ZSTD_insertAndFindFirstIndex_internal(
     }
 
     ms.nextToUpdate = target;
-    *hashTable.add(ZSTD_hashPtr(ip.cast(), hashLog, mls))
+    *hashTable.add(ZSTD_hash(&*ip.cast(), hashLog, mls))
 }
 
 pub unsafe fn ZSTD_insertAndFindFirstIndex(ms: &mut ZSTD_MatchState_t, ip: *const u8) -> u32 {
@@ -817,7 +817,7 @@ unsafe fn ZSTD_HcFindBestMatch<DICT_MODE: DictModeMarker, const MLS: u32>(
         0
     };
     let ddsIdx = if dictMode == DictMode::DedicatedDictSearch {
-        ZSTD_hashPtr(ip.cast(), ddsHashLog, MLS) << ZSTD_LAZY_DDSS_BUCKET_LOG
+        ZSTD_hash(&*ip.cast(), ddsHashLog, MLS) << ZSTD_LAZY_DDSS_BUCKET_LOG
     } else {
         0
     };
@@ -893,7 +893,7 @@ unsafe fn ZSTD_HcFindBestMatch<DICT_MODE: DictModeMarker, const MLS: u32>(
             0
         };
 
-        matchIndex = *((*dms).hashTable).add(ZSTD_hashPtr(ip.cast(), (*dms).cParams.hashLog, MLS));
+        matchIndex = *((*dms).hashTable).add(ZSTD_hash(&*ip.cast(), (*dms).cParams.hashLog, MLS));
 
         while (matchIndex >= dmsLowestIndex) && (nbAttempts > 0) {
             let mut currentMl_0 = 0;
@@ -1320,7 +1320,7 @@ unsafe fn ZSTD_RowFindBestMatch<DICT_MODE: DictModeMarker, const MLS: u32, const
         let ddsHashLog = ((*dms).cParams.hashLog).wrapping_sub(ZSTD_LAZY_DDSS_BUCKET_LOG);
         {
             /* Prefetch DDS hashtable entry */
-            ddsIdx = ZSTD_hashPtr(ip.cast(), ddsHashLog, MLS) << ZSTD_LAZY_DDSS_BUCKET_LOG;
+            ddsIdx = ZSTD_hash(&*ip.cast(), ddsHashLog, MLS) << ZSTD_LAZY_DDSS_BUCKET_LOG;
             prefetch_read_data(((*dms).hashTable).add(ddsIdx), Locality::L1);
         }
         ddsExtraAttempts = if cParams.searchLog > ROW_LOG {
@@ -1334,8 +1334,8 @@ unsafe fn ZSTD_RowFindBestMatch<DICT_MODE: DictModeMarker, const MLS: u32, const
         // Prefetch DMS rows
         let dmsHashTable = (*dms).hashTable;
         let dmsTagTable = (*dms).tagTable;
-        let dmsHash = ZSTD_hashPtr(
-            ip.cast(),
+        let dmsHash = ZSTD_hash(
+            &*ip.cast(),
             ((*dms).rowHashLog).wrapping_add(ZSTD_ROW_HASH_TAG_BITS),
             MLS,
         ) as u32;

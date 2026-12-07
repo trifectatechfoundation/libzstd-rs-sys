@@ -12,7 +12,7 @@ use crate::lib::compress::zstd_compress::{
 };
 use crate::lib::compress::zstd_compress_internal::{
     DictMatchState, DictMode, DictModeMarker, ExtDict, NoDict, OptPrice, OptState, ZSTD_LLcode,
-    ZSTD_MLcode, ZSTD_count, ZSTD_count_2segments, ZSTD_hash32Ptr, ZSTD_hashPtr,
+    ZSTD_MLcode, ZSTD_count, ZSTD_count_2segments, ZSTD_hash, ZSTD_hash32Ptr,
     ZSTD_index_overlap_check, ZSTD_match_t, ZSTD_storeSeq, ZSTD_updateRep,
 };
 use crate::lib::compress::zstd_ldm::RawSeqCursor;
@@ -453,7 +453,7 @@ unsafe fn ZSTD_insertBt1(
     let cParams = &ms.cParams;
     let hashTable = ms.hashTable;
     let hashLog = cParams.hashLog;
-    let h = ZSTD_hashPtr(ip as *const core::ffi::c_void, hashLog, mls);
+    let h = ZSTD_hash(&*ip.cast(), hashLog, mls);
     let bt = ms.chainTable;
     let btLog = cParams.chainLog.wrapping_sub(1);
     let btMask = ((1 << btLog) - 1) as u32;
@@ -613,7 +613,7 @@ unsafe fn ZSTD_insertBtAndGetAllMatches(
     let hashLog = cParams.hashLog;
     let minMatch = (if mls == 3 { 3 } else { 4 }) as u32;
     let hashTable = ms.hashTable;
-    let h = ZSTD_hashPtr(ip as *const core::ffi::c_void, hashLog, mls);
+    let h = ZSTD_hash(&*ip.cast(), hashLog, mls);
     let mut matchIndex = *hashTable.add(h);
     let bt = ms.chainTable;
     let btLog = cParams.chainLog.wrapping_sub(1);
@@ -899,7 +899,7 @@ unsafe fn ZSTD_insertBtAndGetAllMatches(
     *smallerPtr = *largerPtr;
 
     if dictMode == DictMode::DictMatchState && nbCompares != 0 {
-        let dmsH = ZSTD_hashPtr(ip as *const core::ffi::c_void, dmsHashLog, mls);
+        let dmsH = ZSTD_hash(&*ip.cast(), dmsHashLog, mls);
         let mut dictMatchIndex = *((*dms).hashTable).add(dmsH);
         let dmsBt: *const u32 = (*dms).chainTable;
         commonLengthLarger = 0;
