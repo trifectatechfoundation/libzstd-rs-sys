@@ -352,8 +352,12 @@ mod compress2_strats {
         }
 
         cfg_select! {
-            any(miri, bsan) => { const STRATEGIES: [i32; 1] = [1]; }
-            _ => { const STRATEGIES: [i32; 4] = [1, 3, 6, 9]; }
+            any(miri, bsan) => {
+                const STRATEGIES: [i32; 1] = [1];
+            }
+            _ => {
+                const STRATEGIES: [i32; 4] = [1, 3, 6, 9];
+            }
         }
 
         #[test]
@@ -622,8 +626,12 @@ mod long_distance_matching {
 
     // 1 = fast, 6 = btlazy2, 9 = btultra2.
     cfg_select! {
-        any(miri, bsan) => { const STRATEGIES: [i32; 1] = [1]; }
-        _ => { const STRATEGIES: [i32; 3] = [1, 6, 9]; }
+        any(miri, bsan) => {
+            const STRATEGIES: [i32; 1] = [1];
+        }
+        _ => {
+            const STRATEGIES: [i32; 3] = [1, 6, 9];
+        }
     }
 
     #[test]
