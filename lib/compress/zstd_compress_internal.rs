@@ -1,10 +1,9 @@
 use core::mem::MaybeUninit;
 
-use crate::internal::MEM_readLE32;
 use crate::lib::common::error_private::Error;
 use crate::lib::common::fse::{FSE_CTable, FSE_repeat};
 use crate::lib::common::huf::{CTable, HUF_repeat};
-use crate::lib::common::mem::{MEM_64bits, MEM_read16, MEM_read32, MEM_readLE64, MEM_readST};
+use crate::lib::common::mem::{MEM_64bits, MEM_read16, MEM_read32, MEM_readST};
 use crate::lib::common::zstd_internal::{
     BlockType, MaxLL, MaxLit, MaxML, MaxOff, Overlap, RepCodes, ZSTD_copy16, ZSTD_wildcopy,
     MINMATCH, WILDCOPY_OVERLENGTH, ZSTD_BLOCKHEADERSIZE, ZSTD_REP_NUM,
