@@ -4791,8 +4791,7 @@ unsafe fn ZSTD_buildBlockEntropyStats_literals(
     // Build and write the CTable
     let newCSize = HUF_estimateCompressedSize(&nextHuf.CTable, count, maxSymbolValue);
     let hSize = HUF_writeCTable_wksp(
-        hufMetadata.hufDesBuffer.as_mut_ptr() as *mut core::ffi::c_void,
-        size_of::<[u8; ZSTD_MAX_HUF_HEADER_SIZE]>(),
+        &mut *(core::ptr::from_mut(&mut hufMetadata.hufDesBuffer[..]) as *mut [MaybeUninit<u8>]),
         &nextHuf.CTable,
         maxSymbolValue,
         huffLog,

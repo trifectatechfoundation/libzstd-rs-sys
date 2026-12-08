@@ -157,8 +157,9 @@ fuzz_target!(|input: HufRoundTripInput| {
     // Step 6: Write compression table to buffer
     let Ok(table_size) = (unsafe {
         lib::compress::huf_compress::HUF_writeCTable_wksp(
-            c_buf.as_mut_ptr().cast(),
-            cbuf_size,
+            // SAFETY: `MaybeUninit<u8>` has the same layout as `u8`, and the table writer only
+            // writes initialized bytes.
+            &mut *(c_buf.as_mut_slice() as *mut [u8] as *mut [MaybeUninit<u8>]),
             &ct,
             max_symbol,
             table_log as c_uint,
