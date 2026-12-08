@@ -313,8 +313,7 @@ pub unsafe fn ZSTD_buildCTable(
 
 #[inline(always)]
 unsafe fn ZSTD_encodeSequences_body(
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    dst: &mut [MaybeUninit<u8>],
     CTable_MatchLength: &[FSE_CTable; 363],
     mlCodeTable: &[u8],
     CTable_OffsetBits: &[FSE_CTable; 193],
@@ -330,7 +329,7 @@ unsafe fn ZSTD_encodeSequences_body(
     let (&lastOf, ofCodeTable) = ofCodeTable[..nbSeq].split_last().unwrap();
     let (&lastLl, llCodeTable) = llCodeTable[..nbSeq].split_last().unwrap();
 
-    let mut blockStream = BIT_CStream_t::new(dst, dstCapacity)?;
+    let mut blockStream = BIT_CStream_t::new(dst.as_mut_ptr().cast(), dst.len())?;
 
     // first symbols
     let mut stateMatchLength = FSE_CState_t::new2(CTable_MatchLength, lastMl as u32);
@@ -450,8 +449,7 @@ unsafe fn ZSTD_encodeSequences_default(
     longOffsets: bool,
 ) -> Result<usize, Error> {
     ZSTD_encodeSequences_body(
-        dst.as_mut_ptr().cast(),
-        dst.len(),
+        dst,
         CTable_MatchLength,
         mlCodeTable,
         CTable_OffsetBits,
@@ -476,8 +474,7 @@ unsafe fn ZSTD_encodeSequences_bmi2(
     longOffsets: bool,
 ) -> Result<usize, Error> {
     ZSTD_encodeSequences_body(
-        dst.as_mut_ptr().cast(),
-        dst.len(),
+        dst,
         CTable_MatchLength,
         mlCodeTable,
         CTable_OffsetBits,
