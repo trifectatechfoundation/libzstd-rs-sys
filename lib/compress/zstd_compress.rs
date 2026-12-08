@@ -5075,7 +5075,7 @@ fn ZSTD_estimateBlockSize_sequences(
 }
 
 /// Returns the size estimate for a given stream of literals, of, ll, ml
-unsafe fn ZSTD_estimateBlockSize(
+fn ZSTD_estimateBlockSize(
     literals: &[u8],
     ofCodeTable: &[u8],
     llCodeTable: &[u8],
