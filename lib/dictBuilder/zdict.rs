@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use crate::lib::common::error_private::{ERR_getErrorName, ERR_isError, Error};
 use crate::lib::common::huf::{
-    CTable, HUF_CTABLEBOUND, HUF_CTABLE_WORKSPACE_SIZE_U32, HUF_WORKSPACE_SIZE,
+    CTable, HUF_CTABLEBOUND, HUF_CTABLE_WORKSPACE_SIZE_U32, HUF_WORKSPACE_SIZE_U32,
 };
 use crate::lib::common::mem::MEM_readLE32;
 use crate::lib::common::xxhash::ZSTD_XXH64_slice;
@@ -123,10 +123,13 @@ pub unsafe extern "C" fn ZDICT_getDictHeaderSize(
     let mut bs = unsafe { Box::<ZSTD_compressedBlockState_t>::new_zeroed().assume_init() };
     unsafe { ZSTD_reset_compressedBlockState(&mut *bs) };
 
-    let mut wksp = Box::<[u32]>::new_uninit_slice(HUF_WORKSPACE_SIZE / 4);
+    let mut wksp: Box<[MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32]> =
+        Box::new_uninit_slice(HUF_WORKSPACE_SIZE_U32)
+            .try_into()
+            .unwrap();
 
     let dict = core::slice::from_raw_parts(dictBuffer as *const u8, dictSize);
-    match ZSTD_loadCEntropy(&mut *bs, wksp.as_mut_ptr() as *mut core::ffi::c_void, dict) {
+    match ZSTD_loadCEntropy(&mut *bs, &mut wksp, dict) {
         Ok(size) => size,
         Err(err) => err.to_error_code(),
     }
