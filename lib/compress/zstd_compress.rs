@@ -3805,7 +3805,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     nextEntropy: &mut ZSTD_fseCTables_t,
     mut dst: &mut [MaybeUninit<u8>],
     strategy: ZSTD_strategy,
-    countWorkspace: *mut core::ffi::c_uint,
+    countWorkspace: &mut [MaybeUninit<core::ffi::c_uint>; MaxSeq + 1],
     entropyWorkspace: &mut [MaybeUninit<u32>],
 ) -> Result<ZSTD_symbolEncodingTypeStats_t, Error> {
     let dstCapacity = dst.len();
@@ -3818,7 +3818,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     // build CTable for Literal Lengths
     let mut max = MaxLL;
     let (mostFrequent, count) = HIST_countFast_wksp(
-        core::slice::from_raw_parts_mut(countWorkspace.cast(), usize::from(max) + 1),
+        &mut countWorkspace[..usize::from(max) + 1],
         &mut max,
         seqStorePtr.llCodes(),
         entropyWorkspace,
@@ -3862,7 +3862,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     // build CTable for Offsets
     let mut max_0 = MaxOff;
     let (mostFrequent_0, count) = HIST_countFast_wksp(
-        core::slice::from_raw_parts_mut(countWorkspace.cast(), usize::from(max_0) + 1),
+        &mut countWorkspace[..usize::from(max_0) + 1],
         &mut max_0,
         seqStorePtr.ofCodes(),
         entropyWorkspace,
@@ -3912,7 +3912,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     // build CTable for MatchLengths
     let mut max_1 = MaxML;
     let (mostFrequent_1, count) = HIST_countFast_wksp(
-        core::slice::from_raw_parts_mut(countWorkspace.cast(), usize::from(max_1) + 1),
+        &mut countWorkspace[..usize::from(max_1) + 1],
         &mut max_1,
         seqStorePtr.mlCodes(),
         entropyWorkspace,
@@ -4042,7 +4042,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
         &mut nextEntropy.fse,
         dst,
         strategy,
-        count.as_mut_ptr().cast(),
+        count,
         entropyWorkspace,
     )?;
     seqHead.write(
@@ -4896,7 +4896,7 @@ unsafe fn ZSTD_buildBlockEntropyStats_sequences(
             &mut *(core::ptr::from_mut(&mut fseMetadata.fseTablesBuffer[..])
                 as *mut [MaybeUninit<u8>]),
             strategy,
-            countWorkspace,
+            &mut *countWorkspace.cast::<[MaybeUninit<core::ffi::c_uint>; MaxSeq + 1]>(),
             core::slice::from_raw_parts_mut(
                 entropyWorkspace.cast(),
                 entropyWorkspaceSize / size_of::<u32>(),
