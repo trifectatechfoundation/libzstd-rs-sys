@@ -3996,8 +3996,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
         numSequences == 0 || literals.len() / numSequences >= SUSPECT_UNCOMPRESSIBLE_LITERAL_RATIO;
 
     let cSize = ZSTD_compressLiterals(
-        dst.as_mut_ptr().cast(),
-        dst.len(),
+        dst,
         literals,
         entropyWorkspace,
         &prevEntropy.huf,
