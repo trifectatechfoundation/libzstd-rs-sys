@@ -1198,12 +1198,11 @@ unsafe fn HUF_compress1X_usingCTable_internal_body(
 
 #[cfg_attr(target_arch = "x86_64", target_feature(enable = "bmi2"))]
 unsafe fn HUF_compress1X_usingCTable_internal_bmi2(
-    dst: *mut c_void,
-    dstSize: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     CTable: &CTable,
 ) -> Result<usize, Error> {
-    HUF_compress1X_usingCTable_internal_body(dst, dstSize, src, CTable)
+    HUF_compress1X_usingCTable_internal_body(dst.as_mut_ptr().cast(), dst.len(), src, CTable)
 }
 
 unsafe fn HUF_compress1X_usingCTable_internal_default(
@@ -1222,12 +1221,7 @@ unsafe fn HUF_compress1X_usingCTable_internal(
     flags: HUF_flags,
 ) -> Result<usize, Error> {
     if flags.contains(HUF_flags::BMI2) {
-        return HUF_compress1X_usingCTable_internal_bmi2(
-            dst.as_mut_ptr().cast(),
-            dst.len(),
-            src,
-            CTable,
-        );
+        return HUF_compress1X_usingCTable_internal_bmi2(dst, src, CTable);
     }
     HUF_compress1X_usingCTable_internal_default(dst.as_mut_ptr().cast(), dst.len(), src, CTable)
 }
