@@ -18,7 +18,7 @@ pub type huf_compress_f = unsafe fn(
     &[u8],
     core::ffi::c_uint,
     core::ffi::c_uint,
-    &mut [MaybeUninit<u32>],
+    &mut [MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32],
     &mut CTable,
     &mut HUF_repeat,
     HUF_flags,
