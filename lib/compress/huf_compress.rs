@@ -8,9 +8,9 @@ use crate::lib::common::fse::{
 };
 use crate::lib::common::huf::{
     CTable, HUF_CElt, HUF_CTableHeader, HUF_flags, HUF_repeat, SymbolTable, HUF_BLOCKSIZE_MAX,
-    HUF_CTABLEBOUND, HUF_CTABLE_WORKSPACE_SIZE, HUF_SYMBOLVALUE_MAX, HUF_SYMBOLVALUE_MAX_U8,
-    HUF_TABLELOG_ABSOLUTEMAX, HUF_TABLELOG_DEFAULT, HUF_TABLELOG_MAX, HUF_WORKSPACE_SIZE,
-    HUF_WORKSPACE_SIZE_U32,
+    HUF_CTABLEBOUND, HUF_CTABLE_WORKSPACE_SIZE, HUF_CTABLE_WORKSPACE_SIZE_U32, HUF_SYMBOLVALUE_MAX,
+    HUF_SYMBOLVALUE_MAX_U8, HUF_TABLELOG_ABSOLUTEMAX, HUF_TABLELOG_DEFAULT, HUF_TABLELOG_MAX,
+    HUF_WORKSPACE_SIZE, HUF_WORKSPACE_SIZE_U32,
 };
 use crate::lib::common::mem::{MEM_32bits, MEM_writeLEST};
 use crate::lib::compress::fse_compress::{
@@ -215,6 +215,9 @@ pub struct HUF_WriteCTableWksp {
     pub bitsToWeight: [u8; HUF_TABLELOG_MAX + 1], /* precomputed conversion table */
     pub huffWeight: [u8; HUF_SYMBOLVALUE_MAX as usize],
 }
+
+const HUF_WRITE_CTABLE_WKSP_SIZE_U32: usize = size_of::<HUF_WriteCTableWksp>() / size_of::<u32>();
+const _: () = assert!(size_of::<HUF_WriteCTableWksp>().is_multiple_of(size_of::<u32>()));
 
 pub unsafe fn HUF_writeCTable_wksp(
     dst: *mut c_void,
@@ -1373,21 +1376,18 @@ pub unsafe fn HUF_optimalTableLog(
     maxTableLog: c_uint,
     srcSize: usize,
     maxSymbolValue: u8,
-    workSpace: *mut c_void,
-    wkspSize: usize,
+    workSpace: &mut [MaybeUninit<u32>; HUF_CTABLE_WORKSPACE_SIZE_U32],
     table: &mut CTable,
     count: &[c_uint],
     flags: HUF_flags,
 ) -> c_uint {
     debug_assert!(srcSize > 1); /* Not supported, RLE should be used instead */
-    debug_assert!(wkspSize >= size_of::<HUF_buildCTable_wksp_tables>());
+    const { assert!(align_of::<HUF_buildCTable_wksp_tables>() <= align_of::<u32>()) };
 
     if !flags.contains(HUF_flags::OPTIMAL_DEPTH) {
         /* cheap evaluation, based on FSE */
         return FSE_optimalTableLog_internal(maxTableLog, srcSize, maxSymbolValue, 1);
     }
-    let dst = workSpace.byte_offset(size_of::<HUF_WriteCTableWksp>() as isize);
-    let dstSize = wkspSize - size_of::<HUF_WriteCTableWksp>();
     let symbolCardinality = HUF_cardinality(count, maxSymbolValue);
     let minTableLog = HUF_minTableLog(symbolCardinality);
     let mut optSize = usize::MAX - 1;
@@ -1395,25 +1395,27 @@ pub unsafe fn HUF_optimalTableLog(
 
     /* Search until size increases */
     for optLogGuess in minTableLog..maxTableLog + 1 {
-        debug_assert!(workSpace.cast::<HUF_buildCTable_wksp_tables>().is_aligned());
         if let Ok(maxBits) = HUF_buildCTable_wksp(
             table,
             count,
             maxSymbolValue,
             optLogGuess,
-            &mut *workSpace.cast(),
+            &mut *workSpace.as_mut_ptr().cast(),
         ) {
             if maxBits < optLogGuess && optLogGuess > minTableLog {
                 break;
             }
+            let (writeWksp, dst) = workSpace
+                .split_first_chunk_mut::<HUF_WRITE_CTABLE_WKSP_SIZE_U32>()
+                .unwrap();
             let hSize = HUF_writeCTable_wksp(
-                dst,
-                dstSize,
+                dst.as_mut_ptr().cast(),
+                size_of_val(dst),
                 table,
                 maxSymbolValue,
                 maxBits,
-                workSpace,
-                wkspSize,
+                writeWksp.as_mut_ptr().cast(),
+                size_of_val(writeWksp),
             );
             if let Ok(hSize) = hSize {
                 let newSize = HUF_estimateCompressedSize(table, count, maxSymbolValue) + hSize;
@@ -1575,8 +1577,7 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
         huffLog,
         src.len(),
         maxSymbolValue,
-        &raw mut (*table).wksps as *mut c_void,
-        size_of::<workspace_union>(),
+        &mut *(&raw mut (*table).wksps).cast(),
         &mut (*table).CTable,
         &(*table).count,
         flags,
