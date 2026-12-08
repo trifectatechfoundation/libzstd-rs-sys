@@ -128,16 +128,12 @@ fn HIST_count_parallel_wksp<'a>(
     Ok((max, &mut count[..usize::from(maxSymbolValue) + 1]))
 }
 
-/// Zero the first `HIST_WKSP_SIZE_U32` entries of `workSpace`.
+/// Zero `workSpace`.
 fn zeroed_workspace(
-    workSpace: &mut [MaybeUninit<u32>],
-) -> Result<&mut [u32; HIST_WKSP_SIZE_U32], Error> {
-    let Some(workSpace) = workSpace.first_chunk_mut::<HIST_WKSP_SIZE_U32>() else {
-        return Err(Error::workSpace_tooSmall);
-    };
-
+    workSpace: &mut [MaybeUninit<u32>; HIST_WKSP_SIZE_U32],
+) -> &mut [u32; HIST_WKSP_SIZE_U32] {
     let init = workSpace.write_copy_of_slice(&[0; HIST_WKSP_SIZE_U32]);
-    Ok(init.try_into().unwrap())
+    init.try_into().unwrap()
 }
 
 /// Same as [`HIST_countFast`], but using an externally provided scratch buffer.
@@ -152,7 +148,7 @@ pub fn HIST_countFast_wksp<'a>(
         // heuristic threshold
         return Ok(HIST_count_simple(count, maxSymbolValuePtr, source));
     }
-    let workSpace = zeroed_workspace(workSpace)?;
+    let workSpace = zeroed_workspace(workSpace);
     HIST_countFast_wksp_array(count, maxSymbolValuePtr, source, workSpace)
 }
 
@@ -187,7 +183,7 @@ pub fn HIST_count_wksp<'a>(
     workSpace: &mut [MaybeUninit<u32>; HIST_WKSP_SIZE_U32],
 ) -> Result<(core::ffi::c_uint, &'a mut [core::ffi::c_uint]), Error> {
     if *maxSymbolValuePtr < u8::MAX {
-        let workSpace = zeroed_workspace(workSpace)?;
+        let workSpace = zeroed_workspace(workSpace);
         return HIST_count_wksp_array(count, maxSymbolValuePtr, source, workSpace);
     }
 
