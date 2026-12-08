@@ -35,7 +35,6 @@ pub struct ZSTD_CCtx {
     pub(super) externSeqStore: RawSeqStore,
     pub(super) blockState: ZSTD_blockState_t,
     pub(super) tmpWorkspace: *mut core::ffi::c_void,
-    pub(super) tmpWkspSize: usize,
     pub(super) bufferedPolicy: BufferedPolicy,
     pub(super) inBuff: *mut u8,
     pub(super) inBuffSize: usize,
@@ -1285,7 +1284,6 @@ pub unsafe extern "C" fn ZSTD_initStaticCCtx(
         size_of::<ZSTD_compressedBlockState_t>(),
     ) as *mut ZSTD_compressedBlockState_t;
     (*cctx).tmpWorkspace = ZSTD_cwksp_reserve_object(&mut (*cctx).workspace, TMP_WORKSPACE_SIZE);
-    (*cctx).tmpWkspSize = TMP_WORKSPACE_SIZE;
     (*cctx).bmi2 = ZSTD_cpuSupportsBmi2() as _;
     cctx
 }
@@ -3245,7 +3243,6 @@ unsafe fn ZSTD_resetCCtx_internal(
         if ((*zc).tmpWorkspace).is_null() {
             return Err(Error::memory_allocation);
         }
-        (*zc).tmpWkspSize = TMP_WORKSPACE_SIZE;
     }
 
     ZSTD_cwksp_clear(ws);
@@ -5157,7 +5154,7 @@ unsafe fn ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(
         &(*zc).appliedParams,
         entropyMetadata,
         (*zc).tmpWorkspace,
-        (*zc).tmpWkspSize,
+        TMP_WORKSPACE_SIZE,
     )?;
 
     Ok(ZSTD_estimateBlockSize(
@@ -5171,7 +5168,7 @@ unsafe fn ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(
         &(*(*zc).blockState.nextCBlock).entropy,
         entropyMetadata,
         (*zc).tmpWorkspace,
-        (*zc).tmpWkspSize,
+        TMP_WORKSPACE_SIZE,
         entropyMetadata.hufMetadata.hType == SymbolEncodingType::Compressed,
         true,
     ))
@@ -5760,7 +5757,7 @@ unsafe fn ZSTD_optimalBlockSize(
     }
     debug_assert_eq!(blockSizeMax, 128 << 10);
     let block = src.first_chunk().unwrap();
-    debug_assert!((*cctx).tmpWkspSize >= size_of::<SplitBlockWorkspace>());
+    const { assert!(TMP_WORKSPACE_SIZE >= size_of::<SplitBlockWorkspace>()) };
     let workspace = (*cctx)
         .tmpWorkspace
         .cast::<MaybeUninit<SplitBlockWorkspace>>();
