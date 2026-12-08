@@ -113,7 +113,7 @@ fuzz_target!(|input: HufRoundTripInput| {
     // Step 3: Allocate buffers
     let mut workspace = vec![MaybeUninit::<u32>::uninit(); HUF_WORKSPACE_SIZE / 4];
     let mut r_buf = vec![0u8; size];
-    let mut c_buf = vec![0u8; cbuf_size];
+    let mut c_buf = vec![MaybeUninit::<u8>::uninit(); cbuf_size];
 
     // Compression table size: (maxSymbol + 2) * sizeof(usize)
     let mut ct = CTable::default();
@@ -157,9 +157,7 @@ fuzz_target!(|input: HufRoundTripInput| {
     // Step 6: Write compression table to buffer
     let Ok(table_size) = (unsafe {
         lib::compress::huf_compress::HUF_writeCTable_wksp(
-            // SAFETY: `MaybeUninit<u8>` has the same layout as `u8`, and the table writer only
-            // writes initialized bytes.
-            &mut *(c_buf.as_mut_slice() as *mut [u8] as *mut [MaybeUninit<u8>]),
+            &mut c_buf,
             &ct,
             max_symbol,
             table_log as c_uint,
@@ -168,6 +166,8 @@ fuzz_target!(|input: HufRoundTripInput| {
     }) else {
         return;
     };
+    // SAFETY: `HUF_writeCTable_wksp` initialized the first `table_size` bytes.
+    let table = unsafe { c_buf[..table_size].assume_init_ref() };
 
     // Step 7: Read decompression table (X1 or X2)
     let dt_read_size = if input.symbols {
@@ -176,7 +176,7 @@ fuzz_target!(|input: HufRoundTripInput| {
             lib::decompress::huf_decompress::HUF_ReadDTableX2_Workspace::default();
         let result = lib::decompress::huf_decompress::HUF_readDTableX2_wksp(
             &mut dt,
-            &c_buf[..table_size],
+            table,
             &mut x2_workspace,
             flags,
         )
@@ -188,7 +188,7 @@ fuzz_target!(|input: HufRoundTripInput| {
                 lib::decompress::Workspace::default();
             lib::decompress::huf_decompress::HUF_readDTableX1_wksp(
                 &mut dt,
-                &c_buf[..table_size],
+                table,
                 &mut x1_workspace,
                 flags,
             )
@@ -201,7 +201,7 @@ fuzz_target!(|input: HufRoundTripInput| {
         let mut x1_workspace: lib::decompress::Workspace = lib::decompress::Workspace::default();
         lib::decompress::huf_decompress::HUF_readDTableX1_wksp(
             &mut dt,
-            &c_buf[..table_size],
+            table,
             &mut x1_workspace,
             flags,
         )
@@ -215,13 +215,10 @@ fuzz_target!(|input: HufRoundTripInput| {
 
     // Step 8: Compress the data (overwrites cBuf)
     let compress_size = unsafe {
-        // SAFETY: `MaybeUninit<u8>` has the same layout as `u8`, and compression only writes
-        // initialized bytes.
-        let c_buf_uninit = &mut *(c_buf.as_mut_slice() as *mut [u8] as *mut [MaybeUninit<u8>]);
         if !input.streams {
             // 1X stream
             lib::compress::huf_compress::HUF_compress1X_usingCTable(
-                c_buf_uninit,
+                &mut c_buf,
                 &input.data[..size],
                 &ct,
                 flags,
@@ -229,7 +226,7 @@ fuzz_target!(|input: HufRoundTripInput| {
         } else {
             // 4X streams
             lib::compress::huf_compress::HUF_compress4X_usingCTable(
-                c_buf_uninit,
+                &mut c_buf,
                 &input.data[..size],
                 &ct,
                 flags,
@@ -242,6 +239,8 @@ fuzz_target!(|input: HufRoundTripInput| {
     if compress_size == 0 {
         return;
     }
+    // SAFETY: compression initialized the first `compress_size` bytes.
+    let compressed = unsafe { c_buf[..compress_size].assume_init_ref() };
 
     // Step 9: Decompress the data
     let writer = unsafe {
@@ -251,19 +250,13 @@ fuzz_target!(|input: HufRoundTripInput| {
     let decompress_size = if !input.streams {
         // 1X stream
         lib::decompress::huf_decompress::HUF_decompress1X_usingDTable(
-            writer,
-            &c_buf[..compress_size],
-            &dt,
-            flags,
+            writer, compressed, &dt, flags,
         )
         .expect("decompression should succeed")
     } else {
         // 4X streams
         lib::decompress::huf_decompress::HUF_decompress4X_usingDTable(
-            writer,
-            &c_buf[..compress_size],
-            &dt,
-            flags,
+            writer, compressed, &dt, flags,
         )
         .expect("decompression should succeed")
     };
