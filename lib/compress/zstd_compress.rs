@@ -6342,8 +6342,7 @@ pub unsafe fn ZSTD_loadCEntropy(
         &offcodeNCount,
         31,
         offcodeLog,
-        workspace.as_mut_ptr().cast(),
-        size_of_val(workspace),
+        workspace,
     )
     .map_err(|_| Error::dictionary_corrupted)?;
     // Defer checking offcodeMaxValue because we need to know the size of the dictionary content
@@ -6367,8 +6366,7 @@ pub unsafe fn ZSTD_loadCEntropy(
         &matchlengthNCount,
         matchlengthMaxValue,
         matchlengthLog,
-        workspace.as_mut_ptr().cast(),
-        size_of_val(workspace),
+        workspace,
     )
     .map_err(|_| Error::dictionary_corrupted)?;
     (*bs).entropy.fse.matchlength_repeatMode =
@@ -6393,8 +6391,7 @@ pub unsafe fn ZSTD_loadCEntropy(
         &litlengthNCount,
         litlengthMaxValue,
         litlengthLog,
-        workspace.as_mut_ptr().cast(),
-        size_of_val(workspace),
+        workspace,
     )
     .map_err(|_| Error::dictionary_corrupted)?;
     (*bs).entropy.fse.litlength_repeatMode =

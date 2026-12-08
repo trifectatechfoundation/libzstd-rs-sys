@@ -137,8 +137,7 @@ unsafe fn HUF_compressWeights(
         &(*wksp).norm,
         maxSymbolValue,
         tableLog,
-        ((*wksp).scratchBuffer).as_mut_ptr() as *mut c_void,
-        size_of::<[u32; 41]>(),
+        &mut *(&raw mut (*wksp).scratchBuffer).cast::<[MaybeUninit<u32>; 41]>(),
     )?;
     {
         let cSize = FSE_compress_usingCTable(op, &weightTable[..wtSize], &(*wksp).CTable);

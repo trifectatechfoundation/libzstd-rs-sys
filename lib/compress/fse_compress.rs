@@ -11,27 +11,27 @@ use crate::lib::common::fse::{
 use crate::lib::common::mem::MEM_write64;
 
 /// Same as FSE_buildCTable(), but using an externally allocated scratch buffer (`workSpace`).
-/// wkspSize should be sized to handle worst case situation, which is `1<<max_tableLog * sizeof(FSE_FUNCTION_TYPE)`
-/// workSpace must also be properly aligned with FSE_FUNCTION_TYPE requirements
+/// `workSpace` should be sized to handle worst case situation, which is `1<<max_tableLog * sizeof(FSE_FUNCTION_TYPE)`
 pub(crate) unsafe fn FSE_buildCTable_wksp(
     ct: &mut [FSE_CTable],
     normalizedCounter: &[core::ffi::c_short],
     maxSymbolValue: u8,
     tableLog: core::ffi::c_uint,
-    workSpace: *mut core::ffi::c_void,
-    wkspSize: usize,
+    workSpace: &mut [MaybeUninit<u32>],
 ) -> Result<(), Error> {
     let tableSize = 1usize << tableLog;
     let tableMask = tableSize.wrapping_sub(1);
     let step = FSE_TABLESTEP(tableSize);
     let maxSV1 = usize::from(maxSymbolValue) + 1;
 
-    let cumul = workSpace as *mut u16;
+    let cumul = workSpace.as_mut_ptr() as *mut u16;
     let tableSymbol = cumul.add(maxSV1 + 1) as *mut u8;
 
     let mut highThreshold = tableSize.wrapping_sub(1);
 
-    if FSE_BUILD_CTABLE_WORKSPACE_SIZE(usize::from(maxSymbolValue), tableLog as usize) > wkspSize {
+    if FSE_BUILD_CTABLE_WORKSPACE_SIZE(usize::from(maxSymbolValue), tableLog as usize)
+        > size_of_val(workSpace)
+    {
         return Err(Error::tableLog_tooLarge);
     }
 

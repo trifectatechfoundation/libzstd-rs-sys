@@ -275,8 +275,7 @@ pub unsafe fn ZSTD_buildCTable(
                 defaultNorm,
                 defaultMax,
                 defaultNormLog,
-                entropyWorkspace.as_mut_ptr().cast(),
-                size_of_val(entropyWorkspace),
+                entropyWorkspace,
             )?;
             Ok(0)
         }
@@ -303,8 +302,7 @@ pub unsafe fn ZSTD_buildCTable(
                 &(*wksp).norm,
                 max,
                 tableLog,
-                ((*wksp).wksp).as_mut_ptr() as *mut core::ffi::c_void,
-                size_of::<[u32; 285]>(),
+                &mut *(&raw mut (*wksp).wksp).cast::<[MaybeUninit<u32>; 285]>(),
             )?;
             Ok(nCountSize)
         }
