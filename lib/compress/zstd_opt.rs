@@ -233,22 +233,24 @@ unsafe fn ZSTD_rescaleFreqs(opt_state: &mut OptState, src: &[u8], optLevel: u32)
                     ZSTD_downscaleStats(opt_state.litFreq_mut(), 8, BaseDirective::Possible);
             }
 
-            let baseLLfreqs: [u32; MaxLL as usize + 1] = [
+            static BASE_LL_FREQS: [u32; MaxLL as usize + 1] = [
                 4, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
                 1, 1, 1, 1, 1, 1, 1, 1,
             ];
-            opt_state.litLengthFreq_mut().copy_from_slice(&baseLLfreqs);
-            opt_state.litLengthSum = baseLLfreqs.iter().sum();
+            opt_state
+                .litLengthFreq_mut()
+                .copy_from_slice(&BASE_LL_FREQS);
+            opt_state.litLengthSum = BASE_LL_FREQS.iter().sum();
 
             opt_state.matchLengthFreq_mut().fill(1);
             opt_state.matchLengthSum = u32::from(MaxML) + 1;
 
-            let baseOFCfreqs: [u32; MaxOff as usize + 1] = [
+            static BASE_OFC_FREQS: [u32; MaxOff as usize + 1] = [
                 6, 2, 1, 1, 2, 3, 4, 4, 4, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
                 1, 1, 1, 1,
             ];
-            opt_state.offCodeFreq_mut().copy_from_slice(&baseOFCfreqs);
-            opt_state.offCodeSum = baseOFCfreqs.iter().sum();
+            opt_state.offCodeFreq_mut().copy_from_slice(&BASE_OFC_FREQS);
+            opt_state.offCodeSum = BASE_OFC_FREQS.iter().sum();
         }
     } else {
         // new block: scale down accumulated statistics
