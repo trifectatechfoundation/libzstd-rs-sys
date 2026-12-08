@@ -989,7 +989,7 @@ unsafe fn ZSTD_btGetAllMatches_internal<DICT_MODE: DictModeMarker, const MLS: u3
 }
 
 fn ZSTD_selectBtGetAllMatches(ms: &ZSTD_MatchState_t, dictMode: DictMode) -> ZSTD_getAllMatchesFn {
-    let getAllMatchesFns: [[ZSTD_getAllMatchesFn; 4]; 3] = [
+    static GET_ALL_MATCHES_FNS: [[ZSTD_getAllMatchesFn; 4]; 3] = [
         [
             ZSTD_btGetAllMatches_internal::<NoDict, 3>,
             ZSTD_btGetAllMatches_internal::<NoDict, 4>,
@@ -1010,7 +1010,7 @@ fn ZSTD_selectBtGetAllMatches(ms: &ZSTD_MatchState_t, dictMode: DictMode) -> ZST
         ],
     ];
     let mls = ms.cParams.minMatch.clamp(3, 6);
-    getAllMatchesFns[dictMode as usize][mls.wrapping_sub(3) as usize]
+    GET_ALL_MATCHES_FNS[dictMode as usize][mls.wrapping_sub(3) as usize]
 }
 
 impl OptLdm<'_> {
