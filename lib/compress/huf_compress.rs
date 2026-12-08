@@ -1481,16 +1481,14 @@ pub unsafe fn HUF_optimalTableLog(
     optLog
 }
 
-/// `workSpace_align4` must be aligned on 4-bytes boundaries,
-/// and occupies the same space as a table of HUF_WORKSPACE_SIZE_U64 unsigned
+/// `workSpace` occupies the same space as a table of HUF_WORKSPACE_SIZE_U64 unsigned
 pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
     dst: *mut c_void,
     dstSize: usize,
     src: &[u8],
     maxSymbolValue: c_uint,
     mut huffLog: c_uint,
-    workSpace: *mut c_void,
-    mut wkspSize: usize,
+    workSpace: &mut [MaybeUninit<u32>],
     oldHufTable: &mut CTable,
     repeat: &mut HUF_repeat,
     flags: HUF_flags,
@@ -1503,8 +1501,12 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
         _ => unreachable!(),
     };
 
-    let table = HUF_alignUpWorkspace(workSpace, &mut wkspSize, align_of::<usize>())
-        as *mut HUF_compress_tables_t;
+    let mut wkspSize = size_of_val(workSpace);
+    let table = HUF_alignUpWorkspace(
+        workSpace.as_mut_ptr().cast(),
+        &mut wkspSize,
+        align_of::<usize>(),
+    ) as *mut HUF_compress_tables_t;
 
     let ostart = dst as *mut u8;
     let oend = ostart.add(dstSize);
