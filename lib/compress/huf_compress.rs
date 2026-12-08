@@ -17,7 +17,7 @@ use crate::lib::compress::fse_compress::{
     FSE_buildCTable_wksp, FSE_compress_usingCTable, FSE_normalizeCount, FSE_optimalTableLog,
     FSE_optimalTableLog_internal, FSE_writeNCount,
 };
-use crate::lib::compress::hist::{HIST_count_simple, HIST_count_wksp_array, HIST_WKSP_SIZE_U32};
+use crate::lib::compress::hist::{HIST_count_simple, HIST_count_wksp, HIST_WKSP_SIZE_U32};
 
 #[cfg(doc)]
 use crate::lib::common::bitstream::BIT_CStream_t;
@@ -1593,13 +1593,12 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
     }
 
     /* Scan input and build symbol stats */
-    (*table).wksps.hist_wksp.fill(0);
-    let largest = HIST_count_wksp_array(
+    let largest = HIST_count_wksp(
         &mut *(&raw mut (*table).count)
             .cast::<[MaybeUninit<c_uint>; HUF_SYMBOLVALUE_MAX as usize + 1]>(),
         &mut maxSymbolValue,
         src,
-        &mut (*table).wksps.hist_wksp,
+        &mut *(&raw mut (*table).wksps.hist_wksp).cast::<[MaybeUninit<u32>; HIST_WKSP_SIZE_U32]>(),
     )?
     .0 as usize;
     if largest == src.len() {
