@@ -3,6 +3,7 @@ use core::mem::MaybeUninit;
 use crate::lib::common::error_private::Error;
 use crate::lib::common::huf::{
     CTable, HUF_flags, HUF_repeat, HUF_OPTIMAL_DEPTH_THRESHOLD, HUF_SYMBOLVALUE_MAX,
+    HUF_WORKSPACE_SIZE_U32,
 };
 use crate::lib::common::zstd_internal::{LitHufLog, SymbolEncodingType};
 use crate::lib::compress::huf_compress::HUF_compress;
@@ -119,7 +120,7 @@ fn ZSTD_minLiteralsToCompress(strategy: ZSTD_strategy, huf_repeat: HUF_repeat) -
 pub unsafe fn ZSTD_compressLiterals(
     dst: &mut [MaybeUninit<u8>],
     src: &[u8],
-    entropyWorkspace: &mut [MaybeUninit<u32>],
+    entropyWorkspace: &mut [MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32],
     prevHuf: &ZSTD_hufCTables_t,
     nextHuf: &mut ZSTD_hufCTables_t,
     strategy: ZSTD_strategy,
