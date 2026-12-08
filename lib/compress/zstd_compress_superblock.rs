@@ -379,7 +379,7 @@ unsafe fn ZSTD_compressSubBlock(
     Ok(ZSTD_BLOCKHEADERSIZE + cSize)
 }
 
-unsafe fn ZSTD_estimateSubBlockSize_literal(
+fn ZSTD_estimateSubBlockSize_literal(
     literals: &[u8],
     huf: &ZSTD_hufCTables_t,
     hufMetadata: &ZSTD_hufCTablesMetadata_t,
