@@ -230,8 +230,7 @@ fuzz_target!(|input: HufRoundTripInput| {
         } else {
             // 4X streams
             lib::compress::huf_compress::HUF_compress4X_usingCTable(
-                c_buf.as_mut_ptr().cast(),
-                cbuf_size,
+                c_buf_uninit,
                 &input.data[..size],
                 &ct,
                 flags,
