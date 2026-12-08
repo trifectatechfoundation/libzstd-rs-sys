@@ -216,11 +216,13 @@ fuzz_target!(|input: HufRoundTripInput| {
 
     // Step 8: Compress the data (overwrites cBuf)
     let compress_size = unsafe {
+        // SAFETY: `MaybeUninit<u8>` has the same layout as `u8`, and compression only writes
+        // initialized bytes.
+        let c_buf_uninit = &mut *(c_buf.as_mut_slice() as *mut [u8] as *mut [MaybeUninit<u8>]);
         if !input.streams {
             // 1X stream
             lib::compress::huf_compress::HUF_compress1X_usingCTable(
-                c_buf.as_mut_ptr().cast(),
-                cbuf_size,
+                c_buf_uninit,
                 &input.data[..size],
                 &ct,
                 flags,
