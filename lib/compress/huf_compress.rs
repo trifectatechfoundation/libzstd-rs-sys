@@ -12,7 +12,7 @@ use crate::lib::common::huf::{
     HUF_TABLELOG_ABSOLUTEMAX, HUF_TABLELOG_DEFAULT, HUF_TABLELOG_MAX, HUF_WORKSPACE_SIZE,
     HUF_WORKSPACE_SIZE_U32,
 };
-use crate::lib::common::mem::{MEM_32bits, MEM_writeLE16, MEM_writeLEST};
+use crate::lib::common::mem::{MEM_32bits, MEM_writeLEST};
 use crate::lib::compress::fse_compress::{
     FSE_buildCTable_wksp, FSE_compress_usingCTable, FSE_normalizeCount, FSE_optimalTableLog,
     FSE_optimalTableLog_internal, FSE_writeNCount,
