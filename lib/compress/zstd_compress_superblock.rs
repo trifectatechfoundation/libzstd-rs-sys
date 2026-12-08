@@ -16,7 +16,7 @@ use crate::lib::compress::huf_compress::{
 use crate::lib::compress::zstd_compress::{
     SeqDef, SeqStore_t, ZSTD_CCtx, ZSTD_CCtx_params, ZSTD_buildBlockEntropyStats,
     ZSTD_compressedBlockState_t, ZSTD_entropyCTablesMetadata_t, ZSTD_fseCTablesMetadata_t,
-    ZSTD_hufCTablesMetadata_t,
+    ZSTD_hufCTablesMetadata_t, TMP_WORKSPACE_SIZE,
 };
 use crate::lib::compress::zstd_compress_internal::{
     ZSTD_entropyCTables_t, ZSTD_fseCTables_t, ZSTD_getSequenceLength, ZSTD_hufCTables_t,
@@ -865,7 +865,7 @@ pub unsafe fn ZSTD_compressSuperBlock(
         &(*zc).appliedParams,
         &mut entropyMetadata,
         (*zc).tmpWorkspace,
-        (*zc).tmpWkspSize,
+        TMP_WORKSPACE_SIZE,
     )?;
 
     ZSTD_compressSubBlock_multi(
@@ -880,6 +880,6 @@ pub unsafe fn ZSTD_compressSuperBlock(
         (*zc).bmi2 != 0,
         lastBlock,
         (*zc).tmpWorkspace,
-        (*zc).tmpWkspSize,
+        TMP_WORKSPACE_SIZE,
     )
 }
