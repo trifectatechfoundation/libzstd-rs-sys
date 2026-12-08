@@ -4167,86 +4167,80 @@ pub fn ZSTD_selectBlockCompressor(
     strat: ZSTD_strategy,
     useRowMatchFinder: ParamSwitch,
     dictMode: DictMode,
-) -> Option<ZSTD_BlockCompressor_f> {
+) -> ZSTD_BlockCompressor_f {
     if ZSTD_rowMatchFinderUsed(strat, useRowMatchFinder) {
         match dictMode {
             DictMode::NoDict => match strat {
-                ZSTD_greedy => Some(ZSTD_compressBlock_greedy_row),
-                ZSTD_lazy => Some(ZSTD_compressBlock_lazy_row),
-                ZSTD_lazy2 => Some(ZSTD_compressBlock_lazy2_row),
+                ZSTD_greedy => ZSTD_compressBlock_greedy_row,
+                ZSTD_lazy => ZSTD_compressBlock_lazy_row,
+                ZSTD_lazy2 => ZSTD_compressBlock_lazy2_row,
                 _ => unreachable!(),
             },
             DictMode::ExtDict => match strat {
-                ZSTD_greedy => Some(ZSTD_compressBlock_greedy_extDict_row),
-                ZSTD_lazy => Some(ZSTD_compressBlock_lazy_extDict_row),
-                ZSTD_lazy2 => Some(ZSTD_compressBlock_lazy2_extDict_row),
+                ZSTD_greedy => ZSTD_compressBlock_greedy_extDict_row,
+                ZSTD_lazy => ZSTD_compressBlock_lazy_extDict_row,
+                ZSTD_lazy2 => ZSTD_compressBlock_lazy2_extDict_row,
                 _ => unreachable!(),
             },
             DictMode::DictMatchState => match strat {
-                ZSTD_greedy => Some(ZSTD_compressBlock_greedy_dictMatchState_row),
-                ZSTD_lazy => Some(ZSTD_compressBlock_lazy_dictMatchState_row),
-                ZSTD_lazy2 => Some(ZSTD_compressBlock_lazy2_dictMatchState_row),
+                ZSTD_greedy => ZSTD_compressBlock_greedy_dictMatchState_row,
+                ZSTD_lazy => ZSTD_compressBlock_lazy_dictMatchState_row,
+                ZSTD_lazy2 => ZSTD_compressBlock_lazy2_dictMatchState_row,
                 _ => unreachable!(),
             },
             DictMode::DedicatedDictSearch => match strat {
-                ZSTD_greedy => Some(ZSTD_compressBlock_greedy_dedicatedDictSearch_row),
-                ZSTD_lazy => Some(ZSTD_compressBlock_lazy_dedicatedDictSearch_row),
-                ZSTD_lazy2 => Some(ZSTD_compressBlock_lazy2_dedicatedDictSearch_row),
+                ZSTD_greedy => ZSTD_compressBlock_greedy_dedicatedDictSearch_row,
+                ZSTD_lazy => ZSTD_compressBlock_lazy_dedicatedDictSearch_row,
+                ZSTD_lazy2 => ZSTD_compressBlock_lazy2_dedicatedDictSearch_row,
                 _ => unreachable!(),
             },
         }
     } else {
         match dictMode {
             DictMode::NoDict => match strat {
-                0 => Some(ZSTD_compressBlock_fast),
-                ZSTD_fast => Some(ZSTD_compressBlock_fast),
-                ZSTD_dfast => Some(ZSTD_compressBlock_doubleFast),
-                ZSTD_greedy => Some(ZSTD_compressBlock_greedy),
-                ZSTD_lazy => Some(ZSTD_compressBlock_lazy),
-                ZSTD_lazy2 => Some(ZSTD_compressBlock_lazy2),
-                ZSTD_btlazy2 => Some(ZSTD_compressBlock_btlazy2),
-                ZSTD_btopt => Some(ZSTD_compressBlock_btopt),
-                ZSTD_btultra => Some(ZSTD_compressBlock_btultra),
-                ZSTD_btultra2 => Some(ZSTD_compressBlock_btultra2),
+                0 => ZSTD_compressBlock_fast, // default for 0
+                ZSTD_fast => ZSTD_compressBlock_fast,
+                ZSTD_dfast => ZSTD_compressBlock_doubleFast,
+                ZSTD_greedy => ZSTD_compressBlock_greedy,
+                ZSTD_lazy => ZSTD_compressBlock_lazy,
+                ZSTD_lazy2 => ZSTD_compressBlock_lazy2,
+                ZSTD_btlazy2 => ZSTD_compressBlock_btlazy2,
+                ZSTD_btopt => ZSTD_compressBlock_btopt,
+                ZSTD_btultra => ZSTD_compressBlock_btultra,
+                ZSTD_btultra2 => ZSTD_compressBlock_btultra2,
                 _ => unreachable!(),
             },
             DictMode::ExtDict => match strat {
-                0 => Some(ZSTD_compressBlock_fast_extDict),
-                ZSTD_fast => Some(ZSTD_compressBlock_fast_extDict),
-                ZSTD_dfast => Some(ZSTD_compressBlock_doubleFast_extDict),
-                ZSTD_greedy => Some(ZSTD_compressBlock_greedy_extDict),
-                ZSTD_lazy => Some(ZSTD_compressBlock_lazy_extDict),
-                ZSTD_lazy2 => Some(ZSTD_compressBlock_lazy2_extDict),
-                ZSTD_btlazy2 => Some(ZSTD_compressBlock_btlazy2_extDict),
-                ZSTD_btopt => Some(ZSTD_compressBlock_btopt_extDict),
-                ZSTD_btultra => Some(ZSTD_compressBlock_btultra_extDict),
-                ZSTD_btultra2 => Some(ZSTD_compressBlock_btultra_extDict),
+                0 => ZSTD_compressBlock_fast_extDict, // default for 0
+                ZSTD_fast => ZSTD_compressBlock_fast_extDict,
+                ZSTD_dfast => ZSTD_compressBlock_doubleFast_extDict,
+                ZSTD_greedy => ZSTD_compressBlock_greedy_extDict,
+                ZSTD_lazy => ZSTD_compressBlock_lazy_extDict,
+                ZSTD_lazy2 => ZSTD_compressBlock_lazy2_extDict,
+                ZSTD_btlazy2 => ZSTD_compressBlock_btlazy2_extDict,
+                ZSTD_btopt => ZSTD_compressBlock_btopt_extDict,
+                ZSTD_btultra => ZSTD_compressBlock_btultra_extDict,
+                ZSTD_btultra2 => ZSTD_compressBlock_btultra_extDict,
                 _ => unreachable!(),
             },
             DictMode::DictMatchState => match strat {
-                0 => Some(ZSTD_compressBlock_fast_dictMatchState),
-                ZSTD_fast => Some(ZSTD_compressBlock_fast_dictMatchState),
-                ZSTD_dfast => Some(ZSTD_compressBlock_doubleFast_dictMatchState),
-                ZSTD_greedy => Some(ZSTD_compressBlock_greedy_dictMatchState),
-                ZSTD_lazy => Some(ZSTD_compressBlock_lazy_dictMatchState),
-                ZSTD_lazy2 => Some(ZSTD_compressBlock_lazy2_dictMatchState),
-                ZSTD_btlazy2 => Some(ZSTD_compressBlock_btlazy2_dictMatchState),
-                ZSTD_btopt => Some(ZSTD_compressBlock_btopt_dictMatchState),
-                ZSTD_btultra => Some(ZSTD_compressBlock_btultra_dictMatchState),
-                ZSTD_btultra2 => Some(ZSTD_compressBlock_btultra_dictMatchState),
+                0 => ZSTD_compressBlock_fast_dictMatchState, // default for 0
+                ZSTD_fast => ZSTD_compressBlock_fast_dictMatchState,
+                ZSTD_dfast => ZSTD_compressBlock_doubleFast_dictMatchState,
+                ZSTD_greedy => ZSTD_compressBlock_greedy_dictMatchState,
+                ZSTD_lazy => ZSTD_compressBlock_lazy_dictMatchState,
+                ZSTD_lazy2 => ZSTD_compressBlock_lazy2_dictMatchState,
+                ZSTD_btlazy2 => ZSTD_compressBlock_btlazy2_dictMatchState,
+                ZSTD_btopt => ZSTD_compressBlock_btopt_dictMatchState,
+                ZSTD_btultra => ZSTD_compressBlock_btultra_dictMatchState,
+                ZSTD_btultra2 => ZSTD_compressBlock_btultra_dictMatchState,
                 _ => unreachable!(),
             },
             DictMode::DedicatedDictSearch => match strat {
-                0 => None,
-                ZSTD_fast => None,
-                ZSTD_dfast => None,
-                ZSTD_greedy => Some(ZSTD_compressBlock_greedy_dedicatedDictSearch),
-                ZSTD_lazy => Some(ZSTD_compressBlock_lazy_dedicatedDictSearch),
-                ZSTD_lazy2 => Some(ZSTD_compressBlock_lazy2_dedicatedDictSearch),
-                ZSTD_btlazy2 => None,
-                ZSTD_btopt => None,
-                ZSTD_btultra => None,
-                ZSTD_btultra2 => None,
+                // Dedicated dict search only supports ZSTD_greedy..=ZSTD_lazy2
+                ZSTD_greedy => ZSTD_compressBlock_greedy_dedicatedDictSearch,
+                ZSTD_lazy => ZSTD_compressBlock_lazy_dedicatedDictSearch,
+                ZSTD_lazy2 => ZSTD_compressBlock_lazy2_dedicatedDictSearch,
                 _ => unreachable!(),
             },
         }
@@ -4479,7 +4473,7 @@ unsafe fn ZSTD_buildSeqStore(
                 );
                 ms.ldmSeqStore = core::ptr::null();
 
-                blockCompressor.unwrap_unchecked()(
+                blockCompressor(
                     ms,
                     &mut (*zc).seqStore,
                     &mut (*(*zc).blockState.nextCBlock).rep,
@@ -4496,7 +4490,7 @@ unsafe fn ZSTD_buildSeqStore(
         );
         ms.ldmSeqStore = core::ptr::null();
 
-        blockCompressor_0.unwrap_unchecked()(
+        blockCompressor_0(
             ms,
             &mut (*zc).seqStore,
             &mut (*(*zc).blockState.nextCBlock).rep,

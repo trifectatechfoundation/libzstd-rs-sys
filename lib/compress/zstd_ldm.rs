@@ -929,7 +929,7 @@ pub unsafe fn ZSTD_ldm_blockCompress(
     // If using opt parser, use LDMs only as candidates rather than always accepting them
     if cParams.strategy >= ZSTD_btopt {
         ms.ldmSeqStore = rawSeqStore;
-        let lastLLSize = blockCompressor.unwrap_unchecked()(ms, seqStore, rep, src);
+        let lastLLSize = blockCompressor(ms, seqStore, rep, src);
         ZSTD_ldm_skipRawSeqStoreBytes(rawSeqStore, src.len());
         return lastLLSize;
     }
@@ -955,7 +955,7 @@ pub unsafe fn ZSTD_ldm_blockCompress(
         // Run the block compressor
         let literals;
         (literals, rest) = rest.split_at(sequence.litLength as usize);
-        let newLitLength = blockCompressor.unwrap_unchecked()(ms, seqStore, rep, literals);
+        let newLitLength = blockCompressor(ms, seqStore, rep, literals);
         // Update the repcodes
         for i in (1..ZSTD_REP_NUM as usize).rev() {
             rep[i] = rep[i - 1];
@@ -978,5 +978,5 @@ pub unsafe fn ZSTD_ldm_blockCompress(
     ZSTD_ldm_fillFastTables(ms, rest.as_ptr().cast());
 
     // Compress the last literals
-    blockCompressor.unwrap_unchecked()(ms, seqStore, rep, rest)
+    blockCompressor(ms, seqStore, rep, rest)
 }
