@@ -816,6 +816,15 @@ use crate::lib::zstd::{ZSTD_OVERLAPLOG_MAX, ZSTD_OVERLAPLOG_MIN};
 pub const MIN_CBLOCK_SIZE: usize = 1 + 1;
 pub const ZSTD_CWKSP_ALIGNMENT_BYTES: usize = 64;
 
+const ENTROPY_WORKSPACE_SIZE: usize =
+    HUF_WORKSPACE_SIZE + (MaxSeq + 2) * size_of::<core::ffi::c_uint>();
+pub(super) const TMP_WORKSPACE_SIZE: usize =
+    if ENTROPY_WORKSPACE_SIZE > size_of::<SplitBlockWorkspace>() {
+        ENTROPY_WORKSPACE_SIZE
+    } else {
+        size_of::<SplitBlockWorkspace>()
+    };
+
 impl ZSTD_cwksp {
     #[inline]
     fn assert_internal_consistency(&mut self) {
@@ -1260,9 +1269,7 @@ pub unsafe extern "C" fn ZSTD_initStaticCCtx(
     // statically sized space. tmpWorkspace never moves (but prev/next block swap places)
     if !ZSTD_cwksp_check_available(
         &mut (*cctx).workspace,
-        ((8usize << 10) + 512)
-            .wrapping_add(size_of::<core::ffi::c_uint>().wrapping_mul(MaxSeq + 2))
-            .max(size_of::<SplitBlockWorkspace>())
+        TMP_WORKSPACE_SIZE
             .wrapping_add(2usize.wrapping_mul(size_of::<ZSTD_compressedBlockState_t>())),
     ) {
         return core::ptr::null_mut();
@@ -1275,15 +1282,8 @@ pub unsafe extern "C" fn ZSTD_initStaticCCtx(
         &mut (*cctx).workspace,
         size_of::<ZSTD_compressedBlockState_t>(),
     ) as *mut ZSTD_compressedBlockState_t;
-    (*cctx).tmpWorkspace = ZSTD_cwksp_reserve_object(
-        &mut (*cctx).workspace,
-        ((8usize << 10) + 512)
-            .wrapping_add(size_of::<core::ffi::c_uint>().wrapping_mul(MaxSeq + 2))
-            .max(size_of::<SplitBlockWorkspace>()),
-    );
-    (*cctx).tmpWkspSize = ((8usize << 10) + 512)
-        .wrapping_add(size_of::<core::ffi::c_uint>().wrapping_mul(MaxSeq + 2))
-        .max(size_of::<SplitBlockWorkspace>());
+    (*cctx).tmpWorkspace = ZSTD_cwksp_reserve_object(&mut (*cctx).workspace, TMP_WORKSPACE_SIZE);
+    (*cctx).tmpWkspSize = TMP_WORKSPACE_SIZE;
     (*cctx).bmi2 = ZSTD_cpuSupportsBmi2() as _;
     cctx
 }
@@ -2720,11 +2720,7 @@ fn ZSTD_estimateCCtxSize_usingCCtxParams_internal(
             maxNbSeq.wrapping_mul(size_of::<SeqDef>()),
         ))
         .wrapping_add(3 * ZSTD_cwksp_alloc_size(maxNbSeq.wrapping_mul(size_of::<u8>())));
-    let tmpWorkSpace = ZSTD_cwksp_alloc_size(
-        ((8usize << 10) + 512)
-            .wrapping_add(size_of::<core::ffi::c_uint>().wrapping_mul(MaxSeq + 2))
-            .max(size_of::<SplitBlockWorkspace>()),
-    );
+    let tmpWorkSpace = ZSTD_cwksp_alloc_size(TMP_WORKSPACE_SIZE);
     let blockStateSpace = 2 * ZSTD_cwksp_alloc_size(size_of::<ZSTD_compressedBlockState_t>());
     let matchStateSize = ZSTD_sizeof_matchState(cParams, useRowMatchFinder, false, true);
 
@@ -3243,18 +3239,11 @@ unsafe fn ZSTD_resetCCtx_internal(
         if ((*zc).blockState.nextCBlock).is_null() {
             return Err(Error::memory_allocation);
         }
-        (*zc).tmpWorkspace = ZSTD_cwksp_reserve_object(
-            ws,
-            ((8usize << 10) + 512)
-                .wrapping_add(size_of::<core::ffi::c_uint>().wrapping_mul(MaxSeq + 2))
-                .max(size_of::<SplitBlockWorkspace>()),
-        );
+        (*zc).tmpWorkspace = ZSTD_cwksp_reserve_object(ws, TMP_WORKSPACE_SIZE);
         if ((*zc).tmpWorkspace).is_null() {
             return Err(Error::memory_allocation);
         }
-        (*zc).tmpWkspSize = ((8usize << 10) + 512)
-            .wrapping_add(size_of::<core::ffi::c_uint>().wrapping_mul(MaxSeq + 2))
-            .max(size_of::<SplitBlockWorkspace>());
+        (*zc).tmpWkspSize = TMP_WORKSPACE_SIZE;
     }
 
     ZSTD_cwksp_clear(ws);
