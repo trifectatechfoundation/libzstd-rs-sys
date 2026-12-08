@@ -383,14 +383,12 @@ unsafe fn ZSTD_estimateSubBlockSize_literal(
     literals: &[u8],
     huf: &ZSTD_hufCTables_t,
     hufMetadata: &ZSTD_hufCTablesMetadata_t,
-    workspace: *mut core::ffi::c_void,
-    wkspSize: usize,
+    workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
     writeEntropy: bool,
 ) -> usize {
-    let countWksp = workspace as *mut core::ffi::c_uint;
-    let countWkspSize = (HUF_SYMBOLVALUE_MAX as usize + 1) * size_of::<core::ffi::c_uint>();
-    let histWksp = workspace.wrapping_byte_add(countWkspSize);
-    let histWkspSize = wkspSize.saturating_sub(countWkspSize);
+    let (countWksp, histWksp) = workspace
+        .split_first_chunk_mut::<{ HUF_SYMBOLVALUE_MAX as usize + 1 }>()
+        .unwrap();
     let mut maxSymbolValue = u8::MAX;
     let literalSectionHeaderSize = 3; // Use hard coded size of 3 bytes
 
@@ -398,18 +396,11 @@ unsafe fn ZSTD_estimateSubBlockSize_literal(
         SymbolEncodingType::Basic => literals.len(),
         SymbolEncodingType::Rle => 1,
         SymbolEncodingType::Compressed | SymbolEncodingType::Repeat => {
-            if HIST_count_wksp(
-                core::slice::from_raw_parts_mut(countWksp.cast(), HUF_SYMBOLVALUE_MAX as usize + 1),
-                &mut maxSymbolValue,
-                literals,
-                core::slice::from_raw_parts_mut(histWksp.cast(), histWkspSize / size_of::<u32>()),
-            )
-            .is_err()
-            {
+            if HIST_count_wksp(countWksp, &mut maxSymbolValue, literals, histWksp).is_err() {
                 return literals.len();
             };
             // `HIST_count_wksp` has filled every entry of the count table.
-            let count = core::slice::from_raw_parts(countWksp, HUF_SYMBOLVALUE_MAX as usize + 1);
+            let count = core::slice::from_raw_parts(countWksp.as_ptr().cast(), countWksp.len());
             let mut cLitSizeEstimate =
                 HUF_estimateCompressedSize(&huf.CTable, count, maxSymbolValue);
             if writeEntropy {
@@ -545,8 +536,7 @@ unsafe fn ZSTD_estimateSubBlockSize(
         literals,
         &entropy.huf,
         &entropyMetadata.hufMetadata,
-        workspace.as_mut_ptr().cast(),
-        TMP_WORKSPACE_SIZE,
+        workspace,
         writeLitEntropy,
     );
     let estBlockSize = ZSTD_estimateSubBlockSize_sequences(
