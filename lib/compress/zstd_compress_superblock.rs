@@ -16,7 +16,7 @@ use crate::lib::compress::huf_compress::{
 use crate::lib::compress::zstd_compress::{
     SeqDef, SeqStore_t, ZSTD_CCtx, ZSTD_CCtx_params, ZSTD_buildBlockEntropyStats,
     ZSTD_compressedBlockState_t, ZSTD_entropyCTablesMetadata_t, ZSTD_fseCTablesMetadata_t,
-    ZSTD_hufCTablesMetadata_t, TMP_WORKSPACE_SIZE, TMP_WORKSPACE_SIZE_U32,
+    ZSTD_hufCTablesMetadata_t, TMP_WORKSPACE_SIZE_U32,
 };
 use crate::lib::compress::zstd_compress_internal::{
     ZSTD_entropyCTables_t, ZSTD_fseCTables_t, ZSTD_getSequenceLength, ZSTD_hufCTables_t,
@@ -420,20 +420,16 @@ unsafe fn ZSTD_estimateSubBlockSize_symbolType(
     defaultNorm: &[core::ffi::c_short],
     defaultNormLog: u32,
     defaultMax: u8,
-    workspace: *mut core::ffi::c_void,
-    wkspSize: usize,
+    workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
 ) -> usize {
-    let countWksp = workspace as *mut core::ffi::c_uint;
-    let countWkspSize = (MaxSeq + 1) * size_of::<core::ffi::c_uint>();
-    let histWksp = workspace.wrapping_byte_add(countWkspSize);
-    let histWkspSize = wkspSize.saturating_sub(countWkspSize);
+    let (countWksp, histWksp) = workspace.split_first_chunk_mut::<{ MaxSeq + 1 }>().unwrap();
     let mut max = maxCode;
 
     let (_, count) = HIST_countFast_wksp(
-        core::slice::from_raw_parts_mut(countWksp.cast(), usize::from(max) + 1),
+        &mut countWksp[..usize::from(max) + 1],
         &mut max,
         codeTable,
-        core::slice::from_raw_parts_mut(histWksp.cast(), histWkspSize / size_of::<u32>()),
+        histWksp,
     )
     .expect("can't fail");
     let mut cSymbolTypeSizeEstimateInBits = match encodingType {
@@ -487,8 +483,7 @@ unsafe fn ZSTD_estimateSubBlockSize_sequences(
         &OF_defaultNorm,
         OF_defaultNormLog,
         DefaultMaxOff,
-        workspace.as_mut_ptr().cast(),
-        TMP_WORKSPACE_SIZE,
+        workspace,
     ));
     cSeqSizeEstimate = cSeqSizeEstimate.wrapping_add(ZSTD_estimateSubBlockSize_symbolType(
         fseMetadata.llType,
@@ -499,8 +494,7 @@ unsafe fn ZSTD_estimateSubBlockSize_sequences(
         &LL_defaultNorm,
         LL_defaultNormLog,
         MaxLL,
-        workspace.as_mut_ptr().cast(),
-        TMP_WORKSPACE_SIZE,
+        workspace,
     ));
     cSeqSizeEstimate = cSeqSizeEstimate.wrapping_add(ZSTD_estimateSubBlockSize_symbolType(
         fseMetadata.mlType,
@@ -511,8 +505,7 @@ unsafe fn ZSTD_estimateSubBlockSize_sequences(
         &ML_defaultNorm,
         ML_defaultNormLog,
         MaxML,
-        workspace.as_mut_ptr().cast(),
-        TMP_WORKSPACE_SIZE,
+        workspace,
     ));
     if writeEntropy {
         cSeqSizeEstimate = cSeqSizeEstimate.wrapping_add(fseMetadata.fseTablesSize);
