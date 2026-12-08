@@ -433,8 +433,7 @@ fn ZSTD_estimateSubBlockSize_symbolType(
         &mut max,
         codeTable,
         histWksp.first_chunk_mut().unwrap(),
-    )
-    .expect("can't fail");
+    );
     let mut cSymbolTypeSizeEstimateInBits = match encodingType {
         SymbolEncodingType::Basic => {
             // We selected this encoding type, so it must be valid.
