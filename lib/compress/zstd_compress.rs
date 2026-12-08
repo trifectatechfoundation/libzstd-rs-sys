@@ -4714,16 +4714,9 @@ unsafe fn ZSTD_buildBlockEntropyStats_literals(
     workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
     hufFlags: HUF_flags,
 ) -> Result<usize, Error> {
-    let workspace = workspace.as_mut_ptr().cast::<core::ffi::c_void>();
-    let wkspSize = TMP_WORKSPACE_SIZE;
-    let wkspStart = workspace as *mut u8;
-    let wkspEnd = wkspStart.add(wkspSize);
-    let countWkspStart = wkspStart;
-    let countWksp = workspace as *mut core::ffi::c_uint;
-    let countWkspSize =
-        ((HUF_SYMBOLVALUE_MAX + 1) as usize).wrapping_mul(size_of::<core::ffi::c_uint>());
-    let nodeWksp = countWkspStart.add(countWkspSize);
-    let nodeWkspSize = wkspEnd.offset_from_unsigned(nodeWksp);
+    let (countWksp, nodeWksp) = workspace
+        .split_first_chunk_mut::<{ HUF_SYMBOLVALUE_MAX as usize + 1 }>()
+        .unwrap();
     let mut maxSymbolValue = HUF_SYMBOLVALUE_MAX_U8;
     let mut huffLog = LitHufLog;
     let mut repeat = prevHuf.repeatMode;
@@ -4749,12 +4742,10 @@ unsafe fn ZSTD_buildBlockEntropyStats_literals(
 
     // Scan input and build symbol stats
     let (largest, count) = HIST_count_wksp(
-        core::slice::from_raw_parts_mut(countWksp.cast(), HUF_SYMBOLVALUE_MAX as usize + 1),
+        countWksp,
         &mut maxSymbolValue,
         src,
-        core::slice::from_raw_parts_mut(nodeWksp.cast(), nodeWkspSize / size_of::<u32>())
-            .first_chunk_mut()
-            .unwrap(),
+        nodeWksp.first_chunk_mut().unwrap(),
     )?;
     let largest = largest as usize;
     if largest == src.len() {
@@ -4779,20 +4770,23 @@ unsafe fn ZSTD_buildBlockEntropyStats_literals(
         huffLog,
         src.len(),
         maxSymbolValue,
-        nodeWksp as *mut core::ffi::c_void,
-        nodeWkspSize,
+        nodeWksp.as_mut_ptr().cast(),
+        size_of_val(nodeWksp),
         &mut nextHuf.CTable,
         count,
         hufFlags,
     );
-    debug_assert!(nodeWkspSize >= size_of::<HUF_buildCTable_wksp_tables>());
-    debug_assert!(nodeWksp.cast::<HUF_buildCTable_wksp_tables>().is_aligned());
+    debug_assert!(size_of_val(nodeWksp) >= size_of::<HUF_buildCTable_wksp_tables>());
+    debug_assert!(nodeWksp
+        .as_ptr()
+        .cast::<HUF_buildCTable_wksp_tables>()
+        .is_aligned());
     let maxBits = HUF_buildCTable_wksp(
         &mut nextHuf.CTable,
         count,
         maxSymbolValue,
         huffLog,
-        &mut *nodeWksp.cast(),
+        &mut *nodeWksp.as_mut_ptr().cast(),
     )?;
     huffLog = maxBits as u32;
     // Build and write the CTable
@@ -4803,8 +4797,8 @@ unsafe fn ZSTD_buildBlockEntropyStats_literals(
         &nextHuf.CTable,
         maxSymbolValue,
         huffLog,
-        nodeWksp as *mut core::ffi::c_void,
-        nodeWkspSize,
+        nodeWksp.as_mut_ptr().cast(),
+        size_of_val(nodeWksp),
     )?;
     // Check against repeating the previous CTable
     if repeat != HUF_repeat::None {
