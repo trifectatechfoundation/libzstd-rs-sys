@@ -3797,7 +3797,7 @@ pub unsafe fn ZSTD_seqToCodes(seqStorePtr: &SeqStore_t) -> bool {
 /// Modifies `nextEntropy` to have the appropriate values as a side effect.
 /// nbSeq must be greater than 0.
 ///
-/// entropyWkspSize must be of size at least ENTROPY_WORKSPACE_SIZE - (MaxSeq + 1)*sizeof(U32)
+/// `entropyWorkspace` must be of size at least ENTROPY_WORKSPACE_SIZE - (MaxSeq + 1)*sizeof(U32)
 unsafe fn ZSTD_buildSequencesStatistics(
     seqStorePtr: &SeqStore_t,
     nbSeq: usize,
@@ -3806,8 +3806,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     mut dst: &mut [MaybeUninit<u8>],
     strategy: ZSTD_strategy,
     countWorkspace: *mut core::ffi::c_uint,
-    entropyWorkspace: *mut core::ffi::c_void,
-    entropyWkspSize: usize,
+    entropyWorkspace: &mut [MaybeUninit<u32>],
 ) -> Result<ZSTD_symbolEncodingTypeStats_t, Error> {
     let dstCapacity = dst.len();
     // convert length/distances into codes
@@ -3822,10 +3821,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         core::slice::from_raw_parts_mut(countWorkspace.cast(), usize::from(max) + 1),
         &mut max,
         seqStorePtr.llCodes(),
-        core::slice::from_raw_parts_mut(
-            entropyWorkspace.cast(),
-            entropyWkspSize / size_of::<u32>(),
-        ),
+        entropyWorkspace,
     )
     .expect("can't fail");
     let mostFrequent = mostFrequent as usize;
@@ -3855,8 +3851,8 @@ unsafe fn ZSTD_buildSequencesStatistics(
         LL_defaultNormLog,
         MaxLL,
         &prevEntropy.litlengthCTable,
-        entropyWorkspace,
-        entropyWkspSize,
+        entropyWorkspace.as_mut_ptr().cast(),
+        size_of_val(entropyWorkspace),
     )?;
     if stats.LLtype == SymbolEncodingType::Compressed {
         stats.lastCountSize = countSize;
@@ -3869,10 +3865,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         core::slice::from_raw_parts_mut(countWorkspace.cast(), usize::from(max_0) + 1),
         &mut max_0,
         seqStorePtr.ofCodes(),
-        core::slice::from_raw_parts_mut(
-            entropyWorkspace.cast(),
-            entropyWkspSize / size_of::<u32>(),
-        ),
+        entropyWorkspace,
     )
     .expect("can't fail");
     let mostFrequent_0 = mostFrequent_0 as usize;
@@ -3908,8 +3901,8 @@ unsafe fn ZSTD_buildSequencesStatistics(
         OF_defaultNormLog,
         DefaultMaxOff,
         &prevEntropy.offcodeCTable,
-        entropyWorkspace,
-        entropyWkspSize,
+        entropyWorkspace.as_mut_ptr().cast(),
+        size_of_val(entropyWorkspace),
     )?;
     if stats.Offtype == SymbolEncodingType::Compressed {
         stats.lastCountSize = countSize;
@@ -3922,10 +3915,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         core::slice::from_raw_parts_mut(countWorkspace.cast(), usize::from(max_1) + 1),
         &mut max_1,
         seqStorePtr.mlCodes(),
-        core::slice::from_raw_parts_mut(
-            entropyWorkspace.cast(),
-            entropyWkspSize / size_of::<u32>(),
-        ),
+        entropyWorkspace,
     )
     .expect("can't fail");
     let mostFrequent_1 = mostFrequent_1 as usize;
@@ -3955,8 +3945,8 @@ unsafe fn ZSTD_buildSequencesStatistics(
         ML_defaultNormLog,
         MaxML,
         &prevEntropy.matchlengthCTable,
-        entropyWorkspace,
-        entropyWkspSize,
+        entropyWorkspace.as_mut_ptr().cast(),
+        size_of_val(entropyWorkspace),
     )?;
     if stats.MLtype == SymbolEncodingType::Compressed {
         stats.lastCountSize = countSize;
@@ -4053,8 +4043,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
         dst,
         strategy,
         count.as_mut_ptr().cast(),
-        entropyWorkspace.as_mut_ptr().cast(),
-        size_of_val(entropyWorkspace),
+        entropyWorkspace,
     )?;
     seqHead.write(
         ((stats.LLtype as u32) << 6)
@@ -4908,8 +4897,10 @@ unsafe fn ZSTD_buildBlockEntropyStats_sequences(
                 as *mut [MaybeUninit<u8>]),
             strategy,
             countWorkspace,
-            entropyWorkspace as *mut core::ffi::c_void,
-            entropyWorkspaceSize,
+            core::slice::from_raw_parts_mut(
+                entropyWorkspace.cast(),
+                entropyWorkspaceSize / size_of::<u32>(),
+            ),
         )?
     } else {
         ZSTD_buildDummySequencesStatistics(nextEntropy)
