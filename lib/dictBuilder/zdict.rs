@@ -716,11 +716,13 @@ fn ZDICT_insertSortCount(
 /// Rewrite `countLit` to contain a mostly flat but still compressible distribution of literals.
 /// Necessary to avoid generating a non-compressible distribution that [`HUF_writeCTable_wksp`] cannot encode.
 fn ZDICT_flatLit(countLit: &mut [core::ffi::c_uint; 256]) {
-    countLit.fill(2);
-
-    countLit[0] = 4;
-    countLit[253] = 1;
-    countLit[254] = 1;
+    *countLit = const {
+        let mut counts = [2; 256];
+        counts[0] = 4;
+        counts[253] = 1;
+        counts[254] = 1;
+        counts
+    };
 }
 
 const OFFCODE_MAX: u8 = 30; // only applicable to first block
@@ -785,10 +787,10 @@ unsafe fn analyze_entropy_internal(
     let mut matchLengthNCount = [0i16; MaxML as usize + 1];
     let mut litLengthNCount = [0i16; MaxLL as usize + 1];
 
-    let mut countLit = [1u32; 256]; // any character must be described
-    let mut offcodeCount = [1u32; OFFCODE_MAX as usize + 1];
-    let mut matchLengthCount = [1u32; MaxML as usize + 1];
-    let mut litLengthCount = [1u32; MaxLL as usize + 1];
+    let mut countLit = const { [1u32; 256] }; // any character must be described
+    let mut offcodeCount = const { [1u32; OFFCODE_MAX as usize + 1] };
+    let mut matchLengthCount = const { [1u32; MaxML as usize + 1] };
+    let mut litLengthCount = const { [1u32; MaxLL as usize + 1] };
 
     let mut repOffset = [0; MAXREPOFFSET];
     repOffset[1] = 1;

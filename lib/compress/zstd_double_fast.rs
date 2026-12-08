@@ -140,7 +140,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_noDict_generic<const MLS: u32>(
     // Array of ~random data, should have low probability of matching data.
     // We load from here instead of from tables if matchl0/matchl1 are
     // invalid indices. Used to avoid unpredictable branches.
-    let dummy: [u8; 10] = [0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0xe2, 0xb4];
+    static DUMMY: [u8; 10] = [0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0xe2, 0xb4];
 
     // init
     ip = ip.add(usize::from(ip == prefixLowest));
@@ -214,7 +214,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_noDict_generic<const MLS: u32>(
                 core::hint::select_unpredictable(
                     idxl0 >= prefixLowestIndex,
                     matchl0,
-                    dummy.as_ptr(),
+                    DUMMY.as_ptr(),
                 )
             };
             // check prefix long match
@@ -240,7 +240,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_noDict_generic<const MLS: u32>(
                     core::hint::select_unpredictable(
                         idxs0 >= prefixLowestIndex,
                         matchs0,
-                        dummy.as_ptr(),
+                        DUMMY.as_ptr(),
                     )
                 };
 
