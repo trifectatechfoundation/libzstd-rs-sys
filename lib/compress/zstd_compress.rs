@@ -6313,7 +6313,7 @@ fn ZSTD_dictNCountRepeat(
 
 pub unsafe fn ZSTD_loadCEntropy(
     bs: *mut ZSTD_compressedBlockState_t,
-    workspace: *mut core::ffi::c_void,
+    workspace: &mut [MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32],
     dict: &[u8],
 ) -> Result<usize, Error> {
     let mut offcodeNCount: [core::ffi::c_short; 32] = [0; 32];
@@ -6356,8 +6356,8 @@ pub unsafe fn ZSTD_loadCEntropy(
         &offcodeNCount,
         31,
         offcodeLog,
-        workspace,
-        (8 << 10) + 512,
+        workspace.as_mut_ptr().cast(),
+        size_of_val(workspace),
     )
     .map_err(|_| Error::dictionary_corrupted)?;
     // Defer checking offcodeMaxValue because we need to know the size of the dictionary content
@@ -6381,8 +6381,8 @@ pub unsafe fn ZSTD_loadCEntropy(
         &matchlengthNCount,
         matchlengthMaxValue,
         matchlengthLog,
-        workspace,
-        (8 << 10) + 512,
+        workspace.as_mut_ptr().cast(),
+        size_of_val(workspace),
     )
     .map_err(|_| Error::dictionary_corrupted)?;
     (*bs).entropy.fse.matchlength_repeatMode =
@@ -6407,8 +6407,8 @@ pub unsafe fn ZSTD_loadCEntropy(
         &litlengthNCount,
         litlengthMaxValue,
         litlengthLog,
-        workspace,
-        (8 << 10) + 512,
+        workspace.as_mut_ptr().cast(),
+        size_of_val(workspace),
     )
     .map_err(|_| Error::dictionary_corrupted)?;
     (*bs).entropy.fse.litlength_repeatMode =
@@ -6473,7 +6473,7 @@ unsafe fn ZSTD_loadZstdDictionary(
         MEM_readLE32(dictPtr.add(4) as *const core::ffi::c_void)
     }) as usize;
     let dict = core::slice::from_raw_parts(dictPtr, dictSize);
-    let eSize = ZSTD_loadCEntropy(bs, workspace.as_mut_ptr().cast(), dict)?;
+    let eSize = ZSTD_loadCEntropy(bs, workspace, dict)?;
     dictPtr = dictPtr.add(eSize);
 
     let dictContentSize = dictEnd.offset_from_unsigned(dictPtr);
