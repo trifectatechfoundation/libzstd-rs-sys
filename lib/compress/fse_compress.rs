@@ -536,8 +536,7 @@ unsafe fn FSE_flushBits<const FAST: bool>(bitC: &mut BIT_CStream_t) {
 
 #[inline(always)]
 unsafe fn FSE_compress_usingCTable_generic<const FAST: bool>(
-    dst: *mut core::ffi::c_void,
-    dstSize: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     ct: &[FSE_CTable],
 ) -> usize {
@@ -546,7 +545,7 @@ unsafe fn FSE_compress_usingCTable_generic<const FAST: bool>(
         return 0;
     }
 
-    let Ok(mut bitC) = BIT_CStream_t::new(dst, dstSize) else {
+    let Ok(mut bitC) = BIT_CStream_t::new(dst.as_mut_ptr().cast(), dst.len()) else {
         return 0; // not enough space available to write a bitstream
     };
 
@@ -618,8 +617,8 @@ pub(crate) unsafe fn FSE_compress_usingCTable(
     let fast = dst.len() >= src.len() + (src.len() >> 7) + 4 + size_of::<usize>();
 
     if fast {
-        FSE_compress_usingCTable_generic::<true>(dst.as_mut_ptr().cast(), dst.len(), src, ct)
+        FSE_compress_usingCTable_generic::<true>(dst, src, ct)
     } else {
-        FSE_compress_usingCTable_generic::<false>(dst.as_mut_ptr().cast(), dst.len(), src, ct)
+        FSE_compress_usingCTable_generic::<false>(dst, src, ct)
     }
 }
