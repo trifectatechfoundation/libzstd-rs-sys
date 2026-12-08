@@ -5109,8 +5109,7 @@ unsafe fn ZSTD_estimateBlockSize(
     mlCodeTable: &[u8],
     entropy: &ZSTD_entropyCTables_t,
     entropyMetadata: &ZSTD_entropyCTablesMetadata_t,
-    workspace: *mut core::ffi::c_void,
-    wkspSize: usize,
+    workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
     writeLitEntropy: bool,
     writeSeqEntropy: bool,
 ) -> usize {
@@ -5118,8 +5117,8 @@ unsafe fn ZSTD_estimateBlockSize(
         literals,
         &entropy.huf,
         &entropyMetadata.hufMetadata,
-        workspace,
-        wkspSize,
+        workspace.as_mut_ptr().cast(),
+        TMP_WORKSPACE_SIZE,
         writeLitEntropy,
     );
     let seqSize = ZSTD_estimateBlockSize_sequences(
@@ -5128,8 +5127,8 @@ unsafe fn ZSTD_estimateBlockSize(
         mlCodeTable,
         &entropy.fse,
         &entropyMetadata.fseMetadata,
-        workspace,
-        wkspSize,
+        workspace.as_mut_ptr().cast(),
+        TMP_WORKSPACE_SIZE,
         writeSeqEntropy,
     );
     seqSize
@@ -5167,8 +5166,9 @@ unsafe fn ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(
         seqStore.mlCodes(),
         &(*(*zc).blockState.nextCBlock).entropy,
         entropyMetadata,
-        (*zc).tmpWorkspace,
-        TMP_WORKSPACE_SIZE,
+        &mut *(*zc)
+            .tmpWorkspace
+            .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
         entropyMetadata.hufMetadata.hType == SymbolEncodingType::Compressed,
         true,
     ))
