@@ -1206,12 +1206,11 @@ unsafe fn HUF_compress1X_usingCTable_internal_bmi2(
 }
 
 unsafe fn HUF_compress1X_usingCTable_internal_default(
-    dst: *mut c_void,
-    dstSize: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     CTable: &CTable,
 ) -> Result<usize, Error> {
-    HUF_compress1X_usingCTable_internal_body(dst, dstSize, src, CTable)
+    HUF_compress1X_usingCTable_internal_body(dst.as_mut_ptr().cast(), dst.len(), src, CTable)
 }
 
 unsafe fn HUF_compress1X_usingCTable_internal(
@@ -1223,7 +1222,7 @@ unsafe fn HUF_compress1X_usingCTable_internal(
     if flags.contains(HUF_flags::BMI2) {
         return HUF_compress1X_usingCTable_internal_bmi2(dst, src, CTable);
     }
-    HUF_compress1X_usingCTable_internal_default(dst.as_mut_ptr().cast(), dst.len(), src, CTable)
+    HUF_compress1X_usingCTable_internal_default(dst, src, CTable)
 }
 
 pub unsafe fn HUF_compress1X_usingCTable(
