@@ -3818,7 +3818,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
 
     // build CTable for Literal Lengths
     let mut max = MaxLL;
-    let mostFrequent = HIST_countFast_wksp(
+    let (mostFrequent, count) = HIST_countFast_wksp(
         core::slice::from_raw_parts_mut(countWorkspace.cast(), usize::from(max) + 1),
         &mut max,
         seqStorePtr.llCodes(),
@@ -3827,9 +3827,8 @@ unsafe fn ZSTD_buildSequencesStatistics(
             entropyWkspSize / size_of::<u32>(),
         ),
     )
-    .expect("can't fail") as usize;
-    // `HIST_countFast_wksp` has filled every entry of the count table up to `max`.
-    let count = core::slice::from_raw_parts_mut(countWorkspace, usize::from(max) + 1);
+    .expect("can't fail");
+    let mostFrequent = mostFrequent as usize;
     nextEntropy.litlength_repeatMode = prevEntropy.litlength_repeatMode;
     stats.LLtype = ZSTD_selectEncodingType(
         &mut nextEntropy.litlength_repeatMode,
@@ -3866,7 +3865,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
 
     // build CTable for Offsets
     let mut max_0 = MaxOff;
-    let mostFrequent_0 = HIST_countFast_wksp(
+    let (mostFrequent_0, count) = HIST_countFast_wksp(
         core::slice::from_raw_parts_mut(countWorkspace.cast(), usize::from(max_0) + 1),
         &mut max_0,
         seqStorePtr.ofCodes(),
@@ -3875,9 +3874,8 @@ unsafe fn ZSTD_buildSequencesStatistics(
             entropyWkspSize / size_of::<u32>(),
         ),
     )
-    .expect("can't fail") as usize;
-    // `HIST_countFast_wksp` has filled every entry of the count table up to `max_0`.
-    let count = core::slice::from_raw_parts_mut(countWorkspace, usize::from(max_0) + 1);
+    .expect("can't fail");
+    let mostFrequent_0 = mostFrequent_0 as usize;
     // We can only use the basic table if max <= DefaultMaxOff, otherwise the offsets are too large
     let defaultPolicy = if max_0 <= DefaultMaxOff {
         DefaultPolicy::Allowed
@@ -3920,7 +3918,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
 
     // build CTable for MatchLengths
     let mut max_1 = MaxML;
-    let mostFrequent_1 = HIST_countFast_wksp(
+    let (mostFrequent_1, count) = HIST_countFast_wksp(
         core::slice::from_raw_parts_mut(countWorkspace.cast(), usize::from(max_1) + 1),
         &mut max_1,
         seqStorePtr.mlCodes(),
@@ -3929,9 +3927,8 @@ unsafe fn ZSTD_buildSequencesStatistics(
             entropyWkspSize / size_of::<u32>(),
         ),
     )
-    .expect("can't fail") as usize;
-    // `HIST_countFast_wksp` has filled every entry of the count table up to `max_1`.
-    let count = core::slice::from_raw_parts_mut(countWorkspace, usize::from(max_1) + 1);
+    .expect("can't fail");
+    let mostFrequent_1 = mostFrequent_1 as usize;
     nextEntropy.matchlength_repeatMode = prevEntropy.matchlength_repeatMode;
     stats.MLtype = ZSTD_selectEncodingType(
         &mut nextEntropy.matchlength_repeatMode,
@@ -5040,15 +5037,13 @@ unsafe fn ZSTD_estimateBlockSize_symbolType(
     let histWkspSize = wkspSize.saturating_sub(countWkspSize);
     let mut max = maxCode;
 
-    HIST_countFast_wksp(
+    let (_, count) = HIST_countFast_wksp(
         core::slice::from_raw_parts_mut(countWksp.cast(), usize::from(max) + 1),
         &mut max,
         codeTable,
         core::slice::from_raw_parts_mut(histWksp.cast(), histWkspSize / size_of::<u32>()),
     )
     .expect("can't fail");
-    // `HIST_countFast_wksp` has filled every entry of the count table up to `max`.
-    let count = core::slice::from_raw_parts(countWksp, usize::from(max) + 1);
     let mut cSymbolTypeSizeEstimateInBits = match encodingType {
         SymbolEncodingType::Basic => {
             // We selected this encoding type, so it must be valid.

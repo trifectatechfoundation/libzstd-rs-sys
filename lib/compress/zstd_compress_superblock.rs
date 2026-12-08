@@ -438,15 +438,13 @@ unsafe fn ZSTD_estimateSubBlockSize_symbolType(
     let histWkspSize = wkspSize.saturating_sub(countWkspSize);
     let mut max = maxCode;
 
-    HIST_countFast_wksp(
+    let (_, count) = HIST_countFast_wksp(
         core::slice::from_raw_parts_mut(countWksp.cast(), usize::from(max) + 1),
         &mut max,
         codeTable,
         core::slice::from_raw_parts_mut(histWksp.cast(), histWkspSize / size_of::<u32>()),
     )
     .expect("can't fail");
-    // `HIST_countFast_wksp` has filled every entry of the count table up to `max`.
-    let count = core::slice::from_raw_parts(countWksp, usize::from(max) + 1);
     let mut cSymbolTypeSizeEstimateInBits = match encodingType {
         SymbolEncodingType::Basic => {
             // We selected this encoding type, so it must be valid.
