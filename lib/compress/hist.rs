@@ -235,9 +235,8 @@ pub fn HIST_countFast(
     maxSymbolValuePtr: &mut u8,
     source: &[u8],
 ) -> core::ffi::c_uint {
-    // zeroed, as `HIST_countFast_wksp_array` requires
-    let mut tmpCounters: [core::ffi::c_uint; HIST_WKSP_SIZE_U32] = [0; HIST_WKSP_SIZE_U32];
-    HIST_countFast_wksp_array(count, maxSymbolValuePtr, source, &mut tmpCounters).0
+    let mut tmpCounters = [MaybeUninit::uninit(); HIST_WKSP_SIZE_U32];
+    HIST_countFast_wksp(count, maxSymbolValuePtr, source, &mut tmpCounters).0
 }
 
 pub fn HIST_count(
@@ -245,8 +244,6 @@ pub fn HIST_count(
     maxSymbolValuePtr: &mut u8,
     src: &[u8],
 ) -> Result<core::ffi::c_uint, Error> {
-    // zeroed, as `HIST_count_wksp_array` requires
-    let mut tmpCounters: [core::ffi::c_uint; HIST_WKSP_SIZE_U32] = [0; HIST_WKSP_SIZE_U32];
-    HIST_count_wksp_array(count, maxSymbolValuePtr, src, &mut tmpCounters)
-        .map(|(largest, _)| largest)
+    let mut tmpCounters = [MaybeUninit::uninit(); HIST_WKSP_SIZE_U32];
+    HIST_count_wksp(count, maxSymbolValuePtr, src, &mut tmpCounters).map(|(largest, _)| largest)
 }
