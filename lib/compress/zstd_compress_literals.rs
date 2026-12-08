@@ -66,44 +66,38 @@ fn allBytesIdentical(src: &[u8]) -> bool {
     }
 }
 
-pub unsafe fn ZSTD_compressRleLiteralsBlock(
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+pub fn ZSTD_compressRleLiteralsBlock(
+    dst: &mut [MaybeUninit<u8>],
     src: &[u8],
 ) -> Result<usize, Error> {
-    let ostart = dst as *mut u8;
     let flSize = 1 + usize::from(src.len() > 31) + usize::from(src.len() > 4095);
 
-    assert!(dstCapacity >= 4);
+    assert!(dst.len() >= 4);
     assert!(allBytesIdentical(src));
 
     match flSize {
         1 => {
             // 2 - 1 - 5
-            *ostart = (SymbolEncodingType::Rle as usize).wrapping_add(src.len() << 3) as u8;
+            dst[0].write((SymbolEncodingType::Rle as usize).wrapping_add(src.len() << 3) as u8);
         }
         2 => {
             // 2 - 2 - 12
-            MEM_writeLE16(
-                ostart as *mut core::ffi::c_void,
-                (SymbolEncodingType::Rle as usize)
-                    .wrapping_add(1 << 2)
-                    .wrapping_add(src.len() << 4) as u16,
-            );
+            let lh = (SymbolEncodingType::Rle as usize)
+                .wrapping_add(1 << 2)
+                .wrapping_add(src.len() << 4) as u16;
+            dst[..2].write_copy_of_slice(&lh.to_le_bytes());
         }
         3 => {
             // 2 - 2 - 20
-            MEM_writeLE32(
-                ostart as *mut core::ffi::c_void,
-                (SymbolEncodingType::Rle as usize)
-                    .wrapping_add(3 << 2)
-                    .wrapping_add(src.len() << 4) as u32,
-            );
+            let lh = (SymbolEncodingType::Rle as usize)
+                .wrapping_add(3 << 2)
+                .wrapping_add(src.len() << 4) as u32;
+            dst[..4].write_copy_of_slice(&lh.to_le_bytes());
         }
         _ => {} // not necessary : flSize is {1,2,3}
     }
 
-    *ostart.add(flSize) = src[0];
+    dst[flSize].write(src[0]);
     Ok(flSize + 1)
 }
 
@@ -208,7 +202,7 @@ pub unsafe fn ZSTD_compressLiterals(
     // Therefore, in such a case, actively check that all bytes are identical.
     if cLitSize == 1 && (src.len() >= 8 || allBytesIdentical(src)) {
         core::ptr::copy_nonoverlapping(prevHuf, nextHuf, 1);
-        return ZSTD_compressRleLiteralsBlock(dst.as_mut_ptr().cast(), dst.len(), src);
+        return ZSTD_compressRleLiteralsBlock(dst, src);
     }
 
     if hType == SymbolEncodingType::Compressed {

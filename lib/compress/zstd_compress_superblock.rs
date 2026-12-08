@@ -83,7 +83,7 @@ unsafe fn ZSTD_compressSubBlock_literal(
     if literals.is_empty() || hufMetadata.hType == SymbolEncodingType::Basic {
         return ZSTD_noCompressLiterals(dst, literals);
     } else if hufMetadata.hType == SymbolEncodingType::Rle {
-        return ZSTD_compressRleLiteralsBlock(dst.as_mut_ptr().cast(), dst.len(), literals);
+        return ZSTD_compressRleLiteralsBlock(dst, literals);
     }
 
     let Some((lh, mut body)) = dst.split_at_mut_checked(lhSize) else {
