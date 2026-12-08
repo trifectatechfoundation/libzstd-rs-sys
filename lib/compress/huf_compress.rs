@@ -10,6 +10,7 @@ use crate::lib::common::huf::{
     CTable, HUF_CElt, HUF_CTableHeader, HUF_flags, HUF_repeat, SymbolTable, HUF_BLOCKSIZE_MAX,
     HUF_CTABLEBOUND, HUF_CTABLE_WORKSPACE_SIZE, HUF_SYMBOLVALUE_MAX, HUF_SYMBOLVALUE_MAX_U8,
     HUF_TABLELOG_ABSOLUTEMAX, HUF_TABLELOG_DEFAULT, HUF_TABLELOG_MAX, HUF_WORKSPACE_SIZE,
+    HUF_WORKSPACE_SIZE_U32,
 };
 use crate::lib::common::mem::{MEM_32bits, MEM_writeLE16, MEM_writeLEST};
 use crate::lib::compress::fse_compress::{
@@ -1487,7 +1488,7 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
     src: &[u8],
     maxSymbolValue: c_uint,
     mut huffLog: c_uint,
-    workSpace: &mut [MaybeUninit<u32>],
+    workSpace: &mut [MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32],
     oldHufTable: &mut CTable,
     repeat: &mut HUF_repeat,
     flags: HUF_flags,
