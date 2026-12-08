@@ -4788,7 +4788,7 @@ unsafe fn ZSTD_buildBlockEntropyStats_literals(
         huffLog,
         &mut *nodeWksp.as_mut_ptr().cast(),
     )?;
-    huffLog = maxBits as u32;
+    huffLog = maxBits;
     // Build and write the CTable
     let newCSize = HUF_estimateCompressedSize(&nextHuf.CTable, count, maxSymbolValue);
     let hSize = HUF_writeCTable_wksp(
