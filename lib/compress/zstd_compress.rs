@@ -4718,10 +4718,11 @@ unsafe fn ZSTD_buildBlockEntropyStats_literals(
     nextHuf: &mut ZSTD_hufCTables_t,
     hufMetadata: &mut ZSTD_hufCTablesMetadata_t,
     literalsCompressionIsDisabled: bool,
-    workspace: *mut core::ffi::c_void,
-    wkspSize: usize,
+    workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
     hufFlags: HUF_flags,
 ) -> Result<usize, Error> {
+    let workspace = workspace.as_mut_ptr().cast::<core::ffi::c_void>();
+    let wkspSize = TMP_WORKSPACE_SIZE;
     let wkspStart = workspace as *mut u8;
     let wkspEnd = wkspStart.add(wkspSize);
     let countWkspStart = wkspStart;
@@ -4920,8 +4921,7 @@ pub unsafe fn ZSTD_buildBlockEntropyStats(
         &mut nextEntropy.huf,
         &mut entropyMetadata.hufMetadata,
         cctxParams.literals_compression_is_disabled(),
-        workspace.as_mut_ptr().cast(),
-        TMP_WORKSPACE_SIZE,
+        workspace,
         hufFlags,
     )?;
 
