@@ -80,15 +80,13 @@ const _: () = assert!(size_of::<HUF_CompressWeightsWksp>().is_multiple_of(size_o
 /// The use case needs much less stack memory.
 /// Note : all elements within weightTable are supposed to be <= [`HUF_TABLELOG_MAX`].
 unsafe fn HUF_compressWeights(
-    dst: *mut c_void,
-    dstSize: usize,
+    dst: &mut [MaybeUninit<u8>],
     weightTable: &[u8; HUF_SYMBOLVALUE_MAX as usize],
     wtSize: usize,
     workspace: &mut [MaybeUninit<u32>; HUF_COMPRESS_WEIGHTS_WKSP_SIZE_U32],
 ) -> Result<usize, Error> {
-    let ostart = dst as *mut u8;
-    let mut op = ostart;
-    let oend = ostart.add(dstSize);
+    let dstSize = dst.len();
+    let mut op = dst;
 
     let mut maxSymbolValue = HUF_TABLELOG_MAX as u8;
     let mut tableLog = MAX_FSE_TABLELOG_FOR_HUFF_HEADER as u32;
@@ -129,16 +127,8 @@ unsafe fn HUF_compressWeights(
 
     /* Write table description header */
     {
-        let hSize = FSE_writeNCount(
-            core::slice::from_raw_parts_mut(
-                op.cast::<MaybeUninit<u8>>(),
-                oend.offset_from_unsigned(op),
-            ),
-            &(*wksp).norm,
-            maxSymbolValue,
-            tableLog,
-        )?;
-        op = op.add(hSize);
+        let hSize = FSE_writeNCount(op, &(*wksp).norm, maxSymbolValue, tableLog)?;
+        op = &mut op[hSize..];
     }
 
     /* Compress */
@@ -152,8 +142,8 @@ unsafe fn HUF_compressWeights(
     )?;
     {
         let cSize = FSE_compress_usingCTable(
-            op as *mut c_void,
-            oend.offset_from_unsigned(op),
+            op.as_mut_ptr().cast(),
+            op.len(),
             &weightTable[..wtSize],
             &(*wksp).CTable,
         );
@@ -163,9 +153,9 @@ unsafe fn HUF_compressWeights(
         if cSize == 0 {
             return Ok(0); /* not enough space for compressed data */
         }
-        op = op.add(cSize);
+        op = &mut op[cSize..];
     }
-    Ok(op.offset_from_unsigned(ostart))
+    Ok(dstSize - op.len())
 }
 
 impl HUF_CElt {
@@ -258,8 +248,7 @@ pub unsafe fn HUF_writeCTable_wksp(
     }
     {
         let hSize = HUF_compressWeights(
-            dst[1..].as_mut_ptr().cast(),
-            dst.len() - 1,
+            &mut dst[1..],
             &(*wksp).huffWeight,
             maxSymbolValue,
             &mut *(&raw mut (*wksp).wksp).cast(),
