@@ -460,7 +460,7 @@ fn ZSTD_estimateSubBlockSize_symbolType(
     cSymbolTypeSizeEstimateInBits / 8
 }
 
-unsafe fn ZSTD_estimateSubBlockSize_sequences(
+fn ZSTD_estimateSubBlockSize_sequences(
     ofCodeTable: &[u8],
     llCodeTable: &[u8],
     mlCodeTable: &[u8],
