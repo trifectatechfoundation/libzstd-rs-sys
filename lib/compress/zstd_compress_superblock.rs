@@ -101,13 +101,7 @@ unsafe fn ZSTD_compressSubBlock_literal(
 
     let flags = HUF_flags::empty().with(HUF_flags::BMI2, bmi2);
     let cSize = if singleStream {
-        HUF_compress1X_usingCTable(
-            body.as_mut_ptr().cast(),
-            body.len(),
-            literals,
-            hufTable,
-            flags,
-        )
+        HUF_compress1X_usingCTable(body, literals, hufTable, flags)
     } else {
         HUF_compress4X_usingCTable(
             body.as_mut_ptr().cast(),

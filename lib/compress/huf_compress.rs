@@ -1229,13 +1229,12 @@ unsafe fn HUF_compress1X_usingCTable_internal(
 }
 
 pub unsafe fn HUF_compress1X_usingCTable(
-    dst: *mut c_void,
-    dstSize: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     CTable: &CTable,
     flags: HUF_flags,
 ) -> Result<usize, Error> {
-    HUF_compress1X_usingCTable_internal(dst, dstSize, src, CTable, flags)
+    HUF_compress1X_usingCTable_internal(dst.as_mut_ptr().cast(), dst.len(), src, CTable, flags)
 }
 
 unsafe fn HUF_compress4X_usingCTable_internal(
