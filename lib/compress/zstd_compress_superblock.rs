@@ -267,8 +267,7 @@ unsafe fn ZSTD_compressSubBlock_sequences(
     }
 
     let bitstreamSize = ZSTD_encodeSequences(
-        dst.as_mut_ptr().cast(),
-        dst.len(),
+        dst,
         &fseTables.matchlengthCTable,
         mlCode,
         &fseTables.offcodeCTable,

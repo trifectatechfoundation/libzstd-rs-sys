@@ -4033,8 +4033,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
     let longOffsets = stats.longOffsets;
 
     let bitstreamSize = ZSTD_encodeSequences(
-        dst.as_mut_ptr().cast(),
-        dst.len(),
+        dst,
         &nextEntropy.fse.matchlengthCTable,
         seqStorePtr.mlCodes(),
         &nextEntropy.fse.offcodeCTable,
