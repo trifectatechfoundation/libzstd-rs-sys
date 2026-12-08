@@ -111,7 +111,7 @@ fuzz_target!(|input: HufRoundTripInput| {
     table_log = adjust_table_log(table_log as usize, max_symbol as usize) as u32;
 
     // Step 3: Allocate buffers
-    let mut workspace = vec![0u8; HUF_WORKSPACE_SIZE];
+    let mut workspace = vec![MaybeUninit::<u32>::uninit(); HUF_WORKSPACE_SIZE / 4];
     let mut r_buf = vec![0u8; size];
     let mut c_buf = vec![0u8; cbuf_size];
 
@@ -136,8 +136,7 @@ fuzz_target!(|input: HufRoundTripInput| {
             table_log,
             size,
             max_symbol,
-            workspace.as_mut_ptr().cast(),
-            HUF_WORKSPACE_SIZE,
+            workspace.first_chunk_mut().unwrap(),
             &mut ct,
             &count,
             flags,
