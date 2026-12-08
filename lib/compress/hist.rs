@@ -178,7 +178,8 @@ pub fn HIST_count_wksp<'a>(
     ))
 }
 
-/// fast variant (unsafe : won't check if src contains values beyond count[] limit)
+/// Fast variant: does not check that `source` only contains symbols up to
+/// `*maxSymbolValuePtr`, and panics if it does not.
 pub fn HIST_countFast(
     count: &mut [MaybeUninit<core::ffi::c_uint>],
     maxSymbolValuePtr: &mut u8,
