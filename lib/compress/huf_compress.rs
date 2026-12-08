@@ -141,12 +141,7 @@ unsafe fn HUF_compressWeights(
         size_of::<[u32; 41]>(),
     )?;
     {
-        let cSize = FSE_compress_usingCTable(
-            op.as_mut_ptr().cast(),
-            op.len(),
-            &weightTable[..wtSize],
-            &(*wksp).CTable,
-        );
+        let cSize = FSE_compress_usingCTable(op, &weightTable[..wtSize], &(*wksp).CTable);
         if let Some(err) = Error::from_error_code(cSize) {
             return Err(err);
         }

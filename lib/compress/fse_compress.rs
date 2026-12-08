@@ -611,16 +611,15 @@ unsafe fn FSE_compress_usingCTable_generic<const FAST: bool>(
 }
 
 pub(crate) unsafe fn FSE_compress_usingCTable(
-    dst: *mut core::ffi::c_void,
-    dstSize: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     ct: &[FSE_CTable],
 ) -> usize {
-    let fast = dstSize >= src.len() + (src.len() >> 7) + 4 + size_of::<usize>();
+    let fast = dst.len() >= src.len() + (src.len() >> 7) + 4 + size_of::<usize>();
 
     if fast {
-        FSE_compress_usingCTable_generic::<true>(dst, dstSize, src, ct)
+        FSE_compress_usingCTable_generic::<true>(dst.as_mut_ptr().cast(), dst.len(), src, ct)
     } else {
-        FSE_compress_usingCTable_generic::<false>(dst, dstSize, src, ct)
+        FSE_compress_usingCTable_generic::<false>(dst.as_mut_ptr().cast(), dst.len(), src, ct)
     }
 }
