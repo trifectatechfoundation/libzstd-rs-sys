@@ -6462,7 +6462,7 @@ unsafe fn ZSTD_loadZstdDictionary(
     dictSize: usize,
     dtlm: DictTableLoadMethod,
     tfp: TableFillPurpose,
-    workspace: *mut core::ffi::c_void,
+    workspace: &mut [MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32],
 ) -> Result<usize, Error> {
     let mut dictPtr = dict as *const u8;
     let dictEnd = dictPtr.add(dictSize);
@@ -6473,7 +6473,7 @@ unsafe fn ZSTD_loadZstdDictionary(
         MEM_readLE32(dictPtr.add(4) as *const core::ffi::c_void)
     }) as usize;
     let dict = core::slice::from_raw_parts(dictPtr, dictSize);
-    let eSize = ZSTD_loadCEntropy(bs, workspace, dict)?;
+    let eSize = ZSTD_loadCEntropy(bs, workspace.as_mut_ptr().cast(), dict)?;
     dictPtr = dictPtr.add(eSize);
 
     let dictContentSize = dictEnd.offset_from_unsigned(dictPtr);
@@ -6533,17 +6533,7 @@ unsafe fn ZSTD_compress_insertDictionary(
     }
 
     // dict as full zstd dictionary
-    ZSTD_loadZstdDictionary(
-        bs,
-        ms,
-        ws,
-        params,
-        dict,
-        dictSize,
-        dtlm,
-        tfp,
-        workspace.as_mut_ptr().cast(),
-    )
+    ZSTD_loadZstdDictionary(bs, ms, ws, params, dict, dictSize, dtlm, tfp, workspace)
 }
 
 pub const ZSTD_USE_CDICT_PARAMS_SRCSIZE_CUTOFF: u64 = 128 * (1 << 10);
