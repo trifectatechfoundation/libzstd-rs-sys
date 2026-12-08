@@ -3794,7 +3794,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     mut dst: &mut [MaybeUninit<u8>],
     strategy: ZSTD_strategy,
     countWorkspace: &mut [MaybeUninit<core::ffi::c_uint>; MaxSeq + 1],
-    entropyWorkspace: &mut [MaybeUninit<u32>],
+    entropyWorkspace: &mut [MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32],
 ) -> Result<ZSTD_symbolEncodingTypeStats_t, Error> {
     let dstCapacity = dst.len();
     // convert length/distances into codes
@@ -4027,7 +4027,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
         dst,
         strategy,
         count,
-        entropyWorkspace,
+        entropyWorkspace.first_chunk_mut().unwrap(),
     )?;
     seqHead.write(
         ((stats.LLtype as u32) << 6)
@@ -4877,7 +4877,7 @@ unsafe fn ZSTD_buildBlockEntropyStats_sequences(
                 as *mut [MaybeUninit<u8>]),
             strategy,
             countWorkspace,
-            entropyWorkspace,
+            entropyWorkspace.first_chunk_mut().unwrap(),
         )?
     } else {
         ZSTD_buildDummySequencesStatistics(nextEntropy)
