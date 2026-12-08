@@ -81,7 +81,7 @@ unsafe fn ZSTD_compressSubBlock_literal(
 
     *entropyWritten = false;
     if literals.is_empty() || hufMetadata.hType == SymbolEncodingType::Basic {
-        return ZSTD_noCompressLiterals(dst.as_mut_ptr().cast(), dst.len(), literals);
+        return ZSTD_noCompressLiterals(dst, literals);
     } else if hufMetadata.hType == SymbolEncodingType::Rle {
         return ZSTD_compressRleLiteralsBlock(dst.as_mut_ptr().cast(), dst.len(), literals);
     }
@@ -124,11 +124,11 @@ unsafe fn ZSTD_compressSubBlock_literal(
     cLitSize = cLitSize.wrapping_add(cSize);
     // If we expand and we aren't writing a header then emit uncompressed.
     if !writeEntropy && cLitSize >= literals.len() {
-        return ZSTD_noCompressLiterals(dst.as_mut_ptr().cast(), dst.len(), literals);
+        return ZSTD_noCompressLiterals(dst, literals);
     }
     // If we are writing headers then allow expansion that doesn't change our header size.
     if lhSize < 3 + usize::from(cLitSize >= (1 << 10)) + usize::from(cLitSize >= (16 * (1 << 10))) {
-        return ZSTD_noCompressLiterals(dst.as_mut_ptr().cast(), dst.len(), literals);
+        return ZSTD_noCompressLiterals(dst, literals);
     }
 
     // Build header
