@@ -106,7 +106,8 @@ unsafe fn HUF_compressWeights(
             &mut *(&raw mut (*wksp).count).cast::<[MaybeUninit<c_uint>; HUF_TABLELOG_MAX + 1]>(),
             &mut maxSymbolValue,
             &weightTable[..wtSize],
-        ); /* never fails */
+        )
+        .0; /* never fails */
 
         if maxCount as usize == wtSize {
             return Ok(1); /* only a single symbol in src : rle */
@@ -1570,7 +1571,8 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
                 .cast::<[MaybeUninit<c_uint>; HUF_SYMBOLVALUE_MAX as usize + 1]>(),
             &mut maxSymbolValueBegin,
             &src[..SUSPECT_INCOMPRESSIBLE_SAMPLE_SIZE],
-        ) as usize;
+        )
+        .0 as usize;
         if let Some(err) = Error::from_error_code(largestBegin) {
             return Err(err);
         }
@@ -1581,7 +1583,8 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
                 .cast::<[MaybeUninit<c_uint>; HUF_SYMBOLVALUE_MAX as usize + 1]>(),
             &mut maxSymbolValueEnd,
             &src[src.len() - SUSPECT_INCOMPRESSIBLE_SAMPLE_SIZE..],
-        ) as usize;
+        )
+        .0 as usize;
         if let Some(err) = Error::from_error_code(largestEnd) {
             return Err(err);
         }
