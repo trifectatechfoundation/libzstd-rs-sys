@@ -1483,8 +1483,7 @@ pub unsafe fn HUF_optimalTableLog(
 
 /// `workSpace` occupies the same space as a table of HUF_WORKSPACE_SIZE_U64 unsigned
 pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
-    dst: *mut c_void,
-    dstSize: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     maxSymbolValue: c_uint,
     mut huffLog: c_uint,
@@ -1508,7 +1507,8 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
         align_of::<usize>(),
     ) as *mut HUF_compress_tables_t;
 
-    let ostart = dst as *mut u8;
+    let dstSize = dst.len();
+    let ostart = dst.as_mut_ptr().cast::<u8>();
     let oend = ostart.add(dstSize);
     let mut op = ostart;
 

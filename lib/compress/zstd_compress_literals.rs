@@ -13,8 +13,7 @@ use crate::lib::zstd::{ZSTD_lazy, ZSTD_strategy};
 const MIN_LITERALS_FOR_4_STREAMS: usize = 6;
 
 pub type huf_compress_f = unsafe fn(
-    *mut core::ffi::c_void,
-    usize,
+    &mut [MaybeUninit<u8>],
     &[u8],
     core::ffi::c_uint,
     core::ffi::c_uint,
@@ -170,8 +169,7 @@ pub unsafe fn ZSTD_compressLiterals(
         HUF_compress::<4>
     };
     let cLitSize = huf_compress(
-        dst[lhSize..].as_mut_ptr().cast(),
-        dst.len() - lhSize,
+        &mut dst[lhSize..],
         src,
         HUF_SYMBOLVALUE_MAX,
         LitHufLog,
