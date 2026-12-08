@@ -470,8 +470,7 @@ unsafe fn ZSTD_estimateSubBlockSize_sequences(
     mlCodeTable: &[u8],
     fseTables: &ZSTD_fseCTables_t,
     fseMetadata: &ZSTD_fseCTablesMetadata_t,
-    workspace: *mut core::ffi::c_void,
-    wkspSize: usize,
+    workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
     writeEntropy: bool,
 ) -> usize {
     let sequencesSectionHeaderSize = 3; // Use hard coded size of 3 bytes
@@ -488,8 +487,8 @@ unsafe fn ZSTD_estimateSubBlockSize_sequences(
         &OF_defaultNorm,
         OF_defaultNormLog,
         DefaultMaxOff,
-        workspace,
-        wkspSize,
+        workspace.as_mut_ptr().cast(),
+        TMP_WORKSPACE_SIZE,
     ));
     cSeqSizeEstimate = cSeqSizeEstimate.wrapping_add(ZSTD_estimateSubBlockSize_symbolType(
         fseMetadata.llType,
@@ -500,8 +499,8 @@ unsafe fn ZSTD_estimateSubBlockSize_sequences(
         &LL_defaultNorm,
         LL_defaultNormLog,
         MaxLL,
-        workspace,
-        wkspSize,
+        workspace.as_mut_ptr().cast(),
+        TMP_WORKSPACE_SIZE,
     ));
     cSeqSizeEstimate = cSeqSizeEstimate.wrapping_add(ZSTD_estimateSubBlockSize_symbolType(
         fseMetadata.mlType,
@@ -512,8 +511,8 @@ unsafe fn ZSTD_estimateSubBlockSize_sequences(
         &ML_defaultNorm,
         ML_defaultNormLog,
         MaxML,
-        workspace,
-        wkspSize,
+        workspace.as_mut_ptr().cast(),
+        TMP_WORKSPACE_SIZE,
     ));
     if writeEntropy {
         cSeqSizeEstimate = cSeqSizeEstimate.wrapping_add(fseMetadata.fseTablesSize);
@@ -545,8 +544,7 @@ unsafe fn ZSTD_estimateSubBlockSize(
         mlCodeTable,
         &entropy.fse,
         &entropyMetadata.fseMetadata,
-        workspace.as_mut_ptr().cast(),
-        TMP_WORKSPACE_SIZE,
+        workspace,
         writeSeqEntropy,
     )
     .wrapping_add(estLitSize.wrapping_add(ZSTD_BLOCKHEADERSIZE));
