@@ -142,11 +142,11 @@ pub fn HIST_countFast_wksp<'a>(
     maxSymbolValuePtr: &mut u8,
     source: &[u8],
     workSpace: &mut [MaybeUninit<u32>; HIST_WKSP_SIZE_U32],
-) -> Result<(core::ffi::c_uint, &'a mut [core::ffi::c_uint]), Error> {
+) -> (core::ffi::c_uint, &'a mut [core::ffi::c_uint]) {
     // checked before the workspace, which this path does not touch
     if source.len() < HIST_FAST_THRESHOLD {
         // heuristic threshold
-        return Ok(HIST_count_simple(count, maxSymbolValuePtr, source));
+        return HIST_count_simple(count, maxSymbolValuePtr, source);
     }
     let workSpace = zeroed_workspace(workSpace);
     HIST_countFast_wksp_array(count, maxSymbolValuePtr, source, workSpace)
@@ -160,19 +160,22 @@ pub fn HIST_countFast_wksp_array<'a>(
     maxSymbolValuePtr: &mut u8,
     source: &[u8],
     workSpace: &mut [u32; HIST_WKSP_SIZE_U32],
-) -> Result<(core::ffi::c_uint, &'a mut [core::ffi::c_uint]), Error> {
+) -> (core::ffi::c_uint, &'a mut [core::ffi::c_uint]) {
     if source.len() < HIST_FAST_THRESHOLD {
         // heuristic threshold
-        return Ok(HIST_count_simple(count, maxSymbolValuePtr, source));
+        return HIST_count_simple(count, maxSymbolValuePtr, source);
     }
 
-    HIST_count_parallel_wksp(
+    let Ok(result) = HIST_count_parallel_wksp(
         count,
         maxSymbolValuePtr,
         source,
         CheckInput::Trust,
         workSpace,
-    )
+    ) else {
+        unreachable!("only `CheckInput::CheckMaxSymbolValue` can fail")
+    };
+    result
 }
 
 /// Same as [`HIST_count`], but using an externally provided scratch buffer.
@@ -189,7 +192,12 @@ pub fn HIST_count_wksp<'a>(
 
     // this path may not touch the workspace at all, so leave the zeroing to it
     *maxSymbolValuePtr = u8::MAX;
-    HIST_countFast_wksp(count, maxSymbolValuePtr, source, workSpace)
+    Ok(HIST_countFast_wksp(
+        count,
+        maxSymbolValuePtr,
+        source,
+        workSpace,
+    ))
 }
 
 /// Same as [`HIST_count_wksp`], but taking the scratch buffer as an array.
@@ -212,7 +220,12 @@ pub fn HIST_count_wksp_array<'a>(
     } else {
         *maxSymbolValuePtr = u8::MAX;
 
-        HIST_countFast_wksp_array(count, maxSymbolValuePtr, source, workSpace)
+        Ok(HIST_countFast_wksp_array(
+            count,
+            maxSymbolValuePtr,
+            source,
+            workSpace,
+        ))
     }
 }
 
@@ -221,11 +234,10 @@ pub fn HIST_countFast(
     count: &mut [MaybeUninit<core::ffi::c_uint>],
     maxSymbolValuePtr: &mut u8,
     source: &[u8],
-) -> Result<core::ffi::c_uint, Error> {
+) -> core::ffi::c_uint {
     // zeroed, as `HIST_countFast_wksp_array` requires
     let mut tmpCounters: [core::ffi::c_uint; HIST_WKSP_SIZE_U32] = [0; HIST_WKSP_SIZE_U32];
-    HIST_countFast_wksp_array(count, maxSymbolValuePtr, source, &mut tmpCounters)
-        .map(|(largest, _)| largest)
+    HIST_countFast_wksp_array(count, maxSymbolValuePtr, source, &mut tmpCounters).0
 }
 
 pub fn HIST_count(

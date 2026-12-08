@@ -3810,8 +3810,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         &mut max,
         seqStorePtr.llCodes(),
         entropyWorkspace.first_chunk_mut().unwrap(),
-    )
-    .expect("can't fail");
+    );
     let mostFrequent = mostFrequent as usize;
     nextEntropy.litlength_repeatMode = prevEntropy.litlength_repeatMode;
     stats.LLtype = ZSTD_selectEncodingType(
@@ -3853,8 +3852,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         &mut max_0,
         seqStorePtr.ofCodes(),
         entropyWorkspace.first_chunk_mut().unwrap(),
-    )
-    .expect("can't fail");
+    );
     let mostFrequent_0 = mostFrequent_0 as usize;
     // We can only use the basic table if max <= DefaultMaxOff, otherwise the offsets are too large
     let defaultPolicy = if max_0 <= DefaultMaxOff {
@@ -3902,8 +3900,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         &mut max_1,
         seqStorePtr.mlCodes(),
         entropyWorkspace.first_chunk_mut().unwrap(),
-    )
-    .expect("can't fail");
+    );
     let mostFrequent_1 = mostFrequent_1 as usize;
     nextEntropy.matchlength_repeatMode = prevEntropy.matchlength_repeatMode;
     stats.MLtype = ZSTD_selectEncodingType(
@@ -4991,8 +4988,7 @@ fn ZSTD_estimateBlockSize_symbolType(
         &mut max,
         codeTable,
         histWksp.first_chunk_mut().unwrap(),
-    )
-    .expect("can't fail");
+    );
     let mut cSymbolTypeSizeEstimateInBits = match encodingType {
         SymbolEncodingType::Basic => {
             // We selected this encoding type, so it must be valid.
