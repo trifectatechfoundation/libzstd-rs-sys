@@ -4796,8 +4796,7 @@ unsafe fn ZSTD_buildBlockEntropyStats_literals(
         &nextHuf.CTable,
         maxSymbolValue,
         huffLog,
-        nodeWksp.as_mut_ptr().cast(),
-        size_of_val(nodeWksp),
+        nodeWksp.first_chunk_mut().unwrap(),
     )?;
     // Check against repeating the previous CTable
     if repeat != HUF_repeat::None {

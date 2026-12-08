@@ -162,8 +162,7 @@ fuzz_target!(|input: HufRoundTripInput| {
             &ct,
             max_symbol,
             table_log as c_uint,
-            workspace.as_mut_ptr().cast(),
-            HUF_WORKSPACE_SIZE,
+            workspace.first_chunk_mut().unwrap(),
         )
     }) else {
         return;

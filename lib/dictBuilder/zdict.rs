@@ -946,8 +946,7 @@ unsafe fn analyze_entropy_internal(
         &hufTable,
         255,
         huffLog,
-        wksp.as_mut_ptr() as *mut core::ffi::c_void,
-        size_of::<[u32; HUF_CTABLE_WORKSPACE_SIZE_U32]>(),
+        wksp.first_chunk_mut().unwrap(),
     )
     .inspect_err(|_| {
         if notificationLevel >= 1 {

@@ -225,25 +225,19 @@ pub unsafe fn HUF_writeCTable_wksp(
     CTable: &CTable,
     maxSymbolValue: u8,
     huffLog: c_uint,
-    workspace: *mut c_void,
-    mut workspaceSize: usize,
+    workspace: &mut [MaybeUninit<u32>; HUF_WRITE_CTABLE_WKSP_SIZE_U32],
 ) -> Result<usize, Error> {
     let ct = &CTable.elements;
     let op = dst as *mut u8;
-    let wksp = HUF_alignUpWorkspace(workspace, &mut workspaceSize, align_of::<u32>())
-        as *mut HUF_WriteCTableWksp;
+    let wksp = workspace.as_mut_ptr().cast::<HUF_WriteCTableWksp>();
 
     const {
         assert!(HUF_CTABLE_WORKSPACE_SIZE >= size_of::<HUF_WriteCTableWksp>());
+        assert!(align_of::<HUF_WriteCTableWksp>() <= align_of::<u32>());
     }
 
     debug_assert_eq!(CTable.header.maxSymbolValue, maxSymbolValue);
     debug_assert_eq!(c_uint::from(CTable.header.tableLog), huffLog);
-
-    /* check conditions */
-    if workspaceSize < size_of::<HUF_WriteCTableWksp>() {
-        return Err(Error::GENERIC);
-    }
 
     let maxSymbolValue = usize::from(maxSymbolValue);
 
@@ -1414,8 +1408,7 @@ pub unsafe fn HUF_optimalTableLog(
                 table,
                 maxSymbolValue,
                 maxBits,
-                writeWksp.as_mut_ptr().cast(),
-                size_of_val(writeWksp),
+                writeWksp,
             );
             if let Ok(hSize) = hSize {
                 let newSize = HUF_estimateCompressedSize(table, count, maxSymbolValue) + hSize;
@@ -1599,8 +1592,7 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
             &(*table).CTable,
             maxSymbolValue,
             huffLog,
-            &raw mut (*table).wksps.writeCTable_wksp as *mut c_void,
-            size_of::<HUF_WriteCTableWksp>(),
+            &mut *(&raw mut (*table).wksps.writeCTable_wksp).cast(),
         )?;
 
         /* Check if using previous huffman table is beneficial */
