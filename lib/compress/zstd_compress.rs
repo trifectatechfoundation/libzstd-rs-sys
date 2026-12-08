@@ -3809,7 +3809,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         &mut countWorkspace[..usize::from(max) + 1],
         &mut max,
         seqStorePtr.llCodes(),
-        entropyWorkspace,
+        entropyWorkspace.first_chunk_mut().unwrap(),
     )
     .expect("can't fail");
     let mostFrequent = mostFrequent as usize;
@@ -3852,7 +3852,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         &mut countWorkspace[..usize::from(max_0) + 1],
         &mut max_0,
         seqStorePtr.ofCodes(),
-        entropyWorkspace,
+        entropyWorkspace.first_chunk_mut().unwrap(),
     )
     .expect("can't fail");
     let mostFrequent_0 = mostFrequent_0 as usize;
@@ -3901,7 +3901,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         &mut countWorkspace[..usize::from(max_1) + 1],
         &mut max_1,
         seqStorePtr.mlCodes(),
-        entropyWorkspace,
+        entropyWorkspace.first_chunk_mut().unwrap(),
     )
     .expect("can't fail");
     let mostFrequent_1 = mostFrequent_1 as usize;
@@ -4985,7 +4985,7 @@ fn ZSTD_estimateBlockSize_symbolType(
         &mut countWksp[..usize::from(max) + 1],
         &mut max,
         codeTable,
-        histWksp,
+        histWksp.first_chunk_mut().unwrap(),
     )
     .expect("can't fail");
     let mut cSymbolTypeSizeEstimateInBits = match encodingType {

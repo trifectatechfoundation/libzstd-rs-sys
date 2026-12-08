@@ -429,7 +429,7 @@ fn ZSTD_estimateSubBlockSize_symbolType(
         &mut countWksp[..usize::from(max) + 1],
         &mut max,
         codeTable,
-        histWksp,
+        histWksp.first_chunk_mut().unwrap(),
     )
     .expect("can't fail");
     let mut cSymbolTypeSizeEstimateInBits = match encodingType {
