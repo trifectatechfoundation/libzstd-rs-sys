@@ -941,8 +941,7 @@ unsafe fn analyze_entropy_internal(
 
     // write result to buffer
     let hhSize = HUF_writeCTable_wksp(
-        dst.as_mut_ptr().cast(),
-        dst.len(),
+        &mut *(core::ptr::from_mut(dst) as *mut [MaybeUninit<u8>]),
         &hufTable,
         255,
         huffLog,

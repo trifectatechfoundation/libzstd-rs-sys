@@ -220,15 +220,13 @@ const HUF_WRITE_CTABLE_WKSP_SIZE_U32: usize = size_of::<HUF_WriteCTableWksp>() /
 const _: () = assert!(size_of::<HUF_WriteCTableWksp>().is_multiple_of(size_of::<u32>()));
 
 pub unsafe fn HUF_writeCTable_wksp(
-    dst: *mut c_void,
-    maxDstSize: usize,
+    dst: &mut [MaybeUninit<u8>],
     CTable: &CTable,
     maxSymbolValue: u8,
     huffLog: c_uint,
     workspace: &mut [MaybeUninit<u32>; HUF_WRITE_CTABLE_WKSP_SIZE_U32],
 ) -> Result<usize, Error> {
     let ct = &CTable.elements;
-    let op = dst as *mut u8;
     let wksp = workspace.as_mut_ptr().cast::<HUF_WriteCTableWksp>();
 
     const {
@@ -256,13 +254,13 @@ pub unsafe fn HUF_writeCTable_wksp(
     }
 
     /* attempt weights compression by FSE */
-    if maxDstSize < 1 {
+    if dst.is_empty() {
         return Err(Error::dstSize_tooSmall);
     }
     {
         let hSize = HUF_compressWeights(
-            op.add(1) as *mut c_void,
-            maxDstSize - 1,
+            dst[1..].as_mut_ptr().cast(),
+            dst.len() - 1,
             &(*wksp).huffWeight,
             maxSymbolValue,
             &raw mut (*wksp).wksp as *mut c_void,
@@ -270,7 +268,7 @@ pub unsafe fn HUF_writeCTable_wksp(
         )?;
         if (hSize > 1) && (hSize < maxSymbolValue / 2) {
             /* FSE compressed */
-            *op = hSize as u8;
+            dst[0].write(hSize as u8);
             return Ok(hSize + 1);
         }
     }
@@ -279,14 +277,14 @@ pub unsafe fn HUF_writeCTable_wksp(
     if maxSymbolValue > 256 - 128 {
         return Err(Error::GENERIC); /* should not happen : likely means source cannot be compressed */
     }
-    if maxSymbolValue.div_ceil(2) + 1 > maxDstSize {
+    if maxSymbolValue.div_ceil(2) + 1 > dst.len() {
         return Err(Error::dstSize_tooSmall); /* not enough space within dst buffer */
     }
     // 128 is the special-case marker; `maxSymbolValue <= 128` was just checked, so this fits a byte
-    *op = (128 + maxSymbolValue - 1) as u8;
+    dst[0].write((128 + maxSymbolValue - 1) as u8);
     (*wksp).huffWeight[maxSymbolValue] = 0;
     for n in (0..maxSymbolValue).step_by(2) {
-        *op.add((n / 2) + 1) = ((*wksp).huffWeight[n] << 4) + (*wksp).huffWeight[n + 1];
+        dst[(n / 2) + 1].write(((*wksp).huffWeight[n] << 4) + (*wksp).huffWeight[n + 1]);
     }
     Ok(maxSymbolValue.div_ceil(2) + 1)
 }
@@ -1402,14 +1400,11 @@ pub unsafe fn HUF_optimalTableLog(
             let (writeWksp, dst) = workSpace
                 .split_first_chunk_mut::<HUF_WRITE_CTABLE_WKSP_SIZE_U32>()
                 .unwrap();
-            let hSize = HUF_writeCTable_wksp(
-                dst.as_mut_ptr().cast(),
+            let dst = &mut *core::ptr::slice_from_raw_parts_mut(
+                dst.as_mut_ptr().cast::<MaybeUninit<u8>>(),
                 size_of_val(dst),
-                table,
-                maxSymbolValue,
-                maxBits,
-                writeWksp,
             );
+            let hSize = HUF_writeCTable_wksp(dst, table, maxSymbolValue, maxBits, writeWksp);
             if let Ok(hSize) = hSize {
                 let newSize = HUF_estimateCompressedSize(table, count, maxSymbolValue) + hSize;
                 if newSize > optSize + 1 {
@@ -1587,8 +1582,7 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
     /* Write table description header */
     {
         let hSize = HUF_writeCTable_wksp(
-            dst.as_mut_ptr().cast(),
-            dst.len(),
+            dst,
             &(*table).CTable,
             maxSymbolValue,
             huffLog,
