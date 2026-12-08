@@ -3839,8 +3839,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         LL_defaultNormLog,
         MaxLL,
         &prevEntropy.litlengthCTable,
-        entropyWorkspace.as_mut_ptr().cast(),
-        size_of_val(entropyWorkspace),
+        entropyWorkspace,
     )?;
     if stats.LLtype == SymbolEncodingType::Compressed {
         stats.lastCountSize = countSize;
@@ -3889,8 +3888,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         OF_defaultNormLog,
         DefaultMaxOff,
         &prevEntropy.offcodeCTable,
-        entropyWorkspace.as_mut_ptr().cast(),
-        size_of_val(entropyWorkspace),
+        entropyWorkspace,
     )?;
     if stats.Offtype == SymbolEncodingType::Compressed {
         stats.lastCountSize = countSize;
@@ -3933,8 +3931,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         ML_defaultNormLog,
         MaxML,
         &prevEntropy.matchlengthCTable,
-        entropyWorkspace.as_mut_ptr().cast(),
-        size_of_val(entropyWorkspace),
+        entropyWorkspace,
     )?;
     if stats.MLtype == SymbolEncodingType::Compressed {
         stats.lastCountSize = countSize;

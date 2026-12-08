@@ -5,6 +5,7 @@ use crate::lib::common::error_private::Error;
 use crate::lib::common::fse::{
     FSE_CState_t, FSE_CTable, FSE_bitCost, FSE_encodeSymbol, FSE_flushCState, FSE_repeat,
 };
+use crate::lib::common::huf::HUF_WORKSPACE_SIZE_U32;
 use crate::lib::common::mem::MEM_32bits;
 use crate::lib::common::zstd_internal::{
     LLFSELog, LL_bits, MLFSELog, ML_bits, OffFSELog, SymbolEncodingType,
@@ -251,8 +252,7 @@ pub unsafe fn ZSTD_buildCTable(
     defaultNormLog: u32,
     defaultMax: u8,
     prevCTable: &[FSE_CTable],
-    entropyWorkspace: *mut core::ffi::c_void,
-    entropyWorkspaceSize: usize,
+    entropyWorkspace: &mut [MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32],
 ) -> Result<usize, Error> {
     let nbSeq = codeTable.len();
 
@@ -275,13 +275,13 @@ pub unsafe fn ZSTD_buildCTable(
                 defaultNorm,
                 defaultMax,
                 defaultNormLog,
-                entropyWorkspace,
-                entropyWorkspaceSize,
+                entropyWorkspace.as_mut_ptr().cast(),
+                size_of_val(entropyWorkspace),
             )?;
             Ok(0)
         }
         SymbolEncodingType::Compressed => {
-            let wksp = entropyWorkspace as *mut ZSTD_BuildCTableWksp;
+            let wksp = entropyWorkspace.as_mut_ptr().cast::<ZSTD_BuildCTableWksp>();
             let mut nbSeq_1 = nbSeq;
             let tableLog = FSE_optimalTableLog(FSELog, nbSeq, max);
             let lastCode = usize::from(codeTable[nbSeq - 1]);
