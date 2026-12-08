@@ -180,17 +180,12 @@ pub fn HIST_countFast_wksp_array<'a>(
 }
 
 /// Same as [`HIST_count`], but using an externally provided scratch buffer.
-/// `workSpace` must have at least `HIST_WKSP_SIZE_U32` entries.
 pub fn HIST_count_wksp<'a>(
     count: &'a mut [MaybeUninit<core::ffi::c_uint>],
     maxSymbolValuePtr: &mut u8,
     source: &[u8],
-    workSpace: &mut [MaybeUninit<u32>],
+    workSpace: &mut [MaybeUninit<u32>; HIST_WKSP_SIZE_U32],
 ) -> Result<(core::ffi::c_uint, &'a mut [core::ffi::c_uint]), Error> {
-    if workSpace.len() < HIST_WKSP_SIZE_U32 {
-        return Err(Error::workSpace_tooSmall);
-    }
-
     if *maxSymbolValuePtr < u8::MAX {
         let workSpace = zeroed_workspace(workSpace)?;
         return HIST_count_wksp_array(count, maxSymbolValuePtr, source, workSpace);
@@ -198,12 +193,7 @@ pub fn HIST_count_wksp<'a>(
 
     // this path may not touch the workspace at all, so leave the zeroing to it
     *maxSymbolValuePtr = u8::MAX;
-    HIST_countFast_wksp(
-        count,
-        maxSymbolValuePtr,
-        source,
-        workSpace.first_chunk_mut().unwrap(),
-    )
+    HIST_countFast_wksp(count, maxSymbolValuePtr, source, workSpace)
 }
 
 /// Same as [`HIST_count_wksp`], but taking the scratch buffer as an array.

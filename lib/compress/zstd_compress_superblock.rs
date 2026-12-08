@@ -396,9 +396,12 @@ fn ZSTD_estimateSubBlockSize_literal(
         SymbolEncodingType::Basic => literals.len(),
         SymbolEncodingType::Rle => 1,
         SymbolEncodingType::Compressed | SymbolEncodingType::Repeat => {
-            let Ok((_, count)) =
-                HIST_count_wksp(countWksp, &mut maxSymbolValue, literals, histWksp)
-            else {
+            let Ok((_, count)) = HIST_count_wksp(
+                countWksp,
+                &mut maxSymbolValue,
+                literals,
+                histWksp.first_chunk_mut().unwrap(),
+            ) else {
                 return literals.len();
             };
             let mut cLitSizeEstimate =
