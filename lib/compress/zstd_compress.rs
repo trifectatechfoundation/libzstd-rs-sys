@@ -4862,15 +4862,12 @@ unsafe fn ZSTD_buildBlockEntropyStats_sequences(
     nextEntropy: &mut ZSTD_fseCTables_t,
     cctxParams: &ZSTD_CCtx_params,
     fseMetadata: &mut ZSTD_fseCTablesMetadata_t,
-    workspace: *mut core::ffi::c_void,
-    wkspSize: usize,
+    workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
 ) -> Result<usize, Error> {
     let strategy = cctxParams.cParams.strategy;
     let nbSeq = (seqStorePtr.sequences).offset_from_unsigned(seqStorePtr.sequencesStart);
-    let countWorkspace = workspace as *mut core::ffi::c_uint;
-    let entropyWorkspace = countWorkspace.add(MaxSeq + 1);
-    let entropyWorkspaceSize =
-        wkspSize.wrapping_sub((MaxSeq + 1).wrapping_mul(size_of::<core::ffi::c_uint>()));
+    let (countWorkspace, entropyWorkspace) =
+        workspace.split_first_chunk_mut::<{ MaxSeq + 1 }>().unwrap();
 
     let stats = if nbSeq != 0 {
         ZSTD_buildSequencesStatistics(
@@ -4881,11 +4878,8 @@ unsafe fn ZSTD_buildBlockEntropyStats_sequences(
             &mut *(core::ptr::from_mut(&mut fseMetadata.fseTablesBuffer[..])
                 as *mut [MaybeUninit<u8>]),
             strategy,
-            &mut *countWorkspace.cast::<[MaybeUninit<core::ffi::c_uint>; MaxSeq + 1]>(),
-            core::slice::from_raw_parts_mut(
-                entropyWorkspace.cast(),
-                entropyWorkspaceSize / size_of::<u32>(),
-            ),
+            countWorkspace,
+            entropyWorkspace,
         )?
     } else {
         ZSTD_buildDummySequencesStatistics(nextEntropy)
@@ -4931,8 +4925,7 @@ pub unsafe fn ZSTD_buildBlockEntropyStats(
         &mut nextEntropy.fse,
         cctxParams,
         &mut entropyMetadata.fseMetadata,
-        workspace.as_mut_ptr().cast(),
-        TMP_WORKSPACE_SIZE,
+        workspace,
     )?;
 
     Ok(())
