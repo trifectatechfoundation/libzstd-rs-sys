@@ -4972,7 +4972,7 @@ unsafe fn ZSTD_estimateBlockSize_literal(
 }
 
 /// Returns the size estimate for the FSE-compressed symbols (of, ml, ll) of a block
-unsafe fn ZSTD_estimateBlockSize_symbolType(
+fn ZSTD_estimateBlockSize_symbolType(
     encodingType: SymbolEncodingType,
     codeTable: &[u8],
     maxCode: u8,
