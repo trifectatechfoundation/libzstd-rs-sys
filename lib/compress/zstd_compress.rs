@@ -5021,7 +5021,7 @@ fn ZSTD_estimateBlockSize_symbolType(
 }
 
 /// Returns the size estimate for the sequences section (header + content) of a block
-unsafe fn ZSTD_estimateBlockSize_sequences(
+fn ZSTD_estimateBlockSize_sequences(
     ofCodeTable: &[u8],
     llCodeTable: &[u8],
     mlCodeTable: &[u8],
