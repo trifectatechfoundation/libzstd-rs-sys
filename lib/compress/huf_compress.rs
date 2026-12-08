@@ -1134,8 +1134,7 @@ fn HUF_tightCompressBound(srcSize: usize, tableLog: usize) -> usize {
 
 #[inline(always)]
 unsafe fn HUF_compress1X_usingCTable_internal_body(
-    dst: *mut c_void,
-    dstSize: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     CTable: &CTable,
 ) -> Result<usize, Error> {
@@ -1143,16 +1142,16 @@ unsafe fn HUF_compress1X_usingCTable_internal_body(
     let ct = &CTable.elements;
 
     /* init */
-    if dstSize < 8 {
+    if dst.len() < 8 {
         return Ok(0); /* not enough space to compress */
     }
 
-    let mut bitC = match HUF_CStream_t::new(dst, dstSize) {
+    let mut bitC = match HUF_CStream_t::new(dst.as_mut_ptr().cast(), dst.len()) {
         Ok(bitC) => bitC,
         Err(_) => return Ok(0),
     };
 
-    if dstSize < HUF_tightCompressBound(src.len(), tableLog as usize) || tableLog > 11 {
+    if dst.len() < HUF_tightCompressBound(src.len(), tableLog as usize) || tableLog > 11 {
         if MEM_32bits() {
             HUF_compress1X_usingCTable_internal_body_loop::<2>(&mut bitC, src, ct, false, false);
         } else {
@@ -1202,7 +1201,7 @@ unsafe fn HUF_compress1X_usingCTable_internal_bmi2(
     src: &[u8],
     CTable: &CTable,
 ) -> Result<usize, Error> {
-    HUF_compress1X_usingCTable_internal_body(dst.as_mut_ptr().cast(), dst.len(), src, CTable)
+    HUF_compress1X_usingCTable_internal_body(dst, src, CTable)
 }
 
 unsafe fn HUF_compress1X_usingCTable_internal_default(
@@ -1210,7 +1209,7 @@ unsafe fn HUF_compress1X_usingCTable_internal_default(
     src: &[u8],
     CTable: &CTable,
 ) -> Result<usize, Error> {
-    HUF_compress1X_usingCTable_internal_body(dst.as_mut_ptr().cast(), dst.len(), src, CTable)
+    HUF_compress1X_usingCTable_internal_body(dst, src, CTable)
 }
 
 unsafe fn HUF_compress1X_usingCTable_internal(
