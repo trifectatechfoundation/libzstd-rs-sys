@@ -4,7 +4,6 @@ use crate::lib::common::error_private::Error;
 use crate::lib::common::huf::{
     CTable, HUF_flags, HUF_repeat, HUF_OPTIMAL_DEPTH_THRESHOLD, HUF_SYMBOLVALUE_MAX,
 };
-use crate::lib::common::mem::{MEM_writeLE16, MEM_writeLE24, MEM_writeLE32};
 use crate::lib::common::zstd_internal::{LitHufLog, SymbolEncodingType};
 use crate::lib::compress::huf_compress::HUF_compress;
 use crate::lib::compress::zstd_compress_internal::ZSTD_hufCTables_t;
