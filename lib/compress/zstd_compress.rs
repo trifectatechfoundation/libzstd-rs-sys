@@ -707,7 +707,7 @@ use crate::lib::common::error_private::{ERR_isError, Error};
 use crate::lib::common::fse::{FSE_CTable, FSE_repeat};
 use crate::lib::common::huf::{
     CTable, HUF_flags, HUF_repeat, HUF_OPTIMAL_DEPTH_THRESHOLD, HUF_SYMBOLVALUE_MAX,
-    HUF_SYMBOLVALUE_MAX_U8, HUF_WORKSPACE_SIZE,
+    HUF_SYMBOLVALUE_MAX_U8, HUF_WORKSPACE_SIZE, HUF_WORKSPACE_SIZE_U32,
 };
 use crate::lib::common::mem::{MEM_32bits, MEM_readLE32, MEM_writeLE24, MEM_writeLE32};
 use crate::lib::common::pool::ZSTD_threadPool;
@@ -6505,7 +6505,7 @@ unsafe fn ZSTD_compress_insertDictionary(
     dictContentType: ZSTD_dictContentType_e,
     dtlm: DictTableLoadMethod,
     tfp: TableFillPurpose,
-    workspace: *mut core::ffi::c_void,
+    workspace: &mut [MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32],
 ) -> Result<usize, Error> {
     if dict.is_null() || dictSize < 8 {
         if dictContentType == ZSTD_dct_fullDict {
@@ -6533,7 +6533,17 @@ unsafe fn ZSTD_compress_insertDictionary(
     }
 
     // dict as full zstd dictionary
-    ZSTD_loadZstdDictionary(bs, ms, ws, params, dict, dictSize, dtlm, tfp, workspace)
+    ZSTD_loadZstdDictionary(
+        bs,
+        ms,
+        ws,
+        params,
+        dict,
+        dictSize,
+        dtlm,
+        tfp,
+        workspace.as_mut_ptr().cast(),
+    )
 }
 
 pub const ZSTD_USE_CDICT_PARAMS_SRCSIZE_CUTOFF: u64 = 128 * (1 << 10);
@@ -6593,7 +6603,9 @@ unsafe fn ZSTD_compressBegin_internal(
             (*cdict).dictContentType,
             dtlm,
             TableFillPurpose::ForCCtx,
-            (*cctx).tmpWorkspace,
+            &mut *(*cctx)
+                .tmpWorkspace
+                .cast::<[MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32]>(),
         )?
     } else {
         ZSTD_compress_insertDictionary(
@@ -6607,7 +6619,9 @@ unsafe fn ZSTD_compressBegin_internal(
             dictContentType,
             dtlm,
             TableFillPurpose::ForCCtx,
-            (*cctx).tmpWorkspace,
+            &mut *(*cctx)
+                .tmpWorkspace
+                .cast::<[MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32]>(),
         )?
     };
     (*cctx).dictID = dictID as u32;
@@ -7118,7 +7132,9 @@ unsafe fn ZSTD_initCDict_internal(
         dictContentType,
         DictTableLoadMethod::Full,
         TableFillPurpose::ForCDict,
-        cdict.entropyWorkspace as *mut core::ffi::c_void,
+        &mut *cdict
+            .entropyWorkspace
+            .cast::<[MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32]>(),
     )?;
     cdict.dictID = dictID as u32;
 
