@@ -4908,8 +4908,7 @@ pub unsafe fn ZSTD_buildBlockEntropyStats(
     nextEntropy: &mut ZSTD_entropyCTables_t,
     cctxParams: &ZSTD_CCtx_params,
     entropyMetadata: &mut ZSTD_entropyCTablesMetadata_t,
-    workspace: *mut core::ffi::c_void,
-    wkspSize: usize,
+    workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
 ) -> Result<(), Error> {
     let litSize = seqStorePtr.lit.offset_from_unsigned(seqStorePtr.litStart);
     let huf_useOptDepth = cctxParams.cParams.strategy >= HUF_OPTIMAL_DEPTH_THRESHOLD;
@@ -4921,8 +4920,8 @@ pub unsafe fn ZSTD_buildBlockEntropyStats(
         &mut nextEntropy.huf,
         &mut entropyMetadata.hufMetadata,
         cctxParams.literals_compression_is_disabled(),
-        workspace,
-        wkspSize,
+        workspace.as_mut_ptr().cast(),
+        TMP_WORKSPACE_SIZE,
         hufFlags,
     )?;
 
@@ -4932,8 +4931,8 @@ pub unsafe fn ZSTD_buildBlockEntropyStats(
         &mut nextEntropy.fse,
         cctxParams,
         &mut entropyMetadata.fseMetadata,
-        workspace,
-        wkspSize,
+        workspace.as_mut_ptr().cast(),
+        TMP_WORKSPACE_SIZE,
     )?;
 
     Ok(())
@@ -5133,8 +5132,9 @@ unsafe fn ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(
         &mut (*(*zc).blockState.nextCBlock).entropy,
         &(*zc).appliedParams,
         entropyMetadata,
-        (*zc).tmpWorkspace,
-        TMP_WORKSPACE_SIZE,
+        &mut *(*zc)
+            .tmpWorkspace
+            .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
     )?;
 
     Ok(ZSTD_estimateBlockSize(
