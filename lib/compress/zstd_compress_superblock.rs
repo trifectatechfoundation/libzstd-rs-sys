@@ -411,7 +411,7 @@ unsafe fn ZSTD_estimateSubBlockSize_literal(
     }
 }
 
-unsafe fn ZSTD_estimateSubBlockSize_symbolType(
+fn ZSTD_estimateSubBlockSize_symbolType(
     encodingType: SymbolEncodingType,
     codeTable: &[u8],
     maxCode: u8,
