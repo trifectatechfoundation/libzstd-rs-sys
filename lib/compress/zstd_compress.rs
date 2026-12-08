@@ -824,6 +824,8 @@ pub(super) const TMP_WORKSPACE_SIZE: usize =
     } else {
         size_of::<SplitBlockWorkspace>()
     };
+pub(super) const TMP_WORKSPACE_SIZE_U32: usize = TMP_WORKSPACE_SIZE / size_of::<u32>();
+const _: () = assert!(TMP_WORKSPACE_SIZE.is_multiple_of(size_of::<u32>()));
 
 impl ZSTD_cwksp {
     #[inline]
@@ -3963,15 +3965,13 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
     prevEntropy: &ZSTD_entropyCTables_t,
     nextEntropy: &mut ZSTD_entropyCTables_t,
     cctxParams: &ZSTD_CCtx_params,
-    entropyWorkspace: &mut [MaybeUninit<u32>],
+    entropyWorkspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
     bmi2: bool,
 ) -> Result<usize, Error> {
     let strategy = cctxParams.cParams.strategy;
-    let Some((count, entropyWorkspace)) =
-        entropyWorkspace.split_first_chunk_mut::<{ MaxSeq + 1 }>()
-    else {
-        return Err(Error::workSpace_tooSmall);
-    };
+    let (count, entropyWorkspace) = entropyWorkspace
+        .split_first_chunk_mut::<{ MaxSeq + 1 }>()
+        .unwrap();
     let sequences = seqStorePtr.seqs();
     let nbSeq = sequences.len();
     let dstCapacity = dst.len();
@@ -4078,7 +4078,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_wExtLitBuffer(
     prevEntropy: &ZSTD_entropyCTables_t,
     nextEntropy: &mut ZSTD_entropyCTables_t,
     cctxParams: &ZSTD_CCtx_params,
-    entropyWorkspace: &mut [MaybeUninit<u32>],
+    entropyWorkspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
     bmi2: bool,
 ) -> Result<usize, Error> {
     let dstCapacity = dst.len();
@@ -4115,7 +4115,7 @@ unsafe fn ZSTD_entropyCompressSeqStore(
     cctxParams: &ZSTD_CCtx_params,
     dst: &mut [MaybeUninit<u8>],
     srcSize: usize,
-    entropyWorkspace: &mut [MaybeUninit<u32>],
+    entropyWorkspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
     bmi2: bool,
 ) -> Result<usize, Error> {
     ZSTD_entropyCompressSeqStore_wExtLitBuffer(
@@ -5339,10 +5339,9 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
         &(*zc).appliedParams,
         body,
         srcSize,
-        core::slice::from_raw_parts_mut(
-            (*zc).tmpWorkspace.cast(),
-            (*zc).tmpWkspSize / size_of::<u32>(),
-        ),
+        &mut *(*zc)
+            .tmpWorkspace
+            .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
         (*zc).bmi2 != 0,
     )?;
 
@@ -5610,10 +5609,9 @@ unsafe fn ZSTD_compressBlock_internal(
             &(*zc).appliedParams,
             dst,
             srcSize,
-            core::slice::from_raw_parts_mut(
-                (*zc).tmpWorkspace.cast(),
-                (*zc).tmpWkspSize / size_of::<u32>(),
-            ),
+            &mut *(*zc)
+                .tmpWorkspace
+                .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
             (*zc).bmi2 != 0,
         )?;
 
@@ -9078,10 +9076,9 @@ unsafe fn ZSTD_compressSequences_internal(
                 &(*cctx).appliedParams,
                 body,
                 blockSize,
-                core::slice::from_raw_parts_mut(
-                    (*cctx).tmpWorkspace.cast(),
-                    (*cctx).tmpWkspSize / size_of::<u32>(),
-                ),
+                &mut *(*cctx)
+                    .tmpWorkspace
+                    .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
                 (*cctx).bmi2 != 0,
             )?;
 
@@ -9468,10 +9465,9 @@ unsafe fn ZSTD_compressSequencesAndLiterals_internal(
             &(*(*cctx).blockState.prevCBlock).entropy,
             &mut (*(*cctx).blockState.nextCBlock).entropy,
             &(*cctx).appliedParams,
-            core::slice::from_raw_parts_mut(
-                (*cctx).tmpWorkspace.cast(),
-                (*cctx).tmpWkspSize / size_of::<u32>(),
-            ),
+            &mut *(*cctx)
+                .tmpWorkspace
+                .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
             (*cctx).bmi2 != 0,
         )?;
         // Note: the spec forbids for any compressed block to be larger than maximum block size
