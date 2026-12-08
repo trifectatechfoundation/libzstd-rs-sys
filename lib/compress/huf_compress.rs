@@ -1346,26 +1346,27 @@ pub enum HUF_nbStreams_e {
     Four = 1,
 }
 
+/// `dst[..hSize]` holds the already written table description.
 unsafe fn HUF_compressCTable_internal(
-    ostart: *mut u8,
-    mut op: *mut u8,
-    oend: *mut u8,
+    dst: &mut [MaybeUninit<u8>],
+    hSize: usize,
     src: &[u8],
     nbStreams: HUF_nbStreams_e,
     CTable: &CTable,
     flags: HUF_flags,
 ) -> Result<usize, Error> {
+    let out = &mut dst[hSize..];
     let cSize = match nbStreams {
         HUF_nbStreams_e::Single => HUF_compress1X_usingCTable_internal(
-            op as *mut c_void,
-            oend.offset_from_unsigned(op),
+            out.as_mut_ptr().cast(),
+            out.len(),
             src,
             CTable,
             flags,
         )?,
         HUF_nbStreams_e::Four => HUF_compress4X_usingCTable_internal(
-            op as *mut c_void,
-            oend.offset_from_unsigned(op),
+            out.as_mut_ptr().cast(),
+            out.len(),
             src,
             CTable,
             flags,
@@ -1375,15 +1376,14 @@ unsafe fn HUF_compressCTable_internal(
     if cSize == 0 {
         return Ok(0); /* uncompressible */
     }
-    op = op.add(cSize);
+    let size = hSize + cSize;
 
     /* check compressibility */
-    debug_assert!(op >= ostart);
-    if op.offset_from_unsigned(ostart) >= src.len() - 1 {
+    if size >= src.len() - 1 {
         return Ok(0);
     }
 
-    Ok(op.offset_from_unsigned(ostart))
+    Ok(size)
 }
 
 #[derive(Copy, Clone)]
@@ -1507,11 +1507,6 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
         align_of::<usize>(),
     ) as *mut HUF_compress_tables_t;
 
-    let dstSize = dst.len();
-    let ostart = dst.as_mut_ptr().cast::<u8>();
-    let oend = ostart.add(dstSize);
-    let mut op = ostart;
-
     /* checks & inits */
     const {
         assert!(
@@ -1530,7 +1525,7 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
         return Ok(0); /* Uncompressed */
     }
 
-    if dstSize == 0 {
+    if dst.is_empty() {
         return Ok(0); /* cannot fit anything within dst budget */
     }
 
@@ -1559,7 +1554,7 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
 
     /* Heuristic : If old table is valid, use it for small inputs */
     if flags.contains(HUF_flags::PREFER_REPEAT) && *repeat == HUF_repeat::Valid {
-        return HUF_compressCTable_internal(ostart, op, oend, src, nbStreams, oldHufTable, flags);
+        return HUF_compressCTable_internal(dst, 0, src, nbStreams, oldHufTable, flags);
     }
 
     /* If uncompressible data is suspected, do a smaller sampling first */
@@ -1606,7 +1601,7 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
         &mut (*table).wksps.hist_wksp,
     )? as usize;
     if largest == src.len() {
-        *ostart = src[0];
+        dst[0].write(src[0]);
         return Ok(1); /* single symbol, rle */
     }
     if largest <= (src.len() >> 7) + 4 {
@@ -1622,7 +1617,7 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
 
     /* Heuristic : use existing table for small inputs */
     if flags.contains(HUF_flags::PREFER_REPEAT) && *repeat != HUF_repeat::None {
-        return HUF_compressCTable_internal(ostart, op, oend, src, nbStreams, oldHufTable, flags);
+        return HUF_compressCTable_internal(dst, 0, src, nbStreams, oldHufTable, flags);
     }
 
     /* Build Huffman Tree */
@@ -1648,8 +1643,8 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
     /* Write table description header */
     {
         let hSize = HUF_writeCTable_wksp(
-            op as *mut c_void,
-            dstSize,
+            dst.as_mut_ptr().cast(),
+            dst.len(),
             &(*table).CTable,
             maxSymbolValue,
             huffLog,
@@ -1664,15 +1659,7 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
                 HUF_estimateCompressedSize(&(*table).CTable, &(*table).count, maxSymbolValue);
 
             if oldSize <= hSize + newSize || hSize + 12 >= src.len() {
-                return HUF_compressCTable_internal(
-                    ostart,
-                    op,
-                    oend,
-                    src,
-                    nbStreams,
-                    oldHufTable,
-                    flags,
-                );
+                return HUF_compressCTable_internal(dst, 0, src, nbStreams, oldHufTable, flags);
             }
         }
 
@@ -1680,9 +1667,8 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
         if hSize + 12 >= src.len() {
             return Ok(0);
         }
-        op = op.add(hSize);
         *repeat = HUF_repeat::None;
         *oldHufTable = (*table).CTable;
+        HUF_compressCTable_internal(dst, hSize, src, nbStreams, &(*table).CTable, flags)
     }
-    HUF_compressCTable_internal(ostart, op, oend, src, nbStreams, &(*table).CTable, flags)
 }
