@@ -4930,7 +4930,7 @@ pub unsafe fn ZSTD_buildBlockEntropyStats(
 }
 
 /// Returns the size estimate for the literals section (header + content) of a block
-unsafe fn ZSTD_estimateBlockSize_literal(
+fn ZSTD_estimateBlockSize_literal(
     literals: &[u8],
     huf: &ZSTD_hufCTables_t,
     hufMetadata: &ZSTD_hufCTablesMetadata_t,
