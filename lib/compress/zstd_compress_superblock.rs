@@ -659,8 +659,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
     srcSize: usize,
     bmi2: bool,
     lastBlock: bool,
-    workspace: *mut core::ffi::c_void,
-    wkspSize: usize,
+    workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
 ) -> Result<usize, Error> {
     let sequences = seqStorePtr.seqs();
     let nbSeqs = sequences.len();
@@ -690,8 +689,8 @@ unsafe fn ZSTD_compressSubBlock_multi(
             mlCodes,
             &(*nextCBlock).entropy,
             entropyMetadata,
-            workspace,
-            wkspSize,
+            workspace.as_mut_ptr().cast(),
+            TMP_WORKSPACE_SIZE,
             writeLitEntropy,
             writeSeqEntropy,
         );
@@ -880,7 +879,8 @@ pub unsafe fn ZSTD_compressSuperBlock(
         srcSize,
         (*zc).bmi2 != 0,
         lastBlock,
-        (*zc).tmpWorkspace,
-        TMP_WORKSPACE_SIZE,
+        &mut *(*zc)
+            .tmpWorkspace
+            .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
     )
 }
