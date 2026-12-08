@@ -513,7 +513,7 @@ fn ZSTD_estimateSubBlockSize_sequences(
     cSeqSizeEstimate.wrapping_add(sequencesSectionHeaderSize)
 }
 
-unsafe fn ZSTD_estimateSubBlockSize(
+fn ZSTD_estimateSubBlockSize(
     literals: &[u8],
     ofCodeTable: &[u8],
     llCodeTable: &[u8],
