@@ -853,7 +853,7 @@ unsafe fn analyze_entropy_internal(
     }
 
     // analyze, build stats, starting with literals
-    let mut wksp = [0u32; HUF_CTABLE_WORKSPACE_SIZE_U32];
+    let mut wksp = [MaybeUninit::<u32>::uninit(); HUF_CTABLE_WORKSPACE_SIZE_U32];
     let huffLog = 11;
     let mut maxNbBits = HUF_buildCTable_wksp(
         &mut hufTable,
