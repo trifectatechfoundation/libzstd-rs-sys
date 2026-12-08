@@ -25,45 +25,36 @@ pub type huf_compress_f = unsafe fn(
     HUF_flags,
 ) -> Result<usize, Error>;
 
-pub unsafe fn ZSTD_noCompressLiterals(
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
-    src: &[u8],
-) -> Result<usize, Error> {
-    let ostart = dst as *mut u8;
+pub fn ZSTD_noCompressLiterals(dst: &mut [MaybeUninit<u8>], src: &[u8]) -> Result<usize, Error> {
     let flSize = 1 + usize::from(src.len() > 31) + usize::from(src.len() > 4095);
 
-    if src.len().wrapping_add(flSize) > dstCapacity {
+    if src.len().wrapping_add(flSize) > dst.len() {
         return Err(Error::dstSize_tooSmall);
     }
 
     match flSize {
         1 => {
             // 2 - 1 - 5
-            *ostart = (SymbolEncodingType::Basic as usize).wrapping_add(src.len() << 3) as u8;
+            dst[0].write((SymbolEncodingType::Basic as usize).wrapping_add(src.len() << 3) as u8);
         }
         2 => {
             // 2 - 2 - 12
-            MEM_writeLE16(
-                ostart as *mut core::ffi::c_void,
-                (SymbolEncodingType::Basic as usize)
-                    .wrapping_add(1 << 2)
-                    .wrapping_add(src.len() << 4) as u16,
-            );
+            let lh = (SymbolEncodingType::Basic as usize)
+                .wrapping_add(1 << 2)
+                .wrapping_add(src.len() << 4) as u16;
+            dst[..2].write_copy_of_slice(&lh.to_le_bytes());
         }
         3 => {
             // 2 - 2 - 20
-            MEM_writeLE32(
-                ostart as *mut core::ffi::c_void,
-                (SymbolEncodingType::Basic as usize)
-                    .wrapping_add(3 << 2)
-                    .wrapping_add(src.len() << 4) as u32,
-            );
+            let lh = (SymbolEncodingType::Basic as usize)
+                .wrapping_add(3 << 2)
+                .wrapping_add(src.len() << 4) as u32;
+            dst[..4].write_copy_of_slice(&lh.to_le_bytes());
         }
         _ => {} // not necessary : flSize is {1,2,3}
     }
 
-    core::ptr::copy_nonoverlapping(src.as_ptr(), ostart.add(flSize), src.len());
+    dst[flSize..][..src.len()].write_copy_of_slice(src);
 
     Ok(src.len().wrapping_add(flSize))
 }
@@ -153,12 +144,12 @@ pub unsafe fn ZSTD_compressLiterals(
     core::ptr::copy_nonoverlapping(prevHuf, nextHuf, 1);
 
     if disableLiteralCompression {
-        return ZSTD_noCompressLiterals(dst.as_mut_ptr().cast(), dst.len(), src);
+        return ZSTD_noCompressLiterals(dst, src);
     }
 
     // if too small, don't even attempt compression (speed opt)
     if src.len() < ZSTD_minLiteralsToCompress(strategy, prevHuf.repeatMode) {
-        return ZSTD_noCompressLiterals(dst.as_mut_ptr().cast(), dst.len(), src);
+        return ZSTD_noCompressLiterals(dst, src);
     }
 
     if dst.len() < lhSize.wrapping_add(1) {
@@ -206,7 +197,7 @@ pub unsafe fn ZSTD_compressLiterals(
         Ok(cLitSize) if cLitSize > 0 && cLitSize < src.len().wrapping_sub(minGain) => cLitSize,
         _ => {
             core::ptr::copy_nonoverlapping(prevHuf, nextHuf, 1);
-            return ZSTD_noCompressLiterals(dst.as_mut_ptr().cast(), dst.len(), src);
+            return ZSTD_noCompressLiterals(dst, src);
         }
     };
 
