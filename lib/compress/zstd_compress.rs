@@ -3984,7 +3984,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
     let cSize = ZSTD_compressLiterals(
         dst,
         literals,
-        entropyWorkspace,
+        entropyWorkspace.first_chunk_mut().unwrap(),
         &prevEntropy.huf,
         &mut nextEntropy.huf,
         cctxParams.cParams.strategy,
