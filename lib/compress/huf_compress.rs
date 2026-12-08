@@ -72,6 +72,10 @@ pub struct HUF_CompressWeightsWksp {
     pub norm: [i16; HUF_TABLELOG_MAX + 1],
 }
 
+const HUF_COMPRESS_WEIGHTS_WKSP_SIZE_U32: usize =
+    size_of::<HUF_CompressWeightsWksp>() / size_of::<u32>();
+const _: () = assert!(size_of::<HUF_CompressWeightsWksp>().is_multiple_of(size_of::<u32>()));
+
 /// Same as FSE_compress, but dedicated to huff0's weights compression.
 /// The use case needs much less stack memory.
 /// Note : all elements within weightTable are supposed to be <= [`HUF_TABLELOG_MAX`].
@@ -80,8 +84,7 @@ unsafe fn HUF_compressWeights(
     dstSize: usize,
     weightTable: &[u8; HUF_SYMBOLVALUE_MAX as usize],
     wtSize: usize,
-    workspace: *mut c_void,
-    mut workspaceSize: usize,
+    workspace: &mut [MaybeUninit<u32>; HUF_COMPRESS_WEIGHTS_WKSP_SIZE_U32],
 ) -> Result<usize, Error> {
     let ostart = dst as *mut u8;
     let mut op = ostart;
@@ -89,12 +92,8 @@ unsafe fn HUF_compressWeights(
 
     let mut maxSymbolValue = HUF_TABLELOG_MAX as u8;
     let mut tableLog = MAX_FSE_TABLELOG_FOR_HUFF_HEADER as u32;
-    let wksp = HUF_alignUpWorkspace(workspace, &mut workspaceSize, align_of::<u32>())
-        as *mut HUF_CompressWeightsWksp;
-
-    if workspaceSize < size_of::<HUF_CompressWeightsWksp>() {
-        return Err(Error::GENERIC);
-    }
+    let wksp = workspace.as_mut_ptr().cast::<HUF_CompressWeightsWksp>();
+    const { assert!(align_of::<HUF_CompressWeightsWksp>() <= align_of::<u32>()) };
 
     /* init conditions */
     if wtSize <= 1 {
@@ -263,8 +262,7 @@ pub unsafe fn HUF_writeCTable_wksp(
             dst.len() - 1,
             &(*wksp).huffWeight,
             maxSymbolValue,
-            &raw mut (*wksp).wksp as *mut c_void,
-            size_of::<HUF_CompressWeightsWksp>(),
+            &mut *(&raw mut (*wksp).wksp).cast(),
         )?;
         if (hSize > 1) && (hSize < maxSymbolValue / 2) {
             /* FSE compressed */
