@@ -1216,16 +1216,20 @@ unsafe fn HUF_compress1X_usingCTable_internal_default(
 }
 
 unsafe fn HUF_compress1X_usingCTable_internal(
-    dst: *mut c_void,
-    dstSize: usize,
+    dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     CTable: &CTable,
     flags: HUF_flags,
 ) -> Result<usize, Error> {
     if flags.contains(HUF_flags::BMI2) {
-        return HUF_compress1X_usingCTable_internal_bmi2(dst, dstSize, src, CTable);
+        return HUF_compress1X_usingCTable_internal_bmi2(
+            dst.as_mut_ptr().cast(),
+            dst.len(),
+            src,
+            CTable,
+        );
     }
-    HUF_compress1X_usingCTable_internal_default(dst, dstSize, src, CTable)
+    HUF_compress1X_usingCTable_internal_default(dst.as_mut_ptr().cast(), dst.len(), src, CTable)
 }
 
 pub unsafe fn HUF_compress1X_usingCTable(
@@ -1234,7 +1238,7 @@ pub unsafe fn HUF_compress1X_usingCTable(
     CTable: &CTable,
     flags: HUF_flags,
 ) -> Result<usize, Error> {
-    HUF_compress1X_usingCTable_internal(dst.as_mut_ptr().cast(), dst.len(), src, CTable, flags)
+    HUF_compress1X_usingCTable_internal(dst, src, CTable, flags)
 }
 
 unsafe fn HUF_compress4X_usingCTable_internal(
@@ -1259,13 +1263,7 @@ unsafe fn HUF_compress4X_usingCTable_internal(
     let (jumpTable, mut op) = dst.split_at_mut(6); /* jumpTable */
 
     {
-        let cSize = HUF_compress1X_usingCTable_internal(
-            op.as_mut_ptr().cast(),
-            op.len(),
-            src0,
-            CTable,
-            flags,
-        )?;
+        let cSize = HUF_compress1X_usingCTable_internal(op, src0, CTable, flags)?;
         if cSize == 0 || cSize > 65535 {
             return Ok(0);
         }
@@ -1274,13 +1272,7 @@ unsafe fn HUF_compress4X_usingCTable_internal(
     }
 
     {
-        let cSize_0 = HUF_compress1X_usingCTable_internal(
-            op.as_mut_ptr().cast(),
-            op.len(),
-            src1,
-            CTable,
-            flags,
-        )?;
+        let cSize_0 = HUF_compress1X_usingCTable_internal(op, src1, CTable, flags)?;
         if cSize_0 == 0 || cSize_0 > 65535 {
             return Ok(0);
         }
@@ -1289,13 +1281,7 @@ unsafe fn HUF_compress4X_usingCTable_internal(
     }
 
     {
-        let cSize_1 = HUF_compress1X_usingCTable_internal(
-            op.as_mut_ptr().cast(),
-            op.len(),
-            src2,
-            CTable,
-            flags,
-        )?;
+        let cSize_1 = HUF_compress1X_usingCTable_internal(op, src2, CTable, flags)?;
         if cSize_1 == 0 || cSize_1 > 65535 {
             return Ok(0);
         }
@@ -1304,13 +1290,7 @@ unsafe fn HUF_compress4X_usingCTable_internal(
     }
 
     {
-        let cSize_2 = HUF_compress1X_usingCTable_internal(
-            op.as_mut_ptr().cast(),
-            op.len(),
-            src3,
-            CTable,
-            flags,
-        )?;
+        let cSize_2 = HUF_compress1X_usingCTable_internal(op, src3, CTable, flags)?;
         if cSize_2 == 0 || cSize_2 > 65535 {
             return Ok(0);
         }
@@ -1347,13 +1327,7 @@ unsafe fn HUF_compressCTable_internal(
 ) -> Result<usize, Error> {
     let out = &mut dst[hSize..];
     let cSize = match nbStreams {
-        HUF_nbStreams_e::Single => HUF_compress1X_usingCTable_internal(
-            out.as_mut_ptr().cast(),
-            out.len(),
-            src,
-            CTable,
-            flags,
-        )?,
+        HUF_nbStreams_e::Single => HUF_compress1X_usingCTable_internal(out, src, CTable, flags)?,
         HUF_nbStreams_e::Four => HUF_compress4X_usingCTable_internal(out, src, CTable, flags)?,
     };
 
