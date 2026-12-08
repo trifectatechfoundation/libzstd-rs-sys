@@ -492,8 +492,7 @@ unsafe fn ZSTD_encodeSequences_bmi2(
 }
 
 pub unsafe fn ZSTD_encodeSequences(
-    dst: *mut core::ffi::c_void,
-    dstCapacity: usize,
+    dst: &mut [MaybeUninit<u8>],
     CTable_MatchLength: &[FSE_CTable; 363],
     mlCodeTable: &[u8],
     CTable_OffsetBits: &[FSE_CTable; 193],
@@ -506,8 +505,8 @@ pub unsafe fn ZSTD_encodeSequences(
 ) -> Result<usize, Error> {
     if bmi2 {
         return ZSTD_encodeSequences_bmi2(
-            dst,
-            dstCapacity,
+            dst.as_mut_ptr().cast(),
+            dst.len(),
             CTable_MatchLength,
             mlCodeTable,
             CTable_OffsetBits,
@@ -519,8 +518,8 @@ pub unsafe fn ZSTD_encodeSequences(
         );
     }
     ZSTD_encodeSequences_default(
-        dst,
-        dstCapacity,
+        dst.as_mut_ptr().cast(),
+        dst.len(),
         CTable_MatchLength,
         mlCodeTable,
         CTable_OffsetBits,
