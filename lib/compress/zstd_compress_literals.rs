@@ -1,3 +1,5 @@
+use core::mem::MaybeUninit;
+
 use crate::lib::common::error_private::Error;
 use crate::lib::common::huf::{
     CTable, HUF_flags, HUF_repeat, HUF_OPTIMAL_DEPTH_THRESHOLD, HUF_SYMBOLVALUE_MAX,
@@ -136,8 +138,7 @@ pub unsafe fn ZSTD_compressLiterals(
     dst: *mut core::ffi::c_void,
     dstCapacity: usize,
     src: &[u8],
-    entropyWorkspace: *mut core::ffi::c_void,
-    entropyWorkspaceSize: usize,
+    entropyWorkspace: &mut [MaybeUninit<u32>],
     prevHuf: &ZSTD_hufCTables_t,
     nextHuf: &mut ZSTD_hufCTables_t,
     strategy: ZSTD_strategy,
@@ -193,8 +194,8 @@ pub unsafe fn ZSTD_compressLiterals(
         src,
         HUF_SYMBOLVALUE_MAX,
         LitHufLog,
-        entropyWorkspace,
-        entropyWorkspaceSize,
+        entropyWorkspace.as_mut_ptr().cast(),
+        size_of_val(entropyWorkspace),
         &mut nextHuf.CTable,
         &mut repeat,
         flags,
