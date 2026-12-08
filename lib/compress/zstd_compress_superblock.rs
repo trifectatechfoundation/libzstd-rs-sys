@@ -396,11 +396,11 @@ unsafe fn ZSTD_estimateSubBlockSize_literal(
         SymbolEncodingType::Basic => literals.len(),
         SymbolEncodingType::Rle => 1,
         SymbolEncodingType::Compressed | SymbolEncodingType::Repeat => {
-            if HIST_count_wksp(countWksp, &mut maxSymbolValue, literals, histWksp).is_err() {
+            let Ok((_, count)) =
+                HIST_count_wksp(countWksp, &mut maxSymbolValue, literals, histWksp)
+            else {
                 return literals.len();
             };
-            // `HIST_count_wksp` has filled every entry of the count table.
-            let count = core::slice::from_raw_parts(countWksp.as_ptr().cast(), countWksp.len());
             let mut cLitSizeEstimate =
                 HUF_estimateCompressedSize(&huf.CTable, count, maxSymbolValue);
             if writeEntropy {

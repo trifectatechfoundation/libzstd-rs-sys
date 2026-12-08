@@ -4755,12 +4755,13 @@ unsafe fn ZSTD_buildBlockEntropyStats_literals(
     }
 
     // Scan input and build symbol stats
-    let largest = HIST_count_wksp(
+    let (largest, count) = HIST_count_wksp(
         core::slice::from_raw_parts_mut(countWksp.cast(), HUF_SYMBOLVALUE_MAX as usize + 1),
         &mut maxSymbolValue,
         src,
         core::slice::from_raw_parts_mut(nodeWksp.cast(), nodeWkspSize / size_of::<u32>()),
-    )? as usize;
+    )?;
+    let largest = largest as usize;
     if largest == src.len() {
         // only one literal symbol
         hufMetadata.hType = SymbolEncodingType::Rle;
@@ -4771,9 +4772,6 @@ unsafe fn ZSTD_buildBlockEntropyStats_literals(
         hufMetadata.hType = SymbolEncodingType::Basic;
         return Ok(0);
     }
-
-    // `HIST_count_wksp` has filled every entry of the count table.
-    let count = core::slice::from_raw_parts(countWksp, HUF_SYMBOLVALUE_MAX as usize + 1);
 
     // Validate the previous Huffman table
     if repeat == HUF_repeat::Check && !HUF_validateCTable(&prevHuf.CTable, count, maxSymbolValue) {
@@ -4952,11 +4950,11 @@ unsafe fn ZSTD_estimateBlockSize_literal(
         SymbolEncodingType::Basic => literals.len(),
         SymbolEncodingType::Rle => 1,
         SymbolEncodingType::Compressed | SymbolEncodingType::Repeat => {
-            if HIST_count_wksp(countWksp, &mut maxSymbolValue, literals, histWksp).is_err() {
+            let Ok((_, count)) =
+                HIST_count_wksp(countWksp, &mut maxSymbolValue, literals, histWksp)
+            else {
                 return literals.len();
             };
-            // `HIST_count_wksp` has filled every entry of the count table.
-            let count = core::slice::from_raw_parts(countWksp.as_ptr().cast(), countWksp.len());
             let mut cLitSizeEstimate =
                 HUF_estimateCompressedSize(&huf.CTable, count, maxSymbolValue);
             if writeEntropy {

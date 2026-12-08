@@ -1599,7 +1599,8 @@ pub(crate) unsafe fn HUF_compress<const NB_STREAMS: u32>(
         &mut maxSymbolValue,
         src,
         &mut (*table).wksps.hist_wksp,
-    )? as usize;
+    )?
+    .0 as usize;
     if largest == src.len() {
         dst[0].write(src[0]);
         return Ok(1); /* single symbol, rle */
