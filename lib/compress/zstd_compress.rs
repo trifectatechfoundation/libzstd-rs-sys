@@ -4756,7 +4756,9 @@ unsafe fn ZSTD_buildBlockEntropyStats_literals(
         core::slice::from_raw_parts_mut(countWksp.cast(), HUF_SYMBOLVALUE_MAX as usize + 1),
         &mut maxSymbolValue,
         src,
-        core::slice::from_raw_parts_mut(nodeWksp.cast(), nodeWkspSize / size_of::<u32>()),
+        core::slice::from_raw_parts_mut(nodeWksp.cast(), nodeWkspSize / size_of::<u32>())
+            .first_chunk_mut()
+            .unwrap(),
     )?;
     let largest = largest as usize;
     if largest == src.len() {
@@ -4947,9 +4949,12 @@ fn ZSTD_estimateBlockSize_literal(
         SymbolEncodingType::Basic => literals.len(),
         SymbolEncodingType::Rle => 1,
         SymbolEncodingType::Compressed | SymbolEncodingType::Repeat => {
-            let Ok((_, count)) =
-                HIST_count_wksp(countWksp, &mut maxSymbolValue, literals, histWksp)
-            else {
+            let Ok((_, count)) = HIST_count_wksp(
+                countWksp,
+                &mut maxSymbolValue,
+                literals,
+                histWksp.first_chunk_mut().unwrap(),
+            ) else {
                 return literals.len();
             };
             let mut cLitSizeEstimate =
