@@ -1,5 +1,4 @@
 use alloc::boxed::Box;
-use alloc::string::String;
 use alloc::vec;
 use core::mem::MaybeUninit;
 use std::time::Instant;
@@ -77,18 +76,6 @@ const ZDICT_MIN_SAMPLES_SIZE: usize = ZDICT_CONTENTSIZE_MIN * MINRATIO;
 
 const NOISELENGTH: usize = 32;
 static g_selectivity_default: u32 = 9;
-
-/// Prints the bytes as characters, with non-printable characters replaced by '.', used for debug output
-fn ZDICT_printHex(display: Display, bytes: &[u8]) {
-    let s = bytes.iter().map(|byte| {
-        if (32..=126).contains(byte) {
-            char::from(*byte)
-        } else {
-            '.' // non-printable character
-        }
-    });
-    display.details(format_args!("{}", s.collect::<String>()))
-}
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZDICT_isError))]
 pub extern "C" fn ZDICT_isError(errorCode: usize) -> core::ffi::c_uint {
@@ -1253,12 +1240,11 @@ fn ZDICT_trainFromBuffer_unsafe_legacy(
             if pos > samplesBuffSize || pos + length > samplesBuffSize {
                 return Error::GENERIC.to_error_code(); // should never happen
             }
+            let bytes = samples[pos..][..printedLength].escape_ascii();
             display.details(format_args!(
-                "{:3}:{:3} bytes at pos {:8}, savings {:7} bytes |",
-                u, length, pos, dictItem.savings,
+                "{:3}:{:3} bytes at pos {:8}, savings {:7} bytes |{}|\n",
+                u, length, pos, dictItem.savings, bytes,
             ));
-            ZDICT_printHex(display, &samples[..printedLength]);
-            display.details(format_args!("|\n"));
         }
     }
 
