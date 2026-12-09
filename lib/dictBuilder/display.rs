@@ -1,5 +1,6 @@
 use std::fmt;
 use std::io::{self, Write};
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum DisplayLevel {
@@ -72,5 +73,16 @@ impl Display {
 
     pub(super) fn notification_level(self) -> u32 {
         self.level as u32
+    }
+
+    pub(super) fn periodic_progress(self, last_update: &mut Instant, args: fmt::Arguments<'_>) {
+        const REFRESH_RATE: Duration = Duration::from_millis(150);
+
+        if self.enabled(DisplayLevel::Progress)
+            && (last_update.elapsed() > REFRESH_RATE || self.enabled(DisplayLevel::Debug))
+        {
+            *last_update = Instant::now();
+            self.log(DisplayLevel::Progress, args);
+        }
     }
 }

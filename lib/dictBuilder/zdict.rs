@@ -2,7 +2,7 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec;
 use core::mem::MaybeUninit;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::lib::common::error_private::{ERR_getErrorName, ERR_isError, Error};
 use crate::lib::common::huf::{
@@ -499,8 +499,7 @@ fn ZDICT_trainBuffer_legacy(
     mut minRatio: usize,
     display: Display,
 ) -> usize {
-    let mut displayClock = Instant::now();
-    let refresh_rate = Duration::from_millis(300);
+    let mut last_update_time = Instant::now();
 
     // init
     display.progress(format_args!("\r{:70 }\r\n", "")); // clean display line
@@ -577,13 +576,13 @@ fn ZDICT_trainBuffer_legacy(
         ZDICT_insertDictItem(dictList, solution, buffer);
         cursor += solution.length as usize;
 
-        if display.enabled(DisplayLevel::Progress) && displayClock.elapsed() > refresh_rate {
-            displayClock = Instant::now();
-            display.progress(format_args!(
+        display.periodic_progress(
+            &mut last_update_time,
+            format_args!(
                 "\r{:4.2} % \r",
                 cursor as core::ffi::c_double / bufferSize as core::ffi::c_double * 100.0f64,
-            ));
-        }
+            ),
+        );
     }
 
     0
