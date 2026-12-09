@@ -1,6 +1,7 @@
+use alloc::boxed::Box;
+use core::alloc::AllocError;
+use core::marker::PhantomData;
 use core::{mem, ptr};
-use std::alloc::AllocError;
-use std::marker::PhantomData;
 
 use crate::lib::common::error_private::Error;
 use crate::lib::common::mem::{MEM_32bits, MEM_64bits, MEM_readLE16, MEM_readLE32, MEM_readLEST};

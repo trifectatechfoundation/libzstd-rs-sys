@@ -1,4 +1,5 @@
-use std::{
+use alloc::{alloc::Global, boxed::Box, vec::Vec};
+use core::{
     alloc::{AllocError, Allocator, Layout},
     mem::MaybeUninit,
     ptr::NonNull,
@@ -79,7 +80,7 @@ pub(crate) fn box_try_new_uninit_in<T, A: Allocator>(
 
 #[inline]
 pub(crate) fn box_try_new_zeroed<T>() -> Result<Box<MaybeUninit<T>>, AllocError> {
-    box_try_new_zeroed_in(std::alloc::Global)
+    box_try_new_zeroed_in(Global)
 }
 
 #[inline]
@@ -117,7 +118,7 @@ pub(crate) fn box_try_new_uninit_slice_in<T, A: Allocator>(
 
 #[inline]
 pub(crate) fn box_try_new_zeroed_slice<T>(len: usize) -> Result<Box<[MaybeUninit<T>]>, AllocError> {
-    box_try_new_zeroed_slice_in(len, std::alloc::Global)
+    box_try_new_zeroed_slice_in(len, Global)
 }
 
 #[inline]

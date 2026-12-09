@@ -1,4 +1,7 @@
-use std::mem::MaybeUninit;
+use alloc::boxed::Box;
+use alloc::string::String;
+use alloc::vec;
+use core::mem::MaybeUninit;
 use std::time::{Duration, Instant};
 
 use crate::lib::common::error_private::{ERR_getErrorName, ERR_isError, Error};
@@ -534,7 +537,7 @@ fn ZDICT_trainBuffer_legacy(
     let mut suffix = vec![0u32; bufferSize];
     let divSuftSortResult = divsufsort(
         &buffer[..bufferSize],
-        unsafe { std::mem::transmute::<&mut [u32], &mut [i32]>(&mut suffix[..]) },
+        unsafe { core::mem::transmute::<&mut [u32], &mut [i32]>(&mut suffix[..]) },
         false,
     );
     if divSuftSortResult != 0 {

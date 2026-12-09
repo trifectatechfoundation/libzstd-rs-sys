@@ -1,3 +1,4 @@
+use core::alloc::{AllocError, Allocator, Layout};
 use core::ffi::c_void;
 use core::ptr::NonNull;
 
@@ -10,13 +11,10 @@ pub(crate) struct CustomMem {
     opaque: *mut c_void,
 }
 
-unsafe impl std::alloc::Allocator for CustomMem {
-    fn allocate(
-        &self,
-        layout: std::alloc::Layout,
-    ) -> Result<NonNull<[u8]>, std::alloc::AllocError> {
+unsafe impl Allocator for CustomMem {
+    fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
         if layout.align() > 16 {
-            return Err(std::alloc::AllocError);
+            return Err(AllocError);
         }
 
         if layout.size() == 0 {
@@ -26,15 +24,15 @@ unsafe impl std::alloc::Allocator for CustomMem {
         let raw_ptr = unsafe { (self.allocate)(self.opaque, layout.size()) };
 
         if !raw_ptr.addr().is_multiple_of(layout.align()) {
-            return Err(std::alloc::AllocError);
+            return Err(AllocError);
         }
 
-        let ptr = NonNull::new(raw_ptr.cast()).ok_or(std::alloc::AllocError)?;
+        let ptr = NonNull::new(raw_ptr.cast()).ok_or(AllocError)?;
 
         Ok(NonNull::slice_from_raw_parts(ptr, layout.size()))
     }
 
-    unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: std::alloc::Layout) {
+    unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
         if layout.size() != 0 {
             // SAFETY: `layout` is non-zero in size
             // other conditions must be upheld by the caller
@@ -103,30 +101,24 @@ impl ZstdAllocator {
     }
 }
 
-unsafe impl std::alloc::Allocator for ZstdAllocator {
-    fn allocate(
-        &self,
-        layout: std::alloc::Layout,
-    ) -> Result<NonNull<[u8]>, std::alloc::AllocError> {
-        match self.current_allocator().ok_or(std::alloc::AllocError)? {
+unsafe impl Allocator for ZstdAllocator {
+    fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        match self.current_allocator().ok_or(AllocError)? {
             CurrentAllocator::Custom(custom_mem) => custom_mem.allocate(layout),
             #[cfg(feature = "rust-allocator")]
-            CurrentAllocator::Rust => std::alloc::Global.allocate(layout),
+            CurrentAllocator::Rust => alloc::alloc::Global.allocate(layout),
         }
     }
 
-    fn allocate_zeroed(
-        &self,
-        layout: std::alloc::Layout,
-    ) -> Result<NonNull<[u8]>, std::alloc::AllocError> {
-        match self.current_allocator().ok_or(std::alloc::AllocError)? {
+    fn allocate_zeroed(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        match self.current_allocator().ok_or(AllocError)? {
             CurrentAllocator::Custom(custom_mem) => custom_mem.allocate_zeroed(layout),
             #[cfg(feature = "rust-allocator")]
-            CurrentAllocator::Rust => std::alloc::Global.allocate_zeroed(layout),
+            CurrentAllocator::Rust => alloc::alloc::Global.allocate_zeroed(layout),
         }
     }
 
-    unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: std::alloc::Layout) {
+    unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
         let Some(current) = self.current_allocator() else {
             panic!("deallocation without a current allocator");
         };
@@ -134,7 +126,7 @@ unsafe impl std::alloc::Allocator for ZstdAllocator {
         match current {
             CurrentAllocator::Custom(custom_mem) => custom_mem.deallocate(ptr, layout),
             #[cfg(feature = "rust-allocator")]
-            CurrentAllocator::Rust => std::alloc::Global.deallocate(ptr, layout),
+            CurrentAllocator::Rust => alloc::alloc::Global.deallocate(ptr, layout),
         }
     }
 }
@@ -155,7 +147,7 @@ pub(crate) unsafe fn ZSTD_customMalloc(
     cfg_select! {
         feature = "rust-allocator" => {
             let layout = core::alloc::Layout::from_size_align_unchecked(size, 16);
-            std::alloc::alloc(layout).cast()
+            alloc::alloc::alloc(layout).cast()
         }
         feature = "c-allocator" => libc::malloc(size),
         _ => {
@@ -183,7 +175,7 @@ pub(crate) unsafe fn ZSTD_customCalloc(
     cfg_select! {
         feature = "rust-allocator" => {
             let layout = core::alloc::Layout::from_size_align_unchecked(size, 16);
-            std::alloc::alloc_zeroed(layout).cast()
+            alloc::alloc::alloc_zeroed(layout).cast()
         }
         feature = "c-allocator" => libc::calloc(1, size),
         _ => {
@@ -206,7 +198,7 @@ pub(crate) unsafe fn ZSTD_customFree(
         cfg_select! {
             feature = "rust-allocator" => {
                 let layout = core::alloc::Layout::from_size_align_unchecked(_size, 16);
-                std::alloc::dealloc(ptr.cast(), layout)
+                alloc::alloc::dealloc(ptr.cast(), layout)
             }
             feature = "c-allocator" => {
                 libc::free(ptr);

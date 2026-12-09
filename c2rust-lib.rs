@@ -41,6 +41,8 @@
 // FIXME
 #![allow(clippy::missing_safety_doc)]
 
+extern crate alloc;
+
 pub mod lib {
     pub mod common {
         pub(crate) mod allocations;
