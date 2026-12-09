@@ -1,0 +1,29 @@
+[package]
+name = "libzstd-rs-sys-staticlib"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+name = "libzstd_rs_sys"
+crate-type = ["staticlib"]
+
+[dependencies]
+libzstd-rs-sys = { path = "..", default-features = false }
+
+[features]
+default = ["rust-allocator", "multithread"]
+export-symbols = ["libzstd-rs-sys/export-symbols"]
+custom-prefix = ["libzstd-rs-sys/custom-prefix"]
+semver-prefix = ["libzstd-rs-sys/semver-prefix"]
+no-prefetch = ["libzstd-rs-sys/no-prefetch"]
+trace = ["libzstd-rs-sys/trace"]
+nightly = ["libzstd-rs-sys/nightly"]
+c-allocator = ["libzstd-rs-sys/c-allocator"]
+rust-allocator = ["libzstd-rs-sys/rust-allocator"]
+multithread = ["libzstd-rs-sys/multithread"]
+unsafe-performance-experimental = ["libzstd-rs-sys/unsafe-performance-experimental"]

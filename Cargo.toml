@@ -1,5 +1,5 @@
 [workspace]
-members = ["test-libzstd-rs-sys"]
+members = ["libzstd-rs-sys-staticlib", "test-libzstd-rs-sys"]
 
 exclude = [ "fuzz" ]
 
@@ -35,7 +35,7 @@ include = [
 [lib]
 name = "libzstd_rs_sys"
 path = "c2rust-lib.rs"
-crate-type = ["staticlib", "rlib"]
+crate-type = ["rlib"]
 
 [lints]
 workspace = true
