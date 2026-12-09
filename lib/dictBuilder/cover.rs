@@ -4,7 +4,7 @@ use core::cmp::Ordering;
 use core::mem::MaybeUninit;
 use core::ops::Range;
 use std::sync::{Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::lib::common::bits::ZSTD_highbit32;
 use crate::lib::common::error_private::{ERR_isError, Error};
@@ -14,7 +14,7 @@ use crate::lib::compress::zstd_compress::{
     ZSTD_compressBound, ZSTD_compress_usingCDict, ZSTD_createCDict, ZSTD_freeCCtxContent,
     ZSTD_freeCDict, ZSTD_initCCtx,
 };
-use crate::lib::dictBuilder::display::{Display, DisplayLevel};
+use crate::lib::dictBuilder::display::Display;
 use crate::lib::dictBuilder::zdict::finalize_dictionary;
 use crate::lib::zdict::experimental::{ZDICT_cover_params_t, ZDICT_DICTSIZE_MIN};
 use crate::lib::zstd::ZSTD_customMem;
@@ -698,17 +698,13 @@ fn COVER_buildDictionary<'a>(
             dict[tail..][..segmentSize]
                 .write_copy_of_slice(&ctx.samples[segment.begin as usize..][..segmentSize]);
 
-            if display.enabled(DisplayLevel::Progress) {
-                let refresh_rate = Duration::from_millis(150);
-                if last_update_time.elapsed() > refresh_rate || display.enabled(DisplayLevel::Debug)
-                {
-                    last_update_time = Instant::now();
-                    display.progress(format_args!(
-                        "\r{}%       ",
-                        dict.len().wrapping_sub(tail) * 100 / dict.len()
-                    ));
-                }
-            }
+            display.periodic_progress(
+                &mut last_update_time,
+                format_args!(
+                    "\r{}%       ",
+                    dict.len().wrapping_sub(tail) * 100 / dict.len()
+                ),
+            );
         }
         epoch = epoch.wrapping_add(1) % epochs.num as usize;
     }
@@ -1270,18 +1266,13 @@ unsafe fn optimize_train_from_buffer_cover(
                 } else {
                     COVER_tryParameters(data);
                 }
-                if display.enabled(DisplayLevel::Progress) {
-                    let refresh_rate = Duration::from_millis(150);
-                    if last_update_time.elapsed() > refresh_rate
-                        || display.enabled(DisplayLevel::Debug)
-                    {
-                        last_update_time = Instant::now();
-                        display.progress(format_args!(
-                            "\r{}%       ",
-                            iteration.wrapping_mul(100).wrapping_div(kIterations),
-                        ));
-                    }
-                }
+                display.periodic_progress(
+                    &mut last_update_time,
+                    format_args!(
+                        "\r{}%       ",
+                        iteration.wrapping_mul(100).wrapping_div(kIterations),
+                    ),
+                );
                 iteration = iteration.wrapping_add(1);
             }
         }
