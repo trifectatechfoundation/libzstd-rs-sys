@@ -1,5 +1,5 @@
+use core::alloc::AllocError;
 use core::ffi::c_char;
-use std::alloc::AllocError;
 
 use crate::lib::zstd::{ZSTD_ErrorCode, ZSTD_error_maxCode};
 

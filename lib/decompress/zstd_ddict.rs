@@ -1,3 +1,4 @@
+use alloc::boxed::Box;
 use core::mem::MaybeUninit;
 use core::ptr::{self, NonNull};
 

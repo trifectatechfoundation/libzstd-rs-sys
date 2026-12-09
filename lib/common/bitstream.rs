@@ -184,7 +184,7 @@ const fn get_middle_bits(
 
     #[cfg(feature = "unsafe-performance-experimental")]
     if nbBits >= BIT_MASK_SIZE as u32 {
-        unsafe { std::hint::unreachable_unchecked() };
+        unsafe { core::hint::unreachable_unchecked() };
     }
 
     if cfg!(target_arch = "x86_64") {

@@ -1,3 +1,4 @@
+use alloc::boxed::Box;
 use core::marker::PhantomData;
 use core::ops::{Bound, Range};
 use core::ptr::NonNull;

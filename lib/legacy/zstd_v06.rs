@@ -1,5 +1,6 @@
+use alloc::boxed::Box;
+use core::alloc::AllocError;
 use core::ptr;
-use std::alloc::AllocError;
 
 use crate::lib::common::error_private::Error;
 use crate::lib::common::mem::{
@@ -664,7 +665,7 @@ unsafe fn FSEv06_decompress_usingDTable_generic(
         } else {
             FSEv06_decodeSymbol(&mut state1, &mut bitD) as core::ffi::c_int
         }) as u8;
-        if FSEv06_MAX_TABLELOG * 2 + 7 > usize::BITS as std::ffi::c_int {
+        if FSEv06_MAX_TABLELOG * 2 + 7 > usize::BITS as core::ffi::c_int {
             BITv06_reloadDStream(&mut bitD);
         }
         *op.add(3) = (if fast != 0 {

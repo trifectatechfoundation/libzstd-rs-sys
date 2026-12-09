@@ -1,6 +1,8 @@
-use std::cmp::Ordering;
-use std::mem::MaybeUninit;
-use std::ops::Range;
+use alloc::boxed::Box;
+use alloc::vec;
+use core::cmp::Ordering;
+use core::mem::MaybeUninit;
+use core::ops::Range;
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
