@@ -211,7 +211,7 @@ fn ZDICT_analyzePos(
     let mut refinedEnd = end;
 
     display.debug(format_args!(
-        "\nfound {:>3} matches of length >= {} at pos {:>7}  \n",
+        "\nfound {:>3} matches of length >= {} at pos {:>7}",
         end.wrapping_sub(start),
         MINMATCHLENGTH,
         pos as core::ffi::c_uint,
@@ -317,7 +317,7 @@ fn ZDICT_analyzePos(
     }
 
     display.debug(format_args!(
-        "Selected dict at position {}, of length {} : saves {} (ratio: {:.2})  \n",
+        "Selected dict at position {}, of length {} : saves {} (ratio: {:.2})",
         pos,
         maxLength,
         savings[maxLength],
@@ -496,7 +496,7 @@ fn ZDICT_trainBuffer_legacy(
     // limit sample set size (divsufsort limitation)
     if bufferSize > ZDICT_MAX_SAMPLES_SIZE {
         display.details(format_args!(
-            "sample set too large : reduced to {} MB ...\n",
+            "sample set too large : reduced to {} MB ...",
             2000 << 20 >> 20,
         ));
     }
@@ -507,7 +507,7 @@ fn ZDICT_trainBuffer_legacy(
 
     // sort
     display.progress(format_args!(
-        "sorting {} files of total size {} MB ...\n",
+        "sorting {} files of total size {} MB ...",
         nbFiles,
         bufferSize >> 20,
     ));
@@ -536,8 +536,8 @@ fn ZDICT_trainBuffer_legacy(
             (filePos[pos - 1] as usize).wrapping_add(fileSizes[pos.wrapping_sub(1)]) as u32;
     }
 
-    display.progress(format_args!("finding patterns ...\n"));
-    display.details(format_args!("minimum ratio : {} \n", minRatio));
+    display.progress(format_args!("finding patterns ..."));
+    display.details(format_args!("minimum ratio : {}", minRatio));
 
     let mut doneMarks = vec![false; bufferSize + 16];
     let mut cursor = 0usize;
@@ -606,7 +606,7 @@ unsafe fn ZDICT_countEStats(
     let errorCode = ZSTD_compressBegin_usingCDict_deprecated(esr.zc.as_mut(), esr.dict);
     if ERR_isError(errorCode) {
         display.error(format_args!(
-            "warning : ZSTD_compressBegin_usingCDict failed\n"
+            "warning : ZSTD_compressBegin_usingCDict failed"
         ));
         return;
     }
@@ -621,7 +621,7 @@ unsafe fn ZDICT_countEStats(
     );
     if ERR_isError(cSize) {
         display.details(format_args!(
-            "warning : could not compress sample size {} \n",
+            "warning : could not compress sample size {}",
             srcSize
         ));
         return;
@@ -800,7 +800,7 @@ unsafe fn analyze_entropy_internal(
 
     esr.workPlace = Box::new_uninit_slice(ZSTD_BLOCKSIZE_MAX as usize);
     if esr.dict.is_null() {
-        display.error(format_args!("Not enough memory\n"));
+        display.error(format_args!("Not enough memory"));
         return Err(Error::memory_allocation);
     }
 
@@ -821,9 +821,9 @@ unsafe fn analyze_entropy_internal(
         pos = pos.wrapping_add(*fileSize);
     }
     if display.enabled(DisplayLevel::Debug) {
-        display.debug(format_args!("Offset Code Frequencies :\n"));
+        display.debug(format_args!("Offset Code Frequencies :"));
         for (i, count) in offcodeCount.iter().enumerate() {
-            display.debug(format_args!("{:>2} :{:>7} \n", i, count));
+            display.debug(format_args!("{:>2} :{:>7} ", i, count));
         }
     }
 
@@ -838,11 +838,11 @@ unsafe fn analyze_entropy_internal(
         &mut *wksp.as_mut_ptr().cast(),
     )
     .inspect_err(|_| {
-        display.error(format_args!(" HUF_buildCTable error\n"));
+        display.error(format_args!(" HUF_buildCTable error"));
     })?;
     if maxNbBits == 8 {
         // not compressible: will fail on HUF_writeCTable
-        display.progress(format_args!("warning : pathological dataset : literals are not compressible : samples are noisy or too regular \n"));
+        display.progress(format_args!("warning : pathological dataset : literals are not compressible : samples are noisy or too regular "));
         ZDICT_flatLit(&mut countLit); // replace distribution by a fake "mostly flat but still compressible" distribution, that HUF_writeCTable can encode
         maxNbBits = HUF_buildCTable_wksp(
             &mut hufTable,
@@ -852,7 +852,7 @@ unsafe fn analyze_entropy_internal(
             &mut *wksp.as_mut_ptr().cast(),
         )
         .inspect_err(|_| {
-            display.error(format_args!(" HUF_buildCTable error\n"));
+            display.error(format_args!(" HUF_buildCTable error"));
         })?;
         debug_assert_eq!(maxNbBits, 9);
     }
@@ -873,7 +873,7 @@ unsafe fn analyze_entropy_internal(
         true,
     )
     .inspect_err(|_| {
-        display.error(format_args!("FSE_normalizeCount error with offcodeCount\n"));
+        display.error(format_args!("FSE_normalizeCount error with offcodeCount"));
     })?;
 
     let total: u32 = matchLengthCount.iter().sum();
@@ -887,7 +887,7 @@ unsafe fn analyze_entropy_internal(
     )
     .inspect_err(|_| {
         display.error(format_args!(
-            "FSE_normalizeCount error with matchLengthCount\n"
+            "FSE_normalizeCount error with matchLengthCount"
         ));
     })?;
 
@@ -901,9 +901,7 @@ unsafe fn analyze_entropy_internal(
         true,
     )
     .inspect_err(|_| {
-        display.error(format_args!(
-            "FSE_normalizeCount error with litLengthCount\n"
-        ));
+        display.error(format_args!("FSE_normalizeCount error with litLengthCount"));
     })?;
 
     // write result to buffer
@@ -915,7 +913,7 @@ unsafe fn analyze_entropy_internal(
         wksp.first_chunk_mut().unwrap(),
     )
     .inspect_err(|_| {
-        display.error(format_args!("HUF_writeCTable error\n"));
+        display.error(format_args!("HUF_writeCTable error"));
     })?;
     let mut eSize = hhSize;
 
@@ -926,7 +924,7 @@ unsafe fn analyze_entropy_internal(
         offLog,
     )
     .inspect_err(|_| {
-        display.error(format_args!("FSE_writeNCount error with offcodeNCount\n"));
+        display.error(format_args!("FSE_writeNCount error with offcodeNCount"));
     })?;
     eSize = eSize.wrapping_add(ohSize);
 
@@ -937,9 +935,7 @@ unsafe fn analyze_entropy_internal(
         mlLog,
     )
     .inspect_err(|_| {
-        display.error(format_args!(
-            "FSE_writeNCount error with matchLengthNCount \n"
-        ));
+        display.error(format_args!("FSE_writeNCount error with matchLengthNCount"));
     })?;
     eSize = eSize.wrapping_add(mhSize);
 
@@ -950,14 +946,12 @@ unsafe fn analyze_entropy_internal(
         llLog,
     )
     .inspect_err(|_| {
-        display.error(format_args!(
-            "FSE_writeNCount error with litlengthNCount \n"
-        ));
+        display.error(format_args!("FSE_writeNCount error with litlengthNCount "));
     })?;
     eSize = eSize.wrapping_add(lhSize);
 
     let ([code0, code1, code2, ..], _) = dst[eSize..].as_chunks_mut() else {
-        display.error(format_args!("not enough space to write RepOffsets \n"));
+        display.error(format_args!("not enough space to write RepOffsets "));
         return Err(Error::dstSize_tooSmall);
     };
 
@@ -1052,7 +1046,7 @@ pub(super) unsafe fn finalize_dictionary(
 
     // entropy tables
     display.clear_progress();
-    display.progress(format_args!("statistics ...\n"));
+    display.progress(format_args!("statistics ..."));
     let hSize = 8;
     let eSize = ZDICT_analyzeEntropy(
         &mut header[hSize..],
@@ -1125,7 +1119,7 @@ unsafe fn ZDICT_addEntropyTablesFromBuffer_advanced(
 
     // calculate entropy tables
     display.clear_progress();
-    display.progress(format_args!("statistics ...\n"));
+    display.progress(format_args!("statistics ..."));
     let mut header = [0u8; ENTROPY_TABLES_BOUND];
     let header = &mut header[..Ord::min(
         ENTROPY_TABLES_BOUND,
@@ -1226,11 +1220,11 @@ fn ZDICT_trainFromBuffer_unsafe_legacy(
         let nb = Ord::min(25, dictList[0].pos as usize);
         let dictContentSize = ZDICT_dictSize(&dictList);
         display.details(format_args!(
-            "\n {} segments found, of total size {} \n",
+            "\n {} segments found, of total size {}",
             dictList[0].pos - 1,
             dictContentSize,
         ));
-        display.details(format_args!("list {} best segments \n", nb - 1));
+        display.details(format_args!("list {} best segments", nb - 1));
         for (u, dictItem) in dictList[1..nb].iter().enumerate() {
             let pos = dictItem.pos as usize;
             let length = dictItem.length as usize;
@@ -1242,7 +1236,7 @@ fn ZDICT_trainFromBuffer_unsafe_legacy(
             }
             let bytes = samples[pos..][..printedLength].escape_ascii();
             display.details(format_args!(
-                "{:3}:{:3} bytes at pos {:8}, savings {:7} bytes |{}|\n",
+                "{:3}:{:3} bytes at pos {:8}, savings {:7} bytes |{}|",
                 u, length, pos, dictItem.savings, bytes,
             ));
         }
@@ -1258,22 +1252,22 @@ fn ZDICT_trainFromBuffer_unsafe_legacy(
 
     if dictContentSize < targetDictSize / 4 && display.enabled(DisplayLevel::Progress) {
         display.progress(format_args!(
-            "!  warning : selected content significantly smaller than requested ({} < {}) \n",
+            "!  warning : selected content significantly smaller than requested ({} < {})",
             dictContentSize, maxDictSize,
         ));
         if samplesBuffSize < 10 * targetDictSize {
             display.progress(format_args!(
-                "!  consider increasing the number of samples (total size : {} MB)\n",
+                "!  consider increasing the number of samples (total size : {} MB)",
                 samplesBuffSize >> 20,
             ));
         }
         if minRep > MINRATIO {
             display.progress(format_args!(
-                "!  consider increasing selectivity to produce larger dictionary (-s{}) \n",
+                "!  consider increasing selectivity to produce larger dictionary (-s{})",
                 selectivity.wrapping_add(1),
             ));
             display.progress(format_args!(
-                "!  note : larger dictionaries are not necessarily better, test its efficiency on samples \n"
+                "!  note : larger dictionaries are not necessarily better, test its efficiency on samples"
             ));
         }
     }
@@ -1288,15 +1282,15 @@ fn ZDICT_trainFromBuffer_unsafe_legacy(
             proposedSelectivity = proposedSelectivity.wrapping_sub(1);
         }
         display.progress(format_args!(
-            "!  note : calculated dictionary significantly larger than requested ({} > {}) \n",
+            "!  note : calculated dictionary significantly larger than requested ({} > {})",
             dictContentSize, maxDictSize,
         ));
         display.progress(format_args!(
-            "!  consider increasing dictionary size, or produce denser dictionary (-s{}) \n",
+            "!  consider increasing dictionary size, or produce denser dictionary (-s{})",
             proposedSelectivity,
         ));
         display.progress(format_args!(
-            "!  always test dictionary efficiency on real samples\n"
+            "!  always test dictionary efficiency on real samples"
         ));
     }
 

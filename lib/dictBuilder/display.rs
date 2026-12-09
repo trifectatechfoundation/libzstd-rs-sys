@@ -38,28 +38,32 @@ impl Display {
         self.level >= level
     }
 
-    fn log(self, level: DisplayLevel, args: fmt::Arguments<'_>) {
+    fn log(self, level: DisplayLevel, args: fmt::Arguments<'_>, newline: bool) {
         if self.enabled(level) {
             let mut stderr = io::stderr().lock();
-            let _ = stderr.write_fmt(args);
+            if newline {
+                let _ = writeln!(stderr, "{args}");
+            } else {
+                let _ = stderr.write_fmt(args);
+            }
             let _ = stderr.flush();
         }
     }
 
     pub(super) fn error(self, args: fmt::Arguments<'_>) {
-        self.log(DisplayLevel::Error, args);
+        self.log(DisplayLevel::Error, args, true);
     }
 
     pub(super) fn progress(self, args: fmt::Arguments<'_>) {
-        self.log(DisplayLevel::Progress, args);
+        self.log(DisplayLevel::Progress, args, true);
     }
 
     pub(super) fn details(self, args: fmt::Arguments<'_>) {
-        self.log(DisplayLevel::Details, args);
+        self.log(DisplayLevel::Details, args, true);
     }
 
     pub(super) fn debug(self, args: fmt::Arguments<'_>) {
-        self.log(DisplayLevel::Debug, args);
+        self.log(DisplayLevel::Debug, args, true);
     }
 
     pub(super) fn lower(self) -> Self {
@@ -77,7 +81,11 @@ impl Display {
 
     /// Overwrites the progress line with spaces and returns the cursor to its start
     pub(super) fn clear_progress(self) {
-        self.log(DisplayLevel::Progress, format_args!("\r{:79 }\r", ""));
+        self.log(
+            DisplayLevel::Progress,
+            format_args!("\r{:79 }\r", ""),
+            false,
+        );
     }
 
     pub(super) fn periodic_progress(self, last_update: &mut Instant, args: fmt::Arguments<'_>) {
@@ -87,7 +95,7 @@ impl Display {
             && (last_update.elapsed() > REFRESH_RATE || self.enabled(DisplayLevel::Debug))
         {
             *last_update = Instant::now();
-            self.log(DisplayLevel::Progress, args);
+            self.log(DisplayLevel::Progress, args, false);
         }
     }
 }

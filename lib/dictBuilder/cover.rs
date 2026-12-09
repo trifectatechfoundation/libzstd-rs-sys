@@ -544,7 +544,7 @@ impl<'a> COVER_ctx_t<'a> {
             || totalSamplesSize >= COVER_MAX_SAMPLES_SIZE
         {
             display.error(format_args!(
-                "Total samples size is too large ({} MB), maximum size is {} MB\n",
+                "Total samples size is too large ({} MB), maximum size is {} MB",
                 totalSamplesSize >> 20,
                 COVER_MAX_SAMPLES_SIZE >> 20,
             ));
@@ -552,24 +552,24 @@ impl<'a> COVER_ctx_t<'a> {
         }
         if nbTrainSamples < 5 {
             display.error(format_args!(
-                "Total number of training samples is {} and is invalid.\n",
+                "Total number of training samples is {} and is invalid.",
                 nbTrainSamples,
             ));
             return Err(Error::srcSize_wrong);
         }
         if nbTestSamples < 1 {
             display.error(format_args!(
-                "Total number of testing samples is {} and is invalid.\n",
+                "Total number of testing samples is {} and is invalid.",
                 nbTestSamples,
             ));
             return Err(Error::srcSize_wrong);
         }
         display.progress(format_args!(
-            "Training on {} samples of total size {}\n",
+            "Training on {} samples of total size {}",
             nbTrainSamples, trainingSamplesSize,
         ));
         display.progress(format_args!(
-            "Testing on {} samples of total size {}\n",
+            "Testing on {} samples of total size {}",
             nbTestSamples, testSamplesSize,
         ));
         let suffixSize = trainingSamplesSize
@@ -598,9 +598,9 @@ impl<'a> COVER_ctx_t<'a> {
             ctx.offsets[i] =
                 ctx.offsets[i.wrapping_sub(1)].wrapping_add(samplesSizes[i.wrapping_sub(1)]);
         }
-        display.progress(format_args!("Constructing partial suffix array\n"));
+        display.progress(format_args!("Constructing partial suffix array"));
         stableSort(&mut ctx);
-        display.progress(format_args!("Computing frequencies\n"));
+        display.progress(format_args!("Computing frequencies"));
         let d = ctx.d;
         COVER_groupBy(
             &mut ctx,
@@ -627,7 +627,7 @@ pub(super) fn COVER_warnOnSmallCorpus(maxDictSize: usize, nbDmers: usize, displa
             size(source)/size(dictionary) = {}, but it should be >= 10! \
             This may lead to a subpar dictionary! \
             We recommend training on sources at least 10x, \
-            and preferably 100x the size of the dictionary!\n",
+            and preferably 100x the size of the dictionary!",
         maxDictSize, nbDmers, ratio,
     ));
 }
@@ -669,7 +669,7 @@ fn COVER_buildDictionary<'a>(
     let mut last_update_time = Instant::now();
     let display = ctx.display;
     display.progress(format_args!(
-        "Breaking content into {} epochs of size {}\n",
+        "Breaking content into {} epochs of size {}",
         epochs.num, epochs.size,
     ));
     let mut epoch: usize = 0;
@@ -783,18 +783,15 @@ fn train_from_buffer_cover(
     let display = Display::new(parameters.zParams.notificationLevel.into());
     parameters.splitPoint = 1.0f64;
     if !COVER_checkParameters(parameters, dictBufferCapacity) {
-        display.error(format_args!("Cover parameters incorrect\n"));
+        display.error(format_args!("Cover parameters incorrect"));
         return Err(Error::parameter_outOfBound);
     }
     if samplesSizes.is_empty() {
-        display.error(format_args!("Cover must have at least one input file\n"));
+        display.error(format_args!("Cover must have at least one input file"));
         return Err(Error::srcSize_wrong);
     }
     if dictBufferCapacity < ZDICT_DICTSIZE_MIN {
-        display.error(format_args!(
-            "dictBufferCapacity must be at least {}\n",
-            256,
-        ));
+        display.error(format_args!("dictBufferCapacity must be at least {}", 256,));
         return Err(Error::dstSize_tooSmall);
     }
 
@@ -807,7 +804,7 @@ fn train_from_buffer_cover(
     )?;
     COVER_warnOnSmallCorpus(dictBufferCapacity, ctx.suffix.len(), display);
     let mut activeDmers = COVER_map_t::new(parameters.k.wrapping_sub(parameters.d).wrapping_add(1));
-    display.progress(format_args!("Building dictionary\n"));
+    display.progress(format_args!("Building dictionary"));
 
     let mut freqs = core::mem::take(&mut ctx.freqs);
     let dict_tail = COVER_buildDictionary(&ctx, &mut freqs, &mut activeDmers, dict, parameters);
@@ -828,7 +825,7 @@ fn train_from_buffer_cover(
         )
     }
     .inspect(|size| {
-        display.progress(format_args!("Constructed dictionary of size {}\n", size));
+        display.progress(format_args!("Constructed dictionary of size {}", size));
     });
     dictionarySize
 }
@@ -1069,7 +1066,7 @@ fn COVER_tryParameters(data: Box<COVER_tryParameters_data_t>) {
     );
 
     if selection.is_err() {
-        display.error(format_args!("Failed to select dictionary\n"));
+        display.error(format_args!("Failed to select dictionary"));
     }
     drop(dict);
     let selection = selection.unwrap_or_else(COVER_dictSelectionError);
@@ -1185,22 +1182,19 @@ unsafe fn optimize_train_from_buffer_cover(
     let mut warned = false;
     let mut last_update_time = Instant::now();
     if splitPoint <= 0.0 || splitPoint > 1.0 {
-        display.error(format_args!("Incorrect parameters\n"));
+        display.error(format_args!("Incorrect parameters"));
         return Error::parameter_outOfBound.to_error_code();
     }
     if kMinK < kMaxD || kMaxK < kMinK {
-        display.error(format_args!("Incorrect parameters\n"));
+        display.error(format_args!("Incorrect parameters"));
         return Error::parameter_outOfBound.to_error_code();
     }
     if samplesSizes.is_empty() {
-        display.error(format_args!("Cover must have at least one input file\n"));
+        display.error(format_args!("Cover must have at least one input file"));
         return Error::srcSize_wrong.to_error_code();
     }
     if dict.len() < ZDICT_DICTSIZE_MIN {
-        display.error(format_args!(
-            "dictBufferCapacity must be at least {}\n",
-            256
-        ));
+        display.error(format_args!("dictBufferCapacity must be at least {}", 256));
         return Error::dstSize_tooSmall.to_error_code();
     }
     if nbThreads > 1 {
@@ -1210,20 +1204,20 @@ unsafe fn optimize_train_from_buffer_cover(
         }
     }
     display.progress(format_args!(
-        "Trying {} different sets of parameters\n",
+        "Trying {} different sets of parameters",
         kIterations
     ));
 
     let best = COVER_best_t::new();
 
     for d in (kMinD..=kMaxD).step_by(2) {
-        display.details(format_args!("d={}\n", d));
+        display.details(format_args!("d={}", d));
         let child_display = display.lower();
 
         let ctx = match COVER_ctx_t::new(samples, samplesSizes, d, splitPoint, child_display) {
             Ok(ctx) => ctx,
             Err(err) => {
-                display.error(format_args!("Failed to initialize context\n"));
+                display.error(format_args!("Failed to initialize context"));
                 drop(COVER_best_wait(&best));
                 POOL_free(pool);
                 return err.to_error_code();
@@ -1255,9 +1249,9 @@ unsafe fn optimize_train_from_buffer_cover(
                 parameters,
             });
 
-            display.details(format_args!("k={}\n", k));
+            display.details(format_args!("k={}", k));
             if !COVER_checkParameters(data.parameters, dict.len()) {
-                display.error(format_args!("Cover parameters incorrect\n"));
+                display.error(format_args!("Cover parameters incorrect"));
                 drop(data);
             } else {
                 COVER_best_start(&best);
