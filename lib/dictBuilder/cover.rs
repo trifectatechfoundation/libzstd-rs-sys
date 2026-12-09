@@ -5,7 +5,6 @@ use core::mem::MaybeUninit;
 use core::ops::Range;
 #[cfg(feature = "multithread")]
 use std::sync::{Condvar, Mutex};
-use std::time::Instant;
 
 use crate::lib::common::bits::ZSTD_highbit32;
 use crate::lib::common::error_private::{ERR_isError, Error};
@@ -15,7 +14,7 @@ use crate::lib::compress::zstd_compress::{
     ZSTD_compressBound, ZSTD_compress_usingCDict, ZSTD_createCDict, ZSTD_freeCCtxContent,
     ZSTD_freeCDict, ZSTD_initCCtx,
 };
-use crate::lib::dictBuilder::display::Display;
+use crate::lib::dictBuilder::display::{Display, ProgressTimer};
 use crate::lib::dictBuilder::zdict::finalize_dictionary;
 use crate::lib::zdict::experimental::{ZDICT_cover_params_t, ZDICT_DICTSIZE_MIN};
 use crate::lib::zstd::ZSTD_customMem;
@@ -704,7 +703,7 @@ fn COVER_buildDictionary<'a>(
     );
     let maxZeroScoreRun = (epochs.num >> 3).clamp(10, 100) as usize;
     let mut zeroScoreRun = 0usize;
-    let mut last_update_time = Instant::now();
+    let mut progress_timer = ProgressTimer::new();
     let display = ctx.display;
     display.progress(format_args!(
         "Breaking content into {} epochs of size {}",
@@ -737,7 +736,7 @@ fn COVER_buildDictionary<'a>(
                 .write_copy_of_slice(&ctx.samples[segment.begin as usize..][..segmentSize]);
 
             display.periodic_progress(
-                &mut last_update_time,
+                &mut progress_timer,
                 format_args!(
                     "\r{}%       ",
                     dict.len().wrapping_sub(tail) * 100 / dict.len()
@@ -1231,7 +1230,7 @@ unsafe fn optimize_train_from_buffer_cover(
     let mut iteration = 1u32;
     let mut pool = core::ptr::null_mut();
     let mut warned = false;
-    let mut last_update_time = Instant::now();
+    let mut progress_timer = ProgressTimer::new();
     if splitPoint <= 0.0 || splitPoint > 1.0 {
         display.error(format_args!("Incorrect parameters"));
         return Error::parameter_outOfBound.to_error_code();
@@ -1312,7 +1311,7 @@ unsafe fn optimize_train_from_buffer_cover(
                     COVER_tryParameters(data);
                 }
                 display.periodic_progress(
-                    &mut last_update_time,
+                    &mut progress_timer,
                     format_args!(
                         "\r{}%       ",
                         iteration.wrapping_mul(100).wrapping_div(kIterations),

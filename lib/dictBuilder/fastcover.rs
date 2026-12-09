@@ -1,7 +1,6 @@
 use alloc::boxed::Box;
 use alloc::vec;
 use core::mem::MaybeUninit;
-use std::time::Instant;
 
 use crate::lib::common::error_private::{ERR_isError, Error};
 use crate::lib::common::mem::MEM_64bits;
@@ -11,7 +10,7 @@ use crate::lib::dictBuilder::cover::{
     COVER_best_finish, COVER_best_start, COVER_best_t, COVER_best_wait, COVER_computeEpochs,
     COVER_dictSelectionError, COVER_segment_t, COVER_selectDict, COVER_warnOnSmallCorpus,
 };
-use crate::lib::dictBuilder::display::Display;
+use crate::lib::dictBuilder::display::{Display, ProgressTimer};
 use crate::lib::dictBuilder::zdict::finalize_dictionary;
 use crate::lib::zdict::experimental::{
     ZDICT_cover_params_t, ZDICT_fastCover_params_t, ZDICT_DICTSIZE_MIN,
@@ -302,7 +301,7 @@ fn FASTCOVER_buildDictionary<'a>(
     let maxZeroScoreRun = 10;
     let display = ctx.display;
     let mut zeroScoreRun = 0usize;
-    let mut last_update_time = Instant::now();
+    let mut progress_timer = ProgressTimer::new();
     display.progress(format_args!(
         "Breaking content into {} epochs of size {}",
         epochs.num, epochs.size,
@@ -331,7 +330,7 @@ fn FASTCOVER_buildDictionary<'a>(
             dict[tail..][..segmentSize]
                 .write_copy_of_slice(&ctx.samples[segment.begin as usize..][..segmentSize]);
             display.periodic_progress(
-                &mut last_update_time,
+                &mut progress_timer,
                 format_args!(
                     "\r{}%       ",
                     dict.len().wrapping_sub(tail) * 100 / dict.len()
@@ -687,7 +686,7 @@ fn optimize_train_from_buffer_fastcover(
     let display = Display::new(parameters.zParams.notificationLevel.into());
     let mut iteration = 1 as core::ffi::c_uint;
     let mut warned = 0;
-    let mut last_update_time = Instant::now();
+    let mut progress_timer = ProgressTimer::new();
     if splitPoint <= 0.0 || splitPoint > 1.0 {
         display.error(format_args!("Incorrect splitPoint"));
         return Error::parameter_outOfBound.to_error_code();
@@ -787,7 +786,7 @@ fn optimize_train_from_buffer_fastcover(
                     FASTCOVER_tryParameters(data);
                 }
                 display.periodic_progress(
-                    &mut last_update_time,
+                    &mut progress_timer,
                     format_args!(
                         "\r{}%       ",
                         iteration.wrapping_mul(100).wrapping_div(kIterations),

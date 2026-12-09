@@ -16,7 +16,8 @@ crate-type = ["staticlib"]
 libzstd-rs-sys = { path = "..", default-features = false }
 
 [features]
-default = ["rust-allocator", "multithread"]
+default = ["std", "rust-allocator", "multithread"]
+std = ["libzstd-rs-sys/std"]
 export-symbols = ["libzstd-rs-sys/export-symbols"]
 custom-prefix = ["libzstd-rs-sys/custom-prefix"]
 semver-prefix = ["libzstd-rs-sys/semver-prefix"]
