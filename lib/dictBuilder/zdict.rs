@@ -489,7 +489,7 @@ fn ZDICT_trainBuffer_legacy(
     let mut last_update_time = Instant::now();
 
     // init
-    display.progress(format_args!("\r{:70 }\r\n", "")); // clean display line
+    display.clear_progress();
 
     minRatio = Ord::max(minRatio, MINRATIO);
 
@@ -1051,7 +1051,7 @@ pub(super) unsafe fn finalize_dictionary(
     header[4..][..4].copy_from_slice(&dictID.to_le_bytes());
 
     // entropy tables
-    display.progress(format_args!("\r{:70 }\r\n", "")); // clean display line
+    display.clear_progress();
     display.progress(format_args!("statistics ...\n"));
     let hSize = 8;
     let eSize = ZDICT_analyzeEntropy(
@@ -1124,7 +1124,7 @@ unsafe fn ZDICT_addEntropyTablesFromBuffer_advanced(
     let mut hSize = 8;
 
     // calculate entropy tables
-    display.progress(format_args!("\r{:70 }\r\n", "")); // clean display line
+    display.clear_progress();
     display.progress(format_args!("statistics ...\n"));
     let mut header = [0u8; ENTROPY_TABLES_BOUND];
     let header = &mut header[..Ord::min(
