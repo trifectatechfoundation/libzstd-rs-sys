@@ -65,6 +65,7 @@ pub mod lib {
         pub mod zstd_trace;
     } // mod common
     pub mod compress {
+        pub mod clevels;
         pub mod fse_compress;
         pub mod hist;
         pub mod huf_compress;
