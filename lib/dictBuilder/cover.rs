@@ -708,7 +708,7 @@ fn COVER_buildDictionary<'a>(
         }
         epoch = epoch.wrapping_add(1) % epochs.num as usize;
     }
-    display.progress(format_args!("\r{:79 }\r", ""));
+    display.clear_progress();
     unsafe { dict[tail..].assume_init_ref() }
 }
 
@@ -1280,7 +1280,7 @@ unsafe fn optimize_train_from_buffer_cover(
         drop(COVER_best_wait(&best));
     }
 
-    display.progress(format_args!("\r{:79 }\r", ""));
+    display.clear_progress();
 
     let best = COVER_best_wait(&best);
 

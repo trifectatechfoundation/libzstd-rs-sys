@@ -340,7 +340,7 @@ fn FASTCOVER_buildDictionary<'a>(
         }
         epoch = epoch.wrapping_add(1) % epochs.num as usize;
     }
-    display.progress(format_args!("\r{:79 }\r", ""));
+    display.clear_progress();
 
     // SAFETY: the `tail..` elements were copied from a `&[u8]` above.
     unsafe { dict[tail..].assume_init_ref() }
@@ -810,7 +810,7 @@ fn optimize_train_from_buffer_fastcover(
         drop(COVER_best_wait(&best));
     }
 
-    display.progress(format_args!("\r{:79 }\r", ""));
+    display.clear_progress();
 
     let best = COVER_best_wait(&best);
 

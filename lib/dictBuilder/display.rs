@@ -75,6 +75,11 @@ impl Display {
         self.level as u32
     }
 
+    /// Overwrites the progress line with spaces and returns the cursor to its start
+    pub(super) fn clear_progress(self) {
+        self.log(DisplayLevel::Progress, format_args!("\r{:79 }\r", ""));
+    }
+
     pub(super) fn periodic_progress(self, last_update: &mut Instant, args: fmt::Arguments<'_>) {
         const REFRESH_RATE: Duration = Duration::from_millis(150);
 
