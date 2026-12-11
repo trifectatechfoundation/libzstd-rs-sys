@@ -710,7 +710,7 @@ use crate::lib::common::huf::{
     CTable, HUF_flags, HUF_repeat, HUF_OPTIMAL_DEPTH_THRESHOLD, HUF_SYMBOLVALUE_MAX,
     HUF_SYMBOLVALUE_MAX_U8, HUF_WORKSPACE_SIZE, HUF_WORKSPACE_SIZE_U32,
 };
-use crate::lib::common::mem::{MEM_32bits, MEM_readLE32, MEM_writeLE24, MEM_writeLE32};
+use crate::lib::common::mem::{MEM_32bits, MEM_writeLE24, MEM_writeLE32};
 use crate::lib::common::pool::ZSTD_threadPool;
 use crate::lib::common::xxhash::{
     XXH64_state_t, ZSTD_XXH64_digest, ZSTD_XXH64_reset, ZSTD_XXH64_update_slice,
