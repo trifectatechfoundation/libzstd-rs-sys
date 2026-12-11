@@ -5987,18 +5987,12 @@ pub(crate) unsafe fn ZSTD_compressContinue_internal(
         return Ok(fhSize);
     }
 
-    if !ms
-        .window
-        .update(src.as_ptr().cast(), src.len(), ms.forceNonContiguous != 0)
-    {
+    if !ms.window.update(src, ms.forceNonContiguous != 0) {
         ms.forceNonContiguous = 0;
         ms.nextToUpdate = ms.window.dictLimit;
     }
     if (*cctx).appliedParams.ldmParams.enableLdm == ParamSwitch::Enable {
-        (*cctx)
-            .ldmState
-            .window
-            .update(src.as_ptr().cast(), src.len(), false);
+        (*cctx).ldmState.window.update(src, false);
     }
 
     if !frame {
@@ -6159,11 +6153,11 @@ unsafe fn ZSTD_loadDictionaryContent(
         assert!(loadLdmDict.is_some());
     }
 
-    ms.window.update(src.as_ptr().cast(), src.len(), false);
+    ms.window.update(src, false);
 
     if let Some(ls) = loadLdmDict {
         // Load the entire dict into LDM matchfinders.
-        ls.window.update(src.as_ptr().cast(), src.len(), false);
+        ls.window.update(src, false);
         ls.loadedDictEnd = if params.forceWindow != 0 {
             0
         } else {
