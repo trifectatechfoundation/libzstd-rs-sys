@@ -6449,8 +6449,7 @@ pub const ZSTD_USE_CDICT_PARAMS_DICTSIZE_MULTIPLIER: u64 = 6;
 /// Assumption: either @dict OR @cdict (or none) is non-NULL, never both.
 unsafe fn ZSTD_compressBegin_internal(
     cctx: *mut ZSTD_CCtx,
-    dict: *const core::ffi::c_void,
-    dictSize: usize,
+    dict: &[u8],
     dictContentType: ZSTD_dictContentType_e,
     dtlm: DictTableLoadMethod,
     cdict: *const ZSTD_CDict,
@@ -6461,7 +6460,7 @@ unsafe fn ZSTD_compressBegin_internal(
     let dictContentSize = if !cdict.is_null() {
         (*cdict).dictContentSize
     } else {
-        dictSize
+        dict.len()
     };
     (*cctx).traceCtx = ZSTD_trace_compress_begin(cctx);
 
@@ -6513,11 +6512,7 @@ unsafe fn ZSTD_compressBegin_internal(
             Some(&mut (*cctx).ldmState),
             &mut (*cctx).workspace,
             &(*cctx).appliedParams,
-            if dict.is_null() {
-                &[]
-            } else {
-                core::slice::from_raw_parts(dict.cast(), dictSize)
-            },
+            dict,
             dictContentType,
             dtlm,
             TableFillPurpose::ForCCtx,
@@ -6546,8 +6541,7 @@ pub unsafe fn ZSTD_compressBegin_advanced_internal(
 
     ZSTD_compressBegin_internal(
         cctx,
-        dict.as_ptr().cast(),
-        dict.len(),
+        dict,
         dictContentType,
         dtlm,
         cdict,
@@ -6614,8 +6608,7 @@ unsafe fn ZSTD_compressBegin_usingDict_deprecated(
 
     ZSTD_compressBegin_internal(
         cctx,
-        dict.as_ptr().cast(),
-        dict.len(),
+        dict,
         ZSTD_dct_auto,
         DictTableLoadMethod::Fast,
         core::ptr::null(),
@@ -6834,8 +6827,7 @@ pub unsafe fn ZSTD_compress_advanced_internal(
 ) -> usize {
     if let Err(err) = ZSTD_compressBegin_internal(
         cctx,
-        dict.as_ptr().cast(),
-        dict.len(),
+        dict,
         ZSTD_dct_auto,
         DictTableLoadMethod::Fast,
         core::ptr::null::<ZSTD_CDict>(),
@@ -7417,8 +7409,7 @@ unsafe fn ZSTD_compressBegin_usingCDict_internal(
 
     ZSTD_compressBegin_internal(
         cctx,
-        core::ptr::null(),
-        0,
+        &[],
         ZSTD_dct_auto,
         DictTableLoadMethod::Fast,
         cdict,
@@ -8276,10 +8267,14 @@ unsafe fn ZSTD_CCtx_init_compressStream2(
     }
 
     let pledgedSrcSize = cctx.pledgedSrcSizePlusOne.wrapping_sub(1);
+    let prefix = if prefixDict.dict.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(prefixDict.dict.cast(), prefixDict.dictSize)
+    };
     ZSTD_compressBegin_internal(
         cctx,
-        prefixDict.dict,
-        prefixDict.dictSize,
+        prefix,
         prefixDict.dictContentType,
         DictTableLoadMethod::Fast,
         cctx.cdict,
