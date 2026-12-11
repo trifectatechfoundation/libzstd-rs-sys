@@ -710,7 +710,7 @@ use crate::lib::common::huf::{
     CTable, HUF_flags, HUF_repeat, HUF_OPTIMAL_DEPTH_THRESHOLD, HUF_SYMBOLVALUE_MAX,
     HUF_SYMBOLVALUE_MAX_U8, HUF_WORKSPACE_SIZE, HUF_WORKSPACE_SIZE_U32,
 };
-use crate::lib::common::mem::{MEM_32bits, MEM_readLE32, MEM_writeLE24, MEM_writeLE32};
+use crate::lib::common::mem::{MEM_32bits, MEM_writeLE32};
 use crate::lib::common::pool::ZSTD_threadPool;
 use crate::lib::common::xxhash::{
     XXH64_state_t, ZSTD_XXH64_digest, ZSTD_XXH64_reset, ZSTD_XXH64_update_slice,
@@ -5638,16 +5638,17 @@ unsafe fn ZSTD_overflowCorrectIfNeeded(
     ms: &mut ZSTD_MatchState_t,
     ws: &mut ZSTD_cwksp,
     params: &ZSTD_CCtx_params,
-    ip: *const core::ffi::c_void,
-    iend: *const core::ffi::c_void,
+    src: &[u8],
 ) {
     let cycleLog = ZSTD_cycleLog(params.cParams.chainLog, params.cParams.strategy);
     let maxDist = 1 << params.cParams.windowLog;
     if ms
         .window
-        .needs_overflow_correction(cycleLog, maxDist, ms.loadedDictEnd, ip, iend)
+        .needs_overflow_correction(cycleLog, maxDist, ms.loadedDictEnd, src)
     {
-        let correction = ms.window.correct_overflow(cycleLog, maxDist, ip);
+        let correction = ms
+            .window
+            .correct_overflow(cycleLog, maxDist, src.as_ptr().cast());
         ZSTD_cwksp_mark_tables_dirty(ws);
         ZSTD_reduceIndex(ms, params, correction);
         ZSTD_cwksp_mark_tables_clean(ws);
@@ -5746,13 +5747,7 @@ unsafe fn ZSTD_compress_frameChunk(
             return Err(Error::dstSize_tooSmall);
         }
 
-        ZSTD_overflowCorrectIfNeeded(
-            ms,
-            &mut (*cctx).workspace,
-            &(*cctx).appliedParams,
-            block.as_ptr().cast(),
-            block.as_ptr_range().end.cast(),
-        );
+        ZSTD_overflowCorrectIfNeeded(ms, &mut (*cctx).workspace, &(*cctx).appliedParams, block);
         ZSTD_checkDictValidity(
             &ms.window,
             block.as_ptr_range().end.cast(),
@@ -5941,12 +5936,13 @@ pub unsafe extern "C" fn ZSTD_writeSkippableFrame(
 ///
 /// Size of data written into `dst` (== ZSTD_blockHeaderSize) or an error code if `dstCapacity`
 /// is too small (<ZSTD_blockHeaderSize)
-pub unsafe fn ZSTD_writeLastEmptyBlock(dst: *mut core::ffi::c_void, dstCapacity: usize) -> usize {
-    if dstCapacity < ZSTD_BLOCKHEADERSIZE {
+pub fn ZSTD_writeLastEmptyBlock(dst: &mut [MaybeUninit<u8>]) -> usize {
+    let Some(header) = dst.first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>() else {
         return Error::dstSize_tooSmall.to_error_code();
-    }
+    };
     let cBlockHeader24 = 1u32.wrapping_add((BlockType::Raw as u32) << 1);
-    MEM_writeLE24(dst, cBlockHeader24);
+    let [b0, b1, b2, _] = cBlockHeader24.to_le_bytes();
+    header.write_copy_of_slice(&[b0, b1, b2]);
     ZSTD_BLOCKHEADERSIZE
 }
 
@@ -5965,8 +5961,7 @@ pub fn ZSTD_referenceExternalSequences(
 pub(crate) unsafe fn ZSTD_compressContinue_internal(
     cctx: *mut ZSTD_CCtx,
     mut dst: &mut [MaybeUninit<u8>],
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
     frame: bool,
     lastFrameChunk: bool,
 ) -> Result<usize, Error> {
@@ -5988,38 +5983,31 @@ pub(crate) unsafe fn ZSTD_compressContinue_internal(
         (*cctx).stage = CompressionStage::Ongoing;
     }
 
-    if srcSize == 0 {
+    if src.is_empty() {
         // Do not generate an empty block if no input
         return Ok(fhSize);
     }
 
-    if !ms.window.update(src, srcSize, ms.forceNonContiguous != 0) {
+    if !ms.window.update(src, ms.forceNonContiguous != 0) {
         ms.forceNonContiguous = 0;
         ms.nextToUpdate = ms.window.dictLimit;
     }
     if (*cctx).appliedParams.ldmParams.enableLdm == ParamSwitch::Enable {
-        (*cctx).ldmState.window.update(src, srcSize, false);
+        (*cctx).ldmState.window.update(src, false);
     }
 
     if !frame {
         // Overflow check and correction for block mode
-        ZSTD_overflowCorrectIfNeeded(
-            ms,
-            &mut (*cctx).workspace,
-            &(*cctx).appliedParams,
-            src,
-            src.byte_add(srcSize),
-        );
+        ZSTD_overflowCorrectIfNeeded(ms, &mut (*cctx).workspace, &(*cctx).appliedParams, src);
     }
 
-    let src = core::slice::from_raw_parts(src.cast::<u8>(), srcSize);
     let cSize = if frame {
         ZSTD_compress_frameChunk(cctx, dst, src, lastFrameChunk)?
     } else {
         ZSTD_compressBlock_internal(cctx, dst, src, false)?
     };
     (*cctx).consumedSrcSize =
-        ((*cctx).consumedSrcSize).wrapping_add(srcSize as core::ffi::c_ulonglong);
+        ((*cctx).consumedSrcSize).wrapping_add(src.len() as core::ffi::c_ulonglong);
     (*cctx).producedCSize =
         ((*cctx).producedCSize).wrapping_add(cSize.wrapping_add(fhSize) as core::ffi::c_ulonglong);
     if (*cctx).pledgedSrcSizePlusOne != 0
@@ -6044,7 +6032,12 @@ pub unsafe extern "C" fn ZSTD_compressContinue_public(
     } else {
         core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
     };
-    match ZSTD_compressContinue_internal(cctx, dst, src, srcSize, true, false) {
+    let src = if src.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
+    };
+    match ZSTD_compressContinue_internal(cctx, dst, src, true, false) {
         Ok(cSize) => cSize,
         Err(err) => err.to_error_code(),
     }
@@ -6100,7 +6093,12 @@ pub unsafe extern "C" fn ZSTD_compressBlock_deprecated(
     } else {
         core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
     };
-    match ZSTD_compressContinue_internal(cctx, dst, src, srcSize, false, false) {
+    let src = if src.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
+    };
+    match ZSTD_compressContinue_internal(cctx, dst, src, false, false) {
         Ok(cSize) => cSize,
         Err(err) => err.to_error_code(),
     }
@@ -6126,13 +6124,11 @@ unsafe fn ZSTD_loadDictionaryContent(
     ls: Option<&mut LdmState>,
     ws: &mut ZSTD_cwksp,
     params: &ZSTD_CCtx_params,
-    mut src: *const core::ffi::c_void,
-    mut srcSize: usize,
+    mut src: &[u8],
     dtlm: DictTableLoadMethod,
     tfp: TableFillPurpose,
 ) {
-    let mut ip = src as *const u8;
-    let iend = ip.add(srcSize);
+    let iend = src.as_ptr_range().end;
     // `Some` when the dict must also be loaded into the LDM matchfinders.
     let loadLdmDict = ls.filter(|_| params.ldmParams.enableLdm == ParamSwitch::Enable);
 
@@ -6149,28 +6145,26 @@ unsafe fn ZSTD_loadDictionaryContent(
     }
 
     // If the dictionary is too large, only load the suffix of the dictionary.
-    if srcSize > maxDictSize {
-        ip = iend.sub(maxDictSize);
-        src = ip as *const core::ffi::c_void;
-        srcSize = maxDictSize;
+    if src.len() > maxDictSize {
+        src = &src[src.len() - maxDictSize..];
     }
 
-    if srcSize > ZSTD_CHUNKSIZE_MAX {
+    if src.len() > ZSTD_CHUNKSIZE_MAX {
         // We must have cleared our windows when our source is this large.
         assert!(loadLdmDict.is_some());
     }
 
-    ms.window.update(src, srcSize, false);
+    ms.window.update(src, false);
 
     if let Some(ls) = loadLdmDict {
         // Load the entire dict into LDM matchfinders.
-        ls.window.update(src, srcSize, false);
+        ls.window.update(src, false);
         ls.loadedDictEnd = if params.forceWindow != 0 {
             0
         } else {
             iend.wrapping_offset_from(ls.window.base) as u32
         };
-        ls.fill_hash_table(core::slice::from_raw_parts(ip, srcSize), &params.ldmParams);
+        ls.fill_hash_table(src, &params.ldmParams);
     }
 
     // If the dict is larger than we can reasonably index in our tables, only load the suffix.
@@ -6179,12 +6173,11 @@ unsafe fn ZSTD_loadDictionaryContent(
             Ord::max(params.cParams.hashLog + 3, params.cParams.chainLog + 1),
             31,
         );
-    if srcSize > maxDictSize_0 as usize {
-        ip = iend.sub(maxDictSize_0 as usize);
-        srcSize = maxDictSize_0 as usize;
+    if src.len() > maxDictSize_0 as usize {
+        src = &src[src.len() - maxDictSize_0 as usize..];
     }
 
-    ms.nextToUpdate = ip.wrapping_offset_from(ms.window.base) as u32;
+    ms.nextToUpdate = src.as_ptr().wrapping_offset_from(ms.window.base) as u32;
     ms.loadedDictEnd = if params.forceWindow != 0 {
         0
     } else {
@@ -6192,17 +6185,11 @@ unsafe fn ZSTD_loadDictionaryContent(
     };
     ms.forceNonContiguous = params.deterministicRefPrefix;
 
-    if srcSize <= HASH_READ_SIZE {
+    if src.len() <= HASH_READ_SIZE {
         return;
     }
 
-    ZSTD_overflowCorrectIfNeeded(
-        ms,
-        ws,
-        params,
-        ip as *const core::ffi::c_void,
-        iend as *const core::ffi::c_void,
-    );
+    ZSTD_overflowCorrectIfNeeded(ms, ws, params, src);
 
     match params.cParams.strategy as core::ffi::c_uint {
         1 => {
@@ -6394,35 +6381,20 @@ unsafe fn ZSTD_loadZstdDictionary(
     ms: &mut ZSTD_MatchState_t,
     ws: &mut ZSTD_cwksp,
     params: &ZSTD_CCtx_params,
-    dict: *const core::ffi::c_void,
-    dictSize: usize,
+    dict: &[u8],
     dtlm: DictTableLoadMethod,
     tfp: TableFillPurpose,
     workspace: &mut [MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32],
 ) -> Result<usize, Error> {
-    let mut dictPtr = dict as *const u8;
-    let dictEnd = dictPtr.add(dictSize);
-
     let dictID = (if params.fParams.noDictIDFlag != 0 {
         0
     } else {
-        MEM_readLE32(dictPtr.add(4) as *const core::ffi::c_void)
+        u32::from_le_bytes(dict[4..8].try_into().unwrap())
     }) as usize;
-    let dict = core::slice::from_raw_parts(dictPtr, dictSize);
     let eSize = ZSTD_loadCEntropy(bs, workspace, dict)?;
-    dictPtr = dictPtr.add(eSize);
 
-    let dictContentSize = dictEnd.offset_from_unsigned(dictPtr);
-    ZSTD_loadDictionaryContent(
-        ms,
-        None,
-        ws,
-        params,
-        dictPtr as *const core::ffi::c_void,
-        dictContentSize,
-        dtlm,
-        tfp,
-    );
+    let dictContent = &dict[eSize..];
+    ZSTD_loadDictionaryContent(ms, None, ws, params, dictContent, dtlm, tfp);
 
     Ok(dictID)
 }
@@ -6436,14 +6408,13 @@ unsafe fn ZSTD_compress_insertDictionary(
     ls: Option<&mut LdmState>,
     ws: &mut ZSTD_cwksp,
     params: &ZSTD_CCtx_params,
-    dict: *const core::ffi::c_void,
-    dictSize: usize,
+    dict: &[u8],
     dictContentType: ZSTD_dictContentType_e,
     dtlm: DictTableLoadMethod,
     tfp: TableFillPurpose,
     workspace: &mut [MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32],
 ) -> Result<usize, Error> {
-    if dict.is_null() || dictSize < 8 {
+    if dict.len() < 8 {
         if dictContentType == ZSTD_dct_fullDict {
             return Err(Error::dictionary_wrong);
         }
@@ -6454,13 +6425,13 @@ unsafe fn ZSTD_compress_insertDictionary(
 
     // dict restricted modes
     if dictContentType == ZSTD_dct_rawContent {
-        ZSTD_loadDictionaryContent(ms, ls, ws, params, dict, dictSize, dtlm, tfp);
+        ZSTD_loadDictionaryContent(ms, ls, ws, params, dict, dtlm, tfp);
         return Ok(0);
     }
 
-    if MEM_readLE32(dict) != ZSTD_MAGIC_DICTIONARY {
+    if u32::from_le_bytes(dict[..4].try_into().unwrap()) != ZSTD_MAGIC_DICTIONARY {
         if dictContentType == ZSTD_dct_auto {
-            ZSTD_loadDictionaryContent(ms, ls, ws, params, dict, dictSize, dtlm, tfp);
+            ZSTD_loadDictionaryContent(ms, ls, ws, params, dict, dtlm, tfp);
             return Ok(0);
         }
         if dictContentType == ZSTD_dct_fullDict {
@@ -6469,7 +6440,7 @@ unsafe fn ZSTD_compress_insertDictionary(
     }
 
     // dict as full zstd dictionary
-    ZSTD_loadZstdDictionary(bs, ms, ws, params, dict, dictSize, dtlm, tfp, workspace)
+    ZSTD_loadZstdDictionary(bs, ms, ws, params, dict, dtlm, tfp, workspace)
 }
 
 pub const ZSTD_USE_CDICT_PARAMS_SRCSIZE_CUTOFF: u64 = 128 * (1 << 10);
@@ -6479,8 +6450,7 @@ pub const ZSTD_USE_CDICT_PARAMS_DICTSIZE_MULTIPLIER: u64 = 6;
 /// Assumption: either @dict OR @cdict (or none) is non-NULL, never both.
 unsafe fn ZSTD_compressBegin_internal(
     cctx: *mut ZSTD_CCtx,
-    dict: *const core::ffi::c_void,
-    dictSize: usize,
+    dict: &[u8],
     dictContentType: ZSTD_dictContentType_e,
     dtlm: DictTableLoadMethod,
     cdict: *const ZSTD_CDict,
@@ -6491,7 +6461,7 @@ unsafe fn ZSTD_compressBegin_internal(
     let dictContentSize = if !cdict.is_null() {
         (*cdict).dictContentSize
     } else {
-        dictSize
+        dict.len()
     };
     (*cctx).traceCtx = ZSTD_trace_compress_begin(cctx);
 
@@ -6524,8 +6494,11 @@ unsafe fn ZSTD_compressBegin_internal(
             Some(&mut (*cctx).ldmState),
             &mut (*cctx).workspace,
             &(*cctx).appliedParams,
-            (*cdict).dictContent,
-            (*cdict).dictContentSize,
+            if (*cdict).dictContent.is_null() {
+                &[]
+            } else {
+                core::slice::from_raw_parts((*cdict).dictContent.cast(), (*cdict).dictContentSize)
+            },
             (*cdict).dictContentType,
             dtlm,
             TableFillPurpose::ForCCtx,
@@ -6541,7 +6514,6 @@ unsafe fn ZSTD_compressBegin_internal(
             &mut (*cctx).workspace,
             &(*cctx).appliedParams,
             dict,
-            dictSize,
             dictContentType,
             dtlm,
             TableFillPurpose::ForCCtx,
@@ -6558,8 +6530,7 @@ unsafe fn ZSTD_compressBegin_internal(
 
 pub unsafe fn ZSTD_compressBegin_advanced_internal(
     cctx: *mut ZSTD_CCtx,
-    dict: *const core::ffi::c_void,
-    dictSize: usize,
+    dict: &[u8],
     dictContentType: ZSTD_dictContentType_e,
     dtlm: DictTableLoadMethod,
     cdict: *const ZSTD_CDict,
@@ -6572,7 +6543,6 @@ pub unsafe fn ZSTD_compressBegin_advanced_internal(
     ZSTD_compressBegin_internal(
         cctx,
         dict,
-        dictSize,
         dictContentType,
         dtlm,
         cdict,
@@ -6598,10 +6568,14 @@ pub unsafe extern "C" fn ZSTD_compressBegin_advanced(
     pledgedSrcSize: core::ffi::c_ulonglong,
 ) -> usize {
     let cctxParams = ZSTD_CCtx_params::new_internal(&params, ZSTD_NO_CLEVEL);
+    let dict = if dict.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(dict.cast::<u8>(), dictSize)
+    };
     match ZSTD_compressBegin_advanced_internal(
         cctx,
         dict,
-        dictSize,
         ZSTD_dct_auto,
         DictTableLoadMethod::Fast,
         core::ptr::null(),
@@ -6615,14 +6589,13 @@ pub unsafe extern "C" fn ZSTD_compressBegin_advanced(
 
 unsafe fn ZSTD_compressBegin_usingDict_deprecated(
     cctx: *mut ZSTD_CCtx,
-    dict: *const core::ffi::c_void,
-    dictSize: usize,
+    dict: &[u8],
     compressionLevel: core::ffi::c_int,
 ) -> Result<(), Error> {
     let params = ZSTD_parameters::new(
         compressionLevel,
         ZSTD_CONTENTSIZE_UNKNOWN,
-        dictSize,
+        dict.len(),
         CParamMode::NoAttachDict,
     );
     let cctxParams = ZSTD_CCtx_params::new_internal(
@@ -6637,7 +6610,6 @@ unsafe fn ZSTD_compressBegin_usingDict_deprecated(
     ZSTD_compressBegin_internal(
         cctx,
         dict,
-        dictSize,
         ZSTD_dct_auto,
         DictTableLoadMethod::Fast,
         core::ptr::null(),
@@ -6658,7 +6630,12 @@ pub unsafe extern "C" fn ZSTD_compressBegin_usingDict(
     dictSize: usize,
     compressionLevel: core::ffi::c_int,
 ) -> usize {
-    match ZSTD_compressBegin_usingDict_deprecated(cctx, dict, dictSize, compressionLevel) {
+    let dict = if dict.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(dict.cast::<u8>(), dictSize)
+    };
+    match ZSTD_compressBegin_usingDict_deprecated(cctx, dict, compressionLevel) {
         Ok(()) => 0,
         Err(err) => err.to_error_code(),
     }
@@ -6673,7 +6650,7 @@ pub unsafe extern "C" fn ZSTD_compressBegin(
     cctx: *mut ZSTD_CCtx,
     compressionLevel: core::ffi::c_int,
 ) -> usize {
-    match ZSTD_compressBegin_usingDict_deprecated(cctx, core::ptr::null(), 0, compressionLevel) {
+    match ZSTD_compressBegin_usingDict_deprecated(cctx, &[], compressionLevel) {
         Ok(()) => 0,
         Err(err) => err.to_error_code(),
     }
@@ -6764,16 +6741,20 @@ pub unsafe extern "C" fn ZSTD_compressEnd_public(
     } else {
         core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
     };
-    ZSTD_compressEnd_internal(cctx, dst, src, srcSize).unwrap_or_else(|err| err.to_error_code())
+    let src = if src.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
+    };
+    ZSTD_compressEnd_internal(cctx, dst, src).unwrap_or_else(|err| err.to_error_code())
 }
 
 pub(crate) unsafe fn ZSTD_compressEnd_internal(
     cctx: *mut ZSTD_CCtx,
     dst: &mut [MaybeUninit<u8>],
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
 ) -> Result<usize, Error> {
-    let cSize = ZSTD_compressContinue_internal(cctx, dst, src, srcSize, true, true)?;
+    let cSize = ZSTD_compressContinue_internal(cctx, dst, src, true, true)?;
     let endResult = ZSTD_writeEpilogue(cctx, &mut dst[cSize..])?;
     // control src size
     if (*cctx).pledgedSrcSizePlusOne != 0
@@ -6825,40 +6806,39 @@ pub unsafe extern "C" fn ZSTD_compress_advanced(
     } else {
         core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
     };
-    ZSTD_compress_advanced_internal(
-        cctx,
-        dst,
-        src,
-        srcSize,
-        dict,
-        dictSize,
-        &(*cctx).simpleApiParams,
-    )
+    let src = if src.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
+    };
+    let dict = if dict.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(dict.cast::<u8>(), dictSize)
+    };
+    ZSTD_compress_advanced_internal(cctx, dst, src, dict, &(*cctx).simpleApiParams)
 }
 
 pub unsafe fn ZSTD_compress_advanced_internal(
     cctx: *mut ZSTD_CCtx,
     dst: &mut [MaybeUninit<u8>],
-    src: *const core::ffi::c_void,
-    srcSize: usize,
-    dict: *const core::ffi::c_void,
-    dictSize: usize,
+    src: &[u8],
+    dict: &[u8],
     params: &ZSTD_CCtx_params,
 ) -> usize {
     if let Err(err) = ZSTD_compressBegin_internal(
         cctx,
         dict,
-        dictSize,
         ZSTD_dct_auto,
         DictTableLoadMethod::Fast,
         core::ptr::null::<ZSTD_CDict>(),
         params,
-        srcSize as u64,
+        src.len() as u64,
         BufferedPolicy::NotBuffered,
     ) {
         return err.to_error_code();
     }
-    ZSTD_compressEnd_internal(cctx, dst, src, srcSize).unwrap_or_else(|err| err.to_error_code())
+    ZSTD_compressEnd_internal(cctx, dst, src).unwrap_or_else(|err| err.to_error_code())
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_compress_usingDict))]
@@ -6892,15 +6872,17 @@ pub unsafe extern "C" fn ZSTD_compress_usingDict(
     } else {
         core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
     };
-    ZSTD_compress_advanced_internal(
-        cctx,
-        dst,
-        src,
-        srcSize,
-        dict,
-        dictSize,
-        &(*cctx).simpleApiParams,
-    )
+    let src = if src.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
+    };
+    let dict = if dict.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(dict.cast::<u8>(), dictSize)
+    };
+    ZSTD_compress_advanced_internal(cctx, dst, src, dict, &(*cctx).simpleApiParams)
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_compressCCtx))]
@@ -7053,8 +7035,11 @@ unsafe fn ZSTD_initCDict_internal(
         None,
         &mut cdict.workspace,
         &params,
-        cdict.dictContent,
-        cdict.dictContentSize,
+        if cdict.dictContent.is_null() {
+            &[]
+        } else {
+            core::slice::from_raw_parts(cdict.dictContent.cast(), cdict.dictContentSize)
+        },
         dictContentType,
         DictTableLoadMethod::Full,
         TableFillPurpose::ForCDict,
@@ -7425,8 +7410,7 @@ unsafe fn ZSTD_compressBegin_usingCDict_internal(
 
     ZSTD_compressBegin_internal(
         cctx,
-        core::ptr::null(),
-        0,
+        &[],
         ZSTD_dct_auto,
         DictTableLoadMethod::Fast,
         cdict,
@@ -7492,8 +7476,7 @@ pub unsafe extern "C" fn ZSTD_compressBegin_usingCDict(
 unsafe fn ZSTD_compress_usingCDict_internal(
     cctx: *mut ZSTD_CCtx,
     dst: &mut [MaybeUninit<u8>],
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
     cdict: *const ZSTD_CDict,
     fParams: ZSTD_frameParameters,
 ) -> Result<usize, Error> {
@@ -7501,9 +7484,9 @@ unsafe fn ZSTD_compress_usingCDict_internal(
         cctx,
         cdict,
         fParams,
-        srcSize as core::ffi::c_ulonglong,
+        src.len() as core::ffi::c_ulonglong,
     )?;
-    ZSTD_compressEnd_internal(cctx, dst, src, srcSize)
+    ZSTD_compressEnd_internal(cctx, dst, src)
 }
 
 /// This function is DEPRECATED.
@@ -7526,7 +7509,12 @@ pub unsafe extern "C" fn ZSTD_compress_usingCDict_advanced(
     } else {
         core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
     };
-    ZSTD_compress_usingCDict_internal(cctx, dst, src, srcSize, cdict, fParams)
+    let src = if src.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
+    };
+    ZSTD_compress_usingCDict_internal(cctx, dst, src, cdict, fParams)
         .unwrap_or_else(|err| err.to_error_code())
 }
 
@@ -7555,7 +7543,12 @@ pub unsafe extern "C" fn ZSTD_compress_usingCDict(
     } else {
         core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
     };
-    ZSTD_compress_usingCDict_internal(cctx, dst, src, srcSize, cdict, fParams)
+    let src = if src.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
+    };
+    ZSTD_compress_usingCDict_internal(cctx, dst, src, cdict, fParams)
         .unwrap_or_else(|err| err.to_error_code())
 }
 
@@ -7960,12 +7953,12 @@ unsafe fn ZSTD_compressStream_generic(
                     } else {
                         core::slice::from_raw_parts_mut(op.cast(), oend.offset_from_unsigned(op))
                     };
-                    let cSize = ZSTD_compressEnd_internal(
-                        zcs,
-                        dst,
-                        ip as *const core::ffi::c_void,
-                        iend.offset_from_unsigned(ip),
-                    )?;
+                    let src = if ip.is_null() {
+                        &[]
+                    } else {
+                        core::slice::from_raw_parts(ip, iend.offset_from_unsigned(ip))
+                    };
+                    let cSize = ZSTD_compressEnd_internal(zcs, dst, src)?;
                     ip = iend;
                     op = op.add(cSize);
                     (*zcs).frameEnded = 1;
@@ -8019,22 +8012,14 @@ unsafe fn ZSTD_compressStream_generic(
                 };
                 let cSize = if inputBuffered {
                     let lastBlock = flushMode == ZSTD_e_end && ip == iend;
+                    let src = core::slice::from_raw_parts(
+                        (*zcs).inBuff.add((*zcs).inToCompress).cast(),
+                        iSize,
+                    );
                     let cSize = if lastBlock {
-                        ZSTD_compressEnd_internal(
-                            zcs,
-                            cDst,
-                            ((*zcs).inBuff).add((*zcs).inToCompress) as *const core::ffi::c_void,
-                            iSize,
-                        )?
+                        ZSTD_compressEnd_internal(zcs, cDst, src)?
                     } else {
-                        ZSTD_compressContinue_internal(
-                            zcs,
-                            cDst,
-                            ((*zcs).inBuff).add((*zcs).inToCompress) as *const core::ffi::c_void,
-                            iSize,
-                            true,
-                            false,
-                        )?
+                        ZSTD_compressContinue_internal(zcs, cDst, src, true, false)?
                     };
                     (*zcs).frameEnded = u32::from(lastBlock);
                     (*zcs).inBuffTarget = ((*zcs).inBuffPos).wrapping_add((*zcs).blockSizeMax);
@@ -8049,17 +8034,15 @@ unsafe fn ZSTD_compressStream_generic(
                     cSize
                 } else {
                     let lastBlock = flushMode == ZSTD_e_end && ip.add(iSize) == iend;
-                    let cSize = if lastBlock {
-                        ZSTD_compressEnd_internal(zcs, cDst, ip as *const core::ffi::c_void, iSize)?
+                    let src = if ip.is_null() {
+                        &[]
                     } else {
-                        ZSTD_compressContinue_internal(
-                            zcs,
-                            cDst,
-                            ip as *const core::ffi::c_void,
-                            iSize,
-                            true,
-                            false,
-                        )?
+                        core::slice::from_raw_parts(ip, iSize)
+                    };
+                    let cSize = if lastBlock {
+                        ZSTD_compressEnd_internal(zcs, cDst, src)?
+                    } else {
+                        ZSTD_compressContinue_internal(zcs, cDst, src, true, false)?
                     };
                     if !ip.is_null() {
                         ip = ip.add(iSize);
@@ -8285,10 +8268,14 @@ unsafe fn ZSTD_CCtx_init_compressStream2(
     }
 
     let pledgedSrcSize = cctx.pledgedSrcSizePlusOne.wrapping_sub(1);
+    let prefix = if prefixDict.dict.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(prefixDict.dict.cast(), prefixDict.dictSize)
+    };
     ZSTD_compressBegin_internal(
         cctx,
-        prefixDict.dict,
-        prefixDict.dictSize,
+        prefix,
         prefixDict.dictContentType,
         DictTableLoadMethod::Fast,
         cctx.cdict,

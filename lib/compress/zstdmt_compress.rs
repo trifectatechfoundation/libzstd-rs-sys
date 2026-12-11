@@ -574,8 +574,7 @@ unsafe fn ZSTDMT_serialState_reset(
     seqPool: *mut ZSTDMT_seqPool,
     mut params: ZSTD_CCtx_params,
     jobSize: usize,
-    dict: *const core::ffi::c_void,
-    dictSize: usize,
+    dict: &[u8],
     dictContentType: ZSTD_dictContentType_e,
 ) -> Result<(), Error> {
     // Adjust parameters
@@ -631,13 +630,12 @@ unsafe fn ZSTDMT_serialState_reset(
 
         // Update window state and fill hash table with dict
         serialState.ldmState.loadedDictEnd = 0;
-        if dictSize > 0 && dictContentType == ZSTD_dct_rawContent {
-            let dictEnd = (dict as *const u8).add(dictSize);
-            serialState.ldmState.window.update(dict, dictSize, false);
-            serialState.ldmState.fill_hash_table(
-                core::slice::from_raw_parts(dict.cast::<u8>(), dictSize),
-                &params.ldmParams,
-            );
+        if !dict.is_empty() && dictContentType == ZSTD_dct_rawContent {
+            let dictEnd = dict.as_ptr_range().end;
+            serialState.ldmState.window.update(dict, false);
+            serialState
+                .ldmState
+                .fill_hash_table(dict, &params.ldmParams);
             serialState.ldmState.loadedDictEnd = if params.forceWindow != 0 {
                 0
             } else {
@@ -695,21 +693,15 @@ unsafe fn ZSTDMT_serialState_genSequences(
     if (*serialState).nextJobID == jobID {
         // It is now our turn, do any processing necessary
         if (*serialState).params.ldmParams.enableLdm == ParamSwitch::Enable {
+            let src = if src.size == 0 {
+                &[]
+            } else {
+                core::slice::from_raw_parts(src.start.cast(), src.size)
+            };
+            (*serialState).ldmState.window.update(src, false);
             (*serialState)
                 .ldmState
-                .window
-                .update(src.start, src.size, false);
-            (*serialState)
-                .ldmState
-                .generate_sequences(
-                    seqStore,
-                    &(*serialState).params.ldmParams,
-                    if src.size == 0 {
-                        &[]
-                    } else {
-                        core::slice::from_raw_parts(src.start.cast(), src.size)
-                    },
-                )
+                .generate_sequences(seqStore, &(*serialState).params.ldmParams, src)
                 .expect("We provide a large enough buffer to never fail.");
 
             // Update ldmWindow to match the ldmState.window and signal the main
@@ -806,8 +798,7 @@ unsafe fn ZSTDMT_compressionJob(jobDescription: *mut core::ffi::c_void) {
         if !((*job).cdict).is_null() {
             if let Err(err) = ZSTD_compressBegin_advanced_internal(
                 cctx,
-                core::ptr::null(),
-                0,
+                &[],
                 ZSTD_dct_auto,
                 DictTableLoadMethod::Fast,
                 (*job).cdict,
@@ -849,10 +840,14 @@ unsafe fn ZSTDMT_compressionJob(jobDescription: *mut core::ffi::c_void) {
                     break 'compress;
                 }
             }
+            let prefix = if (*job).prefix.start.is_null() {
+                &[]
+            } else {
+                core::slice::from_raw_parts((*job).prefix.start.cast(), (*job).prefix.size)
+            };
             if let Err(err) = ZSTD_compressBegin_advanced_internal(
                 cctx,
-                (*job).prefix.start,
-                (*job).prefix.size,
+                prefix,
                 ZSTD_dct_rawContent,
                 DictTableLoadMethod::Fast,
                 core::ptr::null(),
@@ -935,19 +930,22 @@ unsafe fn ZSTDMT_compressionJob(jobDescription: *mut core::ffi::c_void) {
             } else {
                 lastBlockSize1
             };
+            let src = if ip.is_null() {
+                &[]
+            } else {
+                core::slice::from_raw_parts(ip, lastBlockSize)
+            };
             let cSize_0 = if (*job).lastJob != 0 {
                 ZSTD_compressEnd_internal(
                     cctx,
                     core::slice::from_raw_parts_mut(op.cast(), oend.offset_from_unsigned(op)),
-                    ip as *const core::ffi::c_void,
-                    lastBlockSize,
+                    src,
                 )
             } else {
                 ZSTD_compressContinue_internal(
                     cctx,
                     core::slice::from_raw_parts_mut(op.cast(), oend.offset_from_unsigned(op)),
-                    ip as *const core::ffi::c_void,
-                    lastBlockSize,
+                    src,
                     true,
                     false,
                 )
@@ -1561,8 +1559,11 @@ pub unsafe fn ZSTDMT_initCStream_internal(
         (*mtctx).seqPool,
         params,
         (*mtctx).targetSectionSize,
-        dict,
-        dictSize,
+        if dict.is_null() {
+            &[]
+        } else {
+            core::slice::from_raw_parts(dict.cast(), dictSize)
+        },
         dictContentType,
     )
 }
@@ -1577,7 +1578,10 @@ unsafe fn ZSTDMT_writeLastEmptyBlock(job: *mut ZSTDMT_jobDescription) {
         return;
     }
     (*job).src = Range::default();
-    (*job).cSize = ZSTD_writeLastEmptyBlock((*job).dstBuff.start, (*job).dstBuff.capacity);
+    (*job).cSize = ZSTD_writeLastEmptyBlock(core::slice::from_raw_parts_mut(
+        (*job).dstBuff.start.cast(),
+        (*job).dstBuff.capacity,
+    ));
 }
 
 unsafe fn ZSTDMT_createCompressionJob(

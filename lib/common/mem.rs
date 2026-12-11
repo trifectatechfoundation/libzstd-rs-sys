@@ -50,12 +50,6 @@ pub(crate) unsafe fn MEM_writeLE16(memPtr: *mut c_void, val32: u16) {
 }
 
 #[inline]
-pub(crate) unsafe fn MEM_writeLE24(memPtr: *mut c_void, val: u32) {
-    MEM_writeLE16(memPtr, val as u16);
-    *(memPtr as *mut u8).add(2) = (val >> 16) as u8;
-}
-
-#[inline]
 pub unsafe fn MEM_readLE32(memPtr: *const c_void) -> u32 {
     MEM_read32(memPtr).to_le()
 }
