@@ -633,11 +633,11 @@ unsafe fn ZSTDMT_serialState_reset(
         serialState.ldmState.loadedDictEnd = 0;
         if dictSize > 0 && dictContentType == ZSTD_dct_rawContent {
             let dictEnd = (dict as *const u8).add(dictSize);
-            serialState.ldmState.window.update(dict, dictSize, false);
-            serialState.ldmState.fill_hash_table(
-                core::slice::from_raw_parts(dict.cast::<u8>(), dictSize),
-                &params.ldmParams,
-            );
+            let dict = core::slice::from_raw_parts(dict.cast::<u8>(), dictSize);
+            serialState.ldmState.window.update(dict, false);
+            serialState
+                .ldmState
+                .fill_hash_table(dict, &params.ldmParams);
             serialState.ldmState.loadedDictEnd = if params.forceWindow != 0 {
                 0
             } else {
@@ -695,21 +695,15 @@ unsafe fn ZSTDMT_serialState_genSequences(
     if (*serialState).nextJobID == jobID {
         // It is now our turn, do any processing necessary
         if (*serialState).params.ldmParams.enableLdm == ParamSwitch::Enable {
+            let src = if src.size == 0 {
+                &[]
+            } else {
+                core::slice::from_raw_parts(src.start.cast(), src.size)
+            };
+            (*serialState).ldmState.window.update(src, false);
             (*serialState)
                 .ldmState
-                .window
-                .update(src.start, src.size, false);
-            (*serialState)
-                .ldmState
-                .generate_sequences(
-                    seqStore,
-                    &(*serialState).params.ldmParams,
-                    if src.size == 0 {
-                        &[]
-                    } else {
-                        core::slice::from_raw_parts(src.start.cast(), src.size)
-                    },
-                )
+                .generate_sequences(seqStore, &(*serialState).params.ldmParams, src)
                 .expect("We provide a large enough buffer to never fail.");
 
             // Update ldmWindow to match the ldmState.window and signal the main
