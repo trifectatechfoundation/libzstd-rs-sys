@@ -179,6 +179,9 @@ pub mod internal {
     // Needed by benchzstd
     pub use crate::lib::common::xxhash::ZSTD_XXH64;
 
+    // Needed by the dictionary_round_trip fuzzer
+    pub use crate::lib::common::xxhash::ZSTD_XXH64_slice;
+
     // Needed by fileio
     pub use crate::lib::common::mem::MEM_readLE32;
 
