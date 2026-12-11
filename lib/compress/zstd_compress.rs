@@ -5638,16 +5638,20 @@ unsafe fn ZSTD_overflowCorrectIfNeeded(
     ms: &mut ZSTD_MatchState_t,
     ws: &mut ZSTD_cwksp,
     params: &ZSTD_CCtx_params,
-    ip: *const core::ffi::c_void,
-    iend: *const core::ffi::c_void,
+    src: &[u8],
 ) {
     let cycleLog = ZSTD_cycleLog(params.cParams.chainLog, params.cParams.strategy);
     let maxDist = 1 << params.cParams.windowLog;
-    if ms
-        .window
-        .needs_overflow_correction(cycleLog, maxDist, ms.loadedDictEnd, ip, iend)
-    {
-        let correction = ms.window.correct_overflow(cycleLog, maxDist, ip);
+    if ms.window.needs_overflow_correction(
+        cycleLog,
+        maxDist,
+        ms.loadedDictEnd,
+        src.as_ptr().cast(),
+        src.as_ptr_range().end.cast(),
+    ) {
+        let correction = ms
+            .window
+            .correct_overflow(cycleLog, maxDist, src.as_ptr().cast());
         ZSTD_cwksp_mark_tables_dirty(ws);
         ZSTD_reduceIndex(ms, params, correction);
         ZSTD_cwksp_mark_tables_clean(ws);
@@ -5746,13 +5750,7 @@ unsafe fn ZSTD_compress_frameChunk(
             return Err(Error::dstSize_tooSmall);
         }
 
-        ZSTD_overflowCorrectIfNeeded(
-            ms,
-            &mut (*cctx).workspace,
-            &(*cctx).appliedParams,
-            block.as_ptr().cast(),
-            block.as_ptr_range().end.cast(),
-        );
+        ZSTD_overflowCorrectIfNeeded(ms, &mut (*cctx).workspace, &(*cctx).appliedParams, block);
         ZSTD_checkDictValidity(
             &ms.window,
             block.as_ptr_range().end.cast(),
@@ -6008,13 +6006,7 @@ pub(crate) unsafe fn ZSTD_compressContinue_internal(
 
     if !frame {
         // Overflow check and correction for block mode
-        ZSTD_overflowCorrectIfNeeded(
-            ms,
-            &mut (*cctx).workspace,
-            &(*cctx).appliedParams,
-            src.as_ptr().cast(),
-            src.as_ptr_range().end.cast(),
-        );
+        ZSTD_overflowCorrectIfNeeded(ms, &mut (*cctx).workspace, &(*cctx).appliedParams, src);
     }
 
     let cSize = if frame {
@@ -6205,7 +6197,7 @@ unsafe fn ZSTD_loadDictionaryContent(
         return;
     }
 
-    ZSTD_overflowCorrectIfNeeded(ms, ws, params, src.as_ptr().cast(), iend.cast());
+    ZSTD_overflowCorrectIfNeeded(ms, ws, params, src);
 
     match params.cParams.strategy as core::ffi::c_uint {
         1 => {
