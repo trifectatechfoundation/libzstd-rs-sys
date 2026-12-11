@@ -6810,21 +6810,25 @@ pub unsafe extern "C" fn ZSTD_compress_advanced(
     } else {
         core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
     };
-    ZSTD_compress_advanced_internal(cctx, dst, src, dict, dictSize, &(*cctx).simpleApiParams)
+    let dict = if dict.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(dict.cast::<u8>(), dictSize)
+    };
+    ZSTD_compress_advanced_internal(cctx, dst, src, dict, &(*cctx).simpleApiParams)
 }
 
 pub unsafe fn ZSTD_compress_advanced_internal(
     cctx: *mut ZSTD_CCtx,
     dst: &mut [MaybeUninit<u8>],
     src: &[u8],
-    dict: *const core::ffi::c_void,
-    dictSize: usize,
+    dict: &[u8],
     params: &ZSTD_CCtx_params,
 ) -> usize {
     if let Err(err) = ZSTD_compressBegin_internal(
         cctx,
-        dict,
-        dictSize,
+        dict.as_ptr().cast(),
+        dict.len(),
         ZSTD_dct_auto,
         DictTableLoadMethod::Fast,
         core::ptr::null::<ZSTD_CDict>(),
@@ -6873,7 +6877,12 @@ pub unsafe extern "C" fn ZSTD_compress_usingDict(
     } else {
         core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
     };
-    ZSTD_compress_advanced_internal(cctx, dst, src, dict, dictSize, &(*cctx).simpleApiParams)
+    let dict = if dict.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(dict.cast::<u8>(), dictSize)
+    };
+    ZSTD_compress_advanced_internal(cctx, dst, src, dict, &(*cctx).simpleApiParams)
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_compressCCtx))]
