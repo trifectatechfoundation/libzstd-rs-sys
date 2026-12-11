@@ -1585,7 +1585,10 @@ unsafe fn ZSTDMT_writeLastEmptyBlock(job: *mut ZSTDMT_jobDescription) {
         return;
     }
     (*job).src = Range::default();
-    (*job).cSize = ZSTD_writeLastEmptyBlock((*job).dstBuff.start, (*job).dstBuff.capacity);
+    (*job).cSize = ZSTD_writeLastEmptyBlock(core::slice::from_raw_parts_mut(
+        (*job).dstBuff.start.cast(),
+        (*job).dstBuff.capacity,
+    ));
 }
 
 unsafe fn ZSTDMT_createCompressionJob(
