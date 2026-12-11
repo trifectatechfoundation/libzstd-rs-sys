@@ -731,17 +731,13 @@ unsafe fn ZSTDMT_serialState_genSequences(
     (*serialState).cond.notify_all();
 }
 
-unsafe fn ZSTDMT_serialState_applySequences(
+fn ZSTDMT_serialState_applySequences(
     _serialState: *const SerialState,
-    jobCCtx: *mut ZSTD_CCtx,
+    jobCCtx: &mut ZSTD_CCtx,
     seqStore: &RawSeqStore,
 ) {
     if seqStore.size > 0 {
-        ZSTD_referenceExternalSequences(
-            &mut (*jobCCtx).externSeqStore,
-            seqStore.seq,
-            seqStore.size,
-        );
+        ZSTD_referenceExternalSequences(&mut jobCCtx.externSeqStore, seqStore.seq, seqStore.size);
     }
 }
 
@@ -875,7 +871,7 @@ unsafe fn ZSTDMT_compressionJob(jobDescription: *mut core::ffi::c_void) {
         }
 
         // External Sequences can only be applied after CCtx initialization
-        ZSTDMT_serialState_applySequences((*job).serial, cctx, &rawSeqStore);
+        ZSTDMT_serialState_applySequences((*job).serial, &mut *cctx, &rawSeqStore);
 
         if (*job).firstJob == 0 {
             // flush and overwrite frame header when it's not first job
