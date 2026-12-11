@@ -6460,7 +6460,7 @@ unsafe fn ZSTD_compress_insertDictionary(
         return Ok(0);
     }
 
-    if MEM_readLE32(dict.as_ptr().cast()) != ZSTD_MAGIC_DICTIONARY {
+    if u32::from_le_bytes(dict[..4].try_into().unwrap()) != ZSTD_MAGIC_DICTIONARY {
         if dictContentType == ZSTD_dct_auto {
             ZSTD_loadDictionaryContent(
                 ms,
