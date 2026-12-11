@@ -5965,8 +5965,7 @@ pub fn ZSTD_referenceExternalSequences(
 pub(crate) unsafe fn ZSTD_compressContinue_internal(
     cctx: *mut ZSTD_CCtx,
     mut dst: &mut [MaybeUninit<u8>],
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
     frame: bool,
     lastFrameChunk: bool,
 ) -> Result<usize, Error> {
@@ -5988,17 +5987,23 @@ pub(crate) unsafe fn ZSTD_compressContinue_internal(
         (*cctx).stage = CompressionStage::Ongoing;
     }
 
-    if srcSize == 0 {
+    if src.is_empty() {
         // Do not generate an empty block if no input
         return Ok(fhSize);
     }
 
-    if !ms.window.update(src, srcSize, ms.forceNonContiguous != 0) {
+    if !ms
+        .window
+        .update(src.as_ptr().cast(), src.len(), ms.forceNonContiguous != 0)
+    {
         ms.forceNonContiguous = 0;
         ms.nextToUpdate = ms.window.dictLimit;
     }
     if (*cctx).appliedParams.ldmParams.enableLdm == ParamSwitch::Enable {
-        (*cctx).ldmState.window.update(src, srcSize, false);
+        (*cctx)
+            .ldmState
+            .window
+            .update(src.as_ptr().cast(), src.len(), false);
     }
 
     if !frame {
@@ -6007,19 +6012,18 @@ pub(crate) unsafe fn ZSTD_compressContinue_internal(
             ms,
             &mut (*cctx).workspace,
             &(*cctx).appliedParams,
-            src,
-            src.byte_add(srcSize),
+            src.as_ptr().cast(),
+            src.as_ptr_range().end.cast(),
         );
     }
 
-    let src = core::slice::from_raw_parts(src.cast::<u8>(), srcSize);
     let cSize = if frame {
         ZSTD_compress_frameChunk(cctx, dst, src, lastFrameChunk)?
     } else {
         ZSTD_compressBlock_internal(cctx, dst, src, false)?
     };
     (*cctx).consumedSrcSize =
-        ((*cctx).consumedSrcSize).wrapping_add(srcSize as core::ffi::c_ulonglong);
+        ((*cctx).consumedSrcSize).wrapping_add(src.len() as core::ffi::c_ulonglong);
     (*cctx).producedCSize =
         ((*cctx).producedCSize).wrapping_add(cSize.wrapping_add(fhSize) as core::ffi::c_ulonglong);
     if (*cctx).pledgedSrcSizePlusOne != 0
@@ -6044,7 +6048,12 @@ pub unsafe extern "C" fn ZSTD_compressContinue_public(
     } else {
         core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
     };
-    match ZSTD_compressContinue_internal(cctx, dst, src, srcSize, true, false) {
+    let src = if src.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
+    };
+    match ZSTD_compressContinue_internal(cctx, dst, src, true, false) {
         Ok(cSize) => cSize,
         Err(err) => err.to_error_code(),
     }
@@ -6100,7 +6109,12 @@ pub unsafe extern "C" fn ZSTD_compressBlock_deprecated(
     } else {
         core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
     };
-    match ZSTD_compressContinue_internal(cctx, dst, src, srcSize, false, false) {
+    let src = if src.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
+    };
+    match ZSTD_compressContinue_internal(cctx, dst, src, false, false) {
         Ok(cSize) => cSize,
         Err(err) => err.to_error_code(),
     }
@@ -6756,8 +6770,7 @@ pub(crate) unsafe fn ZSTD_compressEnd_internal(
     dst: &mut [MaybeUninit<u8>],
     src: &[u8],
 ) -> Result<usize, Error> {
-    let cSize =
-        ZSTD_compressContinue_internal(cctx, dst, src.as_ptr().cast(), src.len(), true, true)?;
+    let cSize = ZSTD_compressContinue_internal(cctx, dst, src, true, true)?;
     let endResult = ZSTD_writeEpilogue(cctx, &mut dst[cSize..])?;
     // control src size
     if (*cctx).pledgedSrcSizePlusOne != 0
@@ -8008,24 +8021,14 @@ unsafe fn ZSTD_compressStream_generic(
                 };
                 let cSize = if inputBuffered {
                     let lastBlock = flushMode == ZSTD_e_end && ip == iend;
+                    let src = core::slice::from_raw_parts(
+                        (*zcs).inBuff.add((*zcs).inToCompress).cast(),
+                        iSize,
+                    );
                     let cSize = if lastBlock {
-                        ZSTD_compressEnd_internal(
-                            zcs,
-                            cDst,
-                            core::slice::from_raw_parts(
-                                (*zcs).inBuff.add((*zcs).inToCompress).cast(),
-                                iSize,
-                            ),
-                        )?
+                        ZSTD_compressEnd_internal(zcs, cDst, src)?
                     } else {
-                        ZSTD_compressContinue_internal(
-                            zcs,
-                            cDst,
-                            ((*zcs).inBuff).add((*zcs).inToCompress) as *const core::ffi::c_void,
-                            iSize,
-                            true,
-                            false,
-                        )?
+                        ZSTD_compressContinue_internal(zcs, cDst, src, true, false)?
                     };
                     (*zcs).frameEnded = u32::from(lastBlock);
                     (*zcs).inBuffTarget = ((*zcs).inBuffPos).wrapping_add((*zcs).blockSizeMax);
@@ -8040,22 +8043,15 @@ unsafe fn ZSTD_compressStream_generic(
                     cSize
                 } else {
                     let lastBlock = flushMode == ZSTD_e_end && ip.add(iSize) == iend;
+                    let src = if ip.is_null() {
+                        &[]
+                    } else {
+                        core::slice::from_raw_parts(ip, iSize)
+                    };
                     let cSize = if lastBlock {
-                        let src = if ip.is_null() {
-                            &[]
-                        } else {
-                            core::slice::from_raw_parts(ip, iSize)
-                        };
                         ZSTD_compressEnd_internal(zcs, cDst, src)?
                     } else {
-                        ZSTD_compressContinue_internal(
-                            zcs,
-                            cDst,
-                            ip as *const core::ffi::c_void,
-                            iSize,
-                            true,
-                            false,
-                        )?
+                        ZSTD_compressContinue_internal(zcs, cDst, src, true, false)?
                     };
                     if !ip.is_null() {
                         ip = ip.add(iSize);

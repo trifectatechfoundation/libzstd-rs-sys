@@ -935,22 +935,22 @@ unsafe fn ZSTDMT_compressionJob(jobDescription: *mut core::ffi::c_void) {
             } else {
                 lastBlockSize1
             };
+            let src = if ip.is_null() {
+                &[]
+            } else {
+                core::slice::from_raw_parts(ip, lastBlockSize)
+            };
             let cSize_0 = if (*job).lastJob != 0 {
                 ZSTD_compressEnd_internal(
                     cctx,
                     core::slice::from_raw_parts_mut(op.cast(), oend.offset_from_unsigned(op)),
-                    if ip.is_null() {
-                        &[]
-                    } else {
-                        core::slice::from_raw_parts(ip, lastBlockSize)
-                    },
+                    src,
                 )
             } else {
                 ZSTD_compressContinue_internal(
                     cctx,
                     core::slice::from_raw_parts_mut(op.cast(), oend.offset_from_unsigned(op)),
-                    ip as *const core::ffi::c_void,
-                    lastBlockSize,
+                    src,
                     true,
                     false,
                 )
