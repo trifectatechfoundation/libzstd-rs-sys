@@ -574,8 +574,7 @@ unsafe fn ZSTDMT_serialState_reset(
     seqPool: *mut ZSTDMT_seqPool,
     mut params: ZSTD_CCtx_params,
     jobSize: usize,
-    dict: *const core::ffi::c_void,
-    dictSize: usize,
+    dict: &[u8],
     dictContentType: ZSTD_dictContentType_e,
 ) -> Result<(), Error> {
     // Adjust parameters
@@ -631,9 +630,8 @@ unsafe fn ZSTDMT_serialState_reset(
 
         // Update window state and fill hash table with dict
         serialState.ldmState.loadedDictEnd = 0;
-        if dictSize > 0 && dictContentType == ZSTD_dct_rawContent {
-            let dictEnd = (dict as *const u8).add(dictSize);
-            let dict = core::slice::from_raw_parts(dict.cast::<u8>(), dictSize);
+        if !dict.is_empty() && dictContentType == ZSTD_dct_rawContent {
+            let dictEnd = dict.as_ptr_range().end;
             serialState.ldmState.window.update(dict, false);
             serialState
                 .ldmState
@@ -1561,8 +1559,11 @@ pub unsafe fn ZSTDMT_initCStream_internal(
         (*mtctx).seqPool,
         params,
         (*mtctx).targetSectionSize,
-        dict,
-        dictSize,
+        if dict.is_null() {
+            &[]
+        } else {
+            core::slice::from_raw_parts(dict.cast(), dictSize)
+        },
         dictContentType,
     )
 }
