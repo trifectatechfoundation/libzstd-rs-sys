@@ -144,16 +144,6 @@ pub fn ZSTD_XXH64_slice(input: &[u8], seed: u64) -> u64 {
     XXH64_endian_align(input, seed, Align::Unaligned)
 }
 
-pub unsafe fn ZSTD_XXH64(input: *const core::ffi::c_void, len: usize, seed: u64) -> u64 {
-    let slice = if input.is_null() {
-        assert_eq!(len, 0);
-        &[]
-    } else {
-        core::slice::from_raw_parts(input.cast::<u8>(), len)
-    };
-    XXH64_endian_align(slice, seed, Align::Unaligned)
-}
-
 pub(crate) fn ZSTD_XXH64_reset(state: &mut XXH64_state_t, seed: u64) {
     state.reset(seed)
 }
