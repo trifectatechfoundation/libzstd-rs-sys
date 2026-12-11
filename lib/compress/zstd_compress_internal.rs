@@ -1022,16 +1022,15 @@ impl ZSTD_window_t {
         cycleLog: u32,
         maxDist: u32,
         loadedDictEnd: u32,
-        src: *const core::ffi::c_void,
-        srcEnd: *const core::ffi::c_void,
+        src: &[u8],
     ) -> bool {
         if ZSTD_WINDOW_OVERFLOW_CORRECT_FREQUENTLY
-            && self.can_overflow_correct(cycleLog, maxDist, loadedDictEnd, src)
+            && self.can_overflow_correct(cycleLog, maxDist, loadedDictEnd, src.as_ptr().cast())
         {
             return true;
         }
 
-        let curr = srcEnd.addr() - self.base.addr();
+        let curr = src.as_ptr_range().end.addr() - self.base.addr();
         curr > ZSTD_CURRENT_MAX
     }
 

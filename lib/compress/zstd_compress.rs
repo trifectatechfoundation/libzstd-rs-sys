@@ -5642,13 +5642,10 @@ unsafe fn ZSTD_overflowCorrectIfNeeded(
 ) {
     let cycleLog = ZSTD_cycleLog(params.cParams.chainLog, params.cParams.strategy);
     let maxDist = 1 << params.cParams.windowLog;
-    if ms.window.needs_overflow_correction(
-        cycleLog,
-        maxDist,
-        ms.loadedDictEnd,
-        src.as_ptr().cast(),
-        src.as_ptr_range().end.cast(),
-    ) {
+    if ms
+        .window
+        .needs_overflow_correction(cycleLog, maxDist, ms.loadedDictEnd, src)
+    {
         let correction = ms
             .window
             .correct_overflow(cycleLog, maxDist, src.as_ptr().cast());

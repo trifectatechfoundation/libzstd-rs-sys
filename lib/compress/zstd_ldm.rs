@@ -668,13 +668,10 @@ impl LdmState {
             let prevSize = sequences.len();
 
             // 1. Perform overflow correction if necessary.
-            if self.window.needs_overflow_correction(
-                0,
-                maxDist,
-                self.loadedDictEnd,
-                chunkStart as *const core::ffi::c_void,
-                chunkEnd as *const core::ffi::c_void,
-            ) {
+            if self
+                .window
+                .needs_overflow_correction(0, maxDist, self.loadedDictEnd, chunk)
+            {
                 let correction = self.window.correct_overflow(
                     0,
                     maxDist,
