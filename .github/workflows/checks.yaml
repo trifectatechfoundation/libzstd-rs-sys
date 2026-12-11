@@ -359,7 +359,7 @@ jobs:
       # NOTE: explicitly specifying the target is required on windows where we build for gnu, but the system is msvc.
       - name: build staticlib
         run: |
-          cargo build --target ${{ matrix.target }} --features=export-symbols -p libzstd-rs-sys --release --lib
+          cargo build --target ${{ matrix.target }} --features=export-symbols -p libzstd-rs-sys-staticlib --release --lib
           ls target/${{ matrix.target }}/release
         env:
           RUSTFLAGS: "-C debug-assertions=true"
@@ -405,9 +405,9 @@ jobs:
         env:
           LIBZSTD_RS_SYS_PREFIX: "MY_CUSTOM_PREFIX_"
         run: |
-          cargo build --release --target ${{matrix.target}} --features=custom-prefix
+          cargo build --release --target ${{matrix.target}} -p libzstd-rs-sys-staticlib --features=custom-prefix
           objdump -tT target/${{matrix.target}}/release/liblibzstd_rs_sys.a | grep -q "MY_CUSTOM_PREFIX_ZSTD_getErrorCode" || (echo "symbol not found!" && exit 1)
       - name: "cdylib: semver-prefix"
         run: |
-          cargo build --release --target ${{matrix.target}} --features=semver-prefix
+          cargo build --release --target ${{matrix.target}} -p libzstd-rs-sys-staticlib --features=semver-prefix
           objdump -t target/${{matrix.target}}/release/liblibzstd_rs_sys.a | grep -q -E "LIBZSTD_RS_SYS_v0.[0-9]+.x_ZSTD_getErrorCode" || (echo "symbol not found!" && exit 1)

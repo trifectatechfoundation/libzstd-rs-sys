@@ -164,6 +164,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "libzstd-rs-sys-staticlib"
+version = "0.0.1-prerelease.2"
+dependencies = [
+ "libzstd-rs-sys",
+]
+
+[[package]]
 name = "log"
 version = "0.4.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"

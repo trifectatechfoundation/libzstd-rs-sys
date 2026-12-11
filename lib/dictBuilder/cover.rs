@@ -3,8 +3,8 @@ use alloc::vec;
 use core::cmp::Ordering;
 use core::mem::MaybeUninit;
 use core::ops::Range;
+#[cfg(feature = "multithread")]
 use std::sync::{Condvar, Mutex};
-use std::time::Instant;
 
 use crate::lib::common::bits::ZSTD_highbit32;
 use crate::lib::common::error_private::{ERR_isError, Error};
@@ -14,7 +14,7 @@ use crate::lib::compress::zstd_compress::{
     ZSTD_compressBound, ZSTD_compress_usingCDict, ZSTD_createCDict, ZSTD_freeCCtxContent,
     ZSTD_freeCDict, ZSTD_initCCtx,
 };
-use crate::lib::dictBuilder::display::Display;
+use crate::lib::dictBuilder::display::{Display, ProgressTimer};
 use crate::lib::dictBuilder::zdict::finalize_dictionary;
 use crate::lib::zdict::experimental::{ZDICT_cover_params_t, ZDICT_DICTSIZE_MIN};
 use crate::lib::zstd::ZSTD_customMem;
@@ -110,18 +110,55 @@ impl COVER_best_t_inner {
             parameters: ZDICT_cover_params_t::default(),
         }
     }
+
+    fn finish(
+        &mut self,
+        parameters: ZDICT_cover_params_t,
+        selection: &COVER_dictSelection_t,
+    ) -> usize {
+        let compressedSize = selection.totalCompressedSize;
+        let dictSize = selection.dictSize;
+        self.liveJobs = self.liveJobs.wrapping_sub(1);
+        if compressedSize < self.compressedSize {
+            if let Some(slice) = self.dict.get_mut(..selection.dictContent.len()) {
+                slice.copy_from_slice(&selection.dictContent);
+            } else {
+                self.dict = selection.dictContent.clone();
+            }
+
+            self.dictSize = dictSize;
+            self.parameters = parameters;
+            self.compressedSize = compressedSize;
+        }
+        self.liveJobs
+    }
 }
 
+#[cfg(feature = "multithread")]
 pub(super) struct COVER_best_t {
     pub(super) mutex: Mutex<COVER_best_t_inner>,
     pub(super) cond: Condvar,
 }
 
+#[cfg(not(feature = "multithread"))]
+pub(super) struct COVER_best_t {
+    inner: core::cell::RefCell<COVER_best_t_inner>,
+}
+
 impl COVER_best_t {
     pub(crate) fn new() -> Self {
-        Self {
-            mutex: Mutex::new(COVER_best_t_inner::new()),
-            cond: Condvar::new(),
+        #[cfg(feature = "multithread")]
+        {
+            Self {
+                mutex: Mutex::new(COVER_best_t_inner::new()),
+                cond: Condvar::new(),
+            }
+        }
+        #[cfg(not(feature = "multithread"))]
+        {
+            Self {
+                inner: core::cell::RefCell::new(COVER_best_t_inner::new()),
+            }
         }
     }
 }
@@ -666,7 +703,7 @@ fn COVER_buildDictionary<'a>(
     );
     let maxZeroScoreRun = (epochs.num >> 3).clamp(10, 100) as usize;
     let mut zeroScoreRun = 0usize;
-    let mut last_update_time = Instant::now();
+    let mut progress_timer = ProgressTimer::new();
     let display = ctx.display;
     display.progress(format_args!(
         "Breaking content into {} epochs of size {}",
@@ -699,7 +736,7 @@ fn COVER_buildDictionary<'a>(
                 .write_copy_of_slice(&ctx.samples[segment.begin as usize..][..segmentSize]);
 
             display.periodic_progress(
-                &mut last_update_time,
+                &mut progress_timer,
                 format_args!(
                     "\r{}%       ",
                     dict.len().wrapping_sub(tail) * 100 / dict.len()
@@ -889,19 +926,39 @@ pub(super) fn COVER_checkTotalCompressedSize(
     totalCompressedSize
 }
 
-pub(super) fn COVER_best_wait(
-    best: &COVER_best_t,
-) -> std::sync::MutexGuard<'_, COVER_best_t_inner> {
-    let mut guard = best.mutex.lock().unwrap();
-    while guard.liveJobs != 0 {
-        guard = best.cond.wait(guard).unwrap();
+#[cfg(feature = "multithread")]
+pub(super) type COVER_best_guard<'a> = std::sync::MutexGuard<'a, COVER_best_t_inner>;
+
+#[cfg(not(feature = "multithread"))]
+pub(super) type COVER_best_guard<'a> = core::cell::Ref<'a, COVER_best_t_inner>;
+
+pub(super) fn COVER_best_wait(best: &COVER_best_t) -> COVER_best_guard<'_> {
+    #[cfg(feature = "multithread")]
+    {
+        let mut guard = best.mutex.lock().unwrap();
+        while guard.liveJobs != 0 {
+            guard = best.cond.wait(guard).unwrap();
+        }
+        guard
     }
-    guard
+    #[cfg(not(feature = "multithread"))]
+    {
+        let guard = best.inner.borrow();
+        debug_assert_eq!(guard.liveJobs, 0);
+        guard
+    }
 }
 
 pub(super) fn COVER_best_start(best: &COVER_best_t) {
-    let mut guard = best.mutex.lock().unwrap();
-    guard.liveJobs += 1;
+    #[cfg(feature = "multithread")]
+    {
+        let mut guard = best.mutex.lock().unwrap();
+        guard.liveJobs += 1;
+    }
+    #[cfg(not(feature = "multithread"))]
+    {
+        best.inner.borrow_mut().liveJobs += 1;
+    }
 }
 
 pub(super) fn COVER_best_finish(
@@ -909,24 +966,17 @@ pub(super) fn COVER_best_finish(
     parameters: ZDICT_cover_params_t,
     selection: &COVER_dictSelection_t,
 ) {
-    let compressedSize = selection.totalCompressedSize;
-    let dictSize = selection.dictSize;
-    let mut guard = best.mutex.lock().unwrap();
-    guard.liveJobs = guard.liveJobs.wrapping_sub(1);
-    let liveJobs = guard.liveJobs;
-    if compressedSize < guard.compressedSize {
-        if let Some(slice) = guard.dict.get_mut(..selection.dictContent.len()) {
-            slice.copy_from_slice(&selection.dictContent);
-        } else {
-            guard.dict = selection.dictContent.clone();
+    #[cfg(feature = "multithread")]
+    {
+        let mut guard = best.mutex.lock().unwrap();
+        let liveJobs = guard.finish(parameters, selection);
+        if liveJobs == 0 {
+            best.cond.notify_all();
         }
-
-        guard.dictSize = dictSize;
-        guard.parameters = parameters;
-        guard.compressedSize = compressedSize;
     }
-    if liveJobs == 0 {
-        best.cond.notify_all();
+    #[cfg(not(feature = "multithread"))]
+    {
+        best.inner.borrow_mut().finish(parameters, selection);
     }
 }
 
@@ -1180,7 +1230,7 @@ unsafe fn optimize_train_from_buffer_cover(
     let mut iteration = 1u32;
     let mut pool = core::ptr::null_mut();
     let mut warned = false;
-    let mut last_update_time = Instant::now();
+    let mut progress_timer = ProgressTimer::new();
     if splitPoint <= 0.0 || splitPoint > 1.0 {
         display.error(format_args!("Incorrect parameters"));
         return Error::parameter_outOfBound.to_error_code();
@@ -1261,7 +1311,7 @@ unsafe fn optimize_train_from_buffer_cover(
                     COVER_tryParameters(data);
                 }
                 display.periodic_progress(
-                    &mut last_update_time,
+                    &mut progress_timer,
                     format_args!(
                         "\r{}%       ",
                         iteration.wrapping_mul(100).wrapping_div(kIterations),
