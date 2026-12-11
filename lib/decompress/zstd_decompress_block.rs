@@ -11,13 +11,13 @@ use crate::lib::common::entropy_common::FSE_readNCount;
 use crate::lib::common::error_private::Error;
 use crate::lib::common::fse::FSE_TABLESTEP;
 use crate::lib::common::huf::HUF_flags;
-use crate::lib::common::mem::{MEM_32bits, MEM_readLE24};
+use crate::lib::common::mem::MEM_32bits;
 use crate::lib::common::reader::Reader;
 use crate::lib::common::zstd_internal::{
     BlockType, LLFSELog, LL_bits, MLFSELog, ML_bits, MaxFSELog, MaxLL, MaxLLBits, MaxML, MaxMLBits,
     MaxOff, MaxSeq, OffFSELog, Overlap, SymbolEncodingType, ZSTD_copy16, ZSTD_wildcopy,
     LL_DEFAULTNORMLOG, LONGNBSEQ, ML_DEFAULTNORMLOG, OF_DEFAULTNORMLOG, WILDCOPY_OVERLENGTH,
-    WILDCOPY_VECLEN, ZSTD_BLOCKHEADERSIZE, ZSTD_REP_NUM,
+    WILDCOPY_VECLEN, ZSTD_REP_NUM,
 };
 use crate::lib::decompress::huf_decompress::{
     HUF_decompress1X1_DCtx_wksp, HUF_decompress1X_usingDTable, HUF_decompress4X_usingDTable,
@@ -137,10 +137,10 @@ pub(crate) fn ZSTD_getcBlockSize(
     src: &[u8],
     bpPtr: &mut blockProperties_t,
 ) -> Result<usize, Error> {
-    if src.len() < ZSTD_BLOCKHEADERSIZE {
+    let [b0, b1, b2, ..] = *src else {
         return Err(Error::srcSize_wrong);
-    }
-    let cBlockHeader = unsafe { MEM_readLE24(src.as_ptr().cast()) };
+    };
+    let cBlockHeader = u32::from_le_bytes([b0, b1, b2, 0]);
     let cSize = cBlockHeader >> 3;
 
     bpPtr.lastBlock = (cBlockHeader & 1) != 0;
