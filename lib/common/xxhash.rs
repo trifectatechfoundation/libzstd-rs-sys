@@ -232,7 +232,7 @@ mod tests {
     use quickcheck::quickcheck;
 
     fn helper_u64(input: &[u8], seed: u64) -> u64 {
-        unsafe { ZSTD_XXH64(input.as_ptr().cast(), input.len(), seed) }
+        ZSTD_XXH64_slice(input, seed)
     }
 
     quickcheck! {
