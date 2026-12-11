@@ -918,20 +918,16 @@ impl ZSTD_window_t {
     ///
     /// Returns `true` if the segment is contiguous.
     #[inline]
-    pub(crate) fn update(
-        &mut self,
-        src: *const core::ffi::c_void,
-        srcSize: usize,
-        forceNonContiguous: bool,
-    ) -> bool {
-        let ip = src as *const u8;
+    pub(crate) fn update(&mut self, src: &[u8], forceNonContiguous: bool) -> bool {
+        let ip = src.as_ptr();
+        let srcSize = src.len();
         let mut contiguous = true;
         if srcSize == 0 {
             return contiguous;
         }
 
         // Check if blocks follow each other
-        if src != self.nextSrc as *const core::ffi::c_void || forceNonContiguous {
+        if ip != self.nextSrc || forceNonContiguous {
             // not contiguous
             let distanceFromBase = self.nextSrc.wrapping_offset_from(self.base) as usize;
             self.lowLimit = self.dictLimit;
