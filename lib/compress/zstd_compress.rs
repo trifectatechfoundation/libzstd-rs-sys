@@ -5662,8 +5662,8 @@ unsafe fn ZSTD_overflowCorrectIfNeeded(
     }
 }
 
-unsafe fn ZSTD_optimalBlockSize(
-    cctx: *mut ZSTD_CCtx,
+fn ZSTD_optimalBlockSize(
+    workspace: &mut MaybeUninit<SplitBlockWorkspace>,
     src: &[u8],
     blockSizeMax: usize,
     mut splitLevel: core::ffi::c_int,
@@ -5697,12 +5697,7 @@ unsafe fn ZSTD_optimalBlockSize(
     }
     debug_assert_eq!(blockSizeMax, 128 << 10);
     let block = src.first_chunk().unwrap();
-    const { assert!(TMP_WORKSPACE_SIZE >= size_of::<SplitBlockWorkspace>()) };
-    let workspace = (*cctx)
-        .tmpWorkspace
-        .cast::<MaybeUninit<SplitBlockWorkspace>>();
-    debug_assert!(workspace.is_aligned());
-    ZSTD_splitBlock(block, splitLevel, &mut *workspace)
+    ZSTD_splitBlock(block, splitLevel, workspace)
 }
 
 /// Compress a chunk of data into one or multiple blocks.
@@ -5731,8 +5726,13 @@ unsafe fn ZSTD_compress_frameChunk(
 
     while !remaining.is_empty() {
         let ms: &mut ZSTD_MatchState_t = &mut (*cctx).blockState.matchState;
+        const { assert!(TMP_WORKSPACE_SIZE >= size_of::<SplitBlockWorkspace>()) };
+        let workspace = (*cctx)
+            .tmpWorkspace
+            .cast::<MaybeUninit<SplitBlockWorkspace>>();
+        debug_assert!(workspace.is_aligned());
         let blockSize = ZSTD_optimalBlockSize(
-            cctx,
+            &mut *workspace,
             remaining,
             blockSizeMax,
             (*cctx).appliedParams.preBlockSplitter_level,
