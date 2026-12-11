@@ -5936,12 +5936,13 @@ pub unsafe extern "C" fn ZSTD_writeSkippableFrame(
 ///
 /// Size of data written into `dst` (== ZSTD_blockHeaderSize) or an error code if `dstCapacity`
 /// is too small (<ZSTD_blockHeaderSize)
-pub unsafe fn ZSTD_writeLastEmptyBlock(dst: *mut core::ffi::c_void, dstCapacity: usize) -> usize {
-    if dstCapacity < ZSTD_BLOCKHEADERSIZE {
+pub unsafe fn ZSTD_writeLastEmptyBlock(dst: &mut [MaybeUninit<u8>]) -> usize {
+    let Some(header) = dst.first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>() else {
         return Error::dstSize_tooSmall.to_error_code();
-    }
+    };
     let cBlockHeader24 = 1u32.wrapping_add((BlockType::Raw as u32) << 1);
-    MEM_writeLE24(dst, cBlockHeader24);
+    let [b0, b1, b2, _] = cBlockHeader24.to_le_bytes();
+    header.write_copy_of_slice(&[b0, b1, b2]);
     ZSTD_BLOCKHEADERSIZE
 }
 
