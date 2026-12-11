@@ -3,7 +3,7 @@
 
 use libfuzzer_sys::{arbitrary, fuzz_target};
 use libzstd_rs_sys::{
-    internal::ZSTD_XXH64,
+    internal::ZSTD_XXH64_slice,
     lib::{
         compress::zstd_compress::{
             ZSTD_CCtx_loadDictionary_advanced, ZSTD_CCtx_refPrefix_advanced,
@@ -153,7 +153,7 @@ fuzz_target!(|data: (ArbitraryRoundTrip, ArbitrarySamples)| {
             );
 
             // Compress a second time and check for determinism
-            let hash = unsafe { ZSTD_XXH64(compressed.as_ptr().cast(), c_size, 0) };
+            let hash = ZSTD_XXH64_slice(&compressed[..c_size], 0);
             let c_size2 = unsafe {
                 ZSTD_compress_usingDict(
                     cctx,
@@ -167,7 +167,7 @@ fuzz_target!(|data: (ArbitraryRoundTrip, ArbitrarySamples)| {
                 )
             };
             assert_eq!(c_size, c_size2);
-            let hash2 = unsafe { ZSTD_XXH64(compressed.as_ptr().cast(), c_size2, 0) };
+            let hash2 = ZSTD_XXH64_slice(&compressed[..c_size2], 0);
             assert_eq!(hash, hash2);
 
             c_size
@@ -219,7 +219,7 @@ fuzz_target!(|data: (ArbitraryRoundTrip, ArbitrarySamples)| {
             );
 
             // Compress a second time and check for determinism
-            let hash = unsafe { ZSTD_XXH64(compressed.as_ptr().cast(), c_size, 0) };
+            let hash = ZSTD_XXH64_slice(&compressed[..c_size], 0);
             // TODO: reset random parameters?
             zassert!(
                 ZSTD_CCtx_setParameter(cctx, ZSTD_cParameter::ZSTD_c_checksumFlag, 0),
@@ -247,7 +247,7 @@ fuzz_target!(|data: (ArbitraryRoundTrip, ArbitrarySamples)| {
                 "Compression 2 failed"
             );
             assert_eq!(c_size, c_size2);
-            let hash2 = unsafe { ZSTD_XXH64(compressed.as_ptr().cast(), c_size2, 0) };
+            let hash2 = ZSTD_XXH64_slice(&compressed[..c_size2], 0);
             assert_eq!(hash, hash2);
 
             c_size
