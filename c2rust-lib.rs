@@ -180,7 +180,7 @@ pub mod internal {
     pub use crate::lib::common::xxhash::ZSTD_XXH64;
 
     // Needed by fileio
-    pub use crate::lib::common::mem::{MEM_readLE24, MEM_readLE32};
+    pub use crate::lib::common::mem::MEM_readLE32;
 
     // Needed by fileio_asyncio
     pub use crate::lib::common::pool::{
