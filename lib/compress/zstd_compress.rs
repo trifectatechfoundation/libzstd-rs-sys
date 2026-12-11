@@ -6126,13 +6126,11 @@ unsafe fn ZSTD_loadDictionaryContent(
     ls: Option<&mut LdmState>,
     ws: &mut ZSTD_cwksp,
     params: &ZSTD_CCtx_params,
-    mut src: *const core::ffi::c_void,
-    mut srcSize: usize,
+    mut src: &[u8],
     dtlm: DictTableLoadMethod,
     tfp: TableFillPurpose,
 ) {
-    let mut ip = src as *const u8;
-    let iend = ip.add(srcSize);
+    let iend = src.as_ptr_range().end;
     // `Some` when the dict must also be loaded into the LDM matchfinders.
     let loadLdmDict = ls.filter(|_| params.ldmParams.enableLdm == ParamSwitch::Enable);
 
@@ -6149,28 +6147,26 @@ unsafe fn ZSTD_loadDictionaryContent(
     }
 
     // If the dictionary is too large, only load the suffix of the dictionary.
-    if srcSize > maxDictSize {
-        ip = iend.sub(maxDictSize);
-        src = ip as *const core::ffi::c_void;
-        srcSize = maxDictSize;
+    if src.len() > maxDictSize {
+        src = &src[src.len() - maxDictSize..];
     }
 
-    if srcSize > ZSTD_CHUNKSIZE_MAX {
+    if src.len() > ZSTD_CHUNKSIZE_MAX {
         // We must have cleared our windows when our source is this large.
         assert!(loadLdmDict.is_some());
     }
 
-    ms.window.update(src, srcSize, false);
+    ms.window.update(src.as_ptr().cast(), src.len(), false);
 
     if let Some(ls) = loadLdmDict {
         // Load the entire dict into LDM matchfinders.
-        ls.window.update(src, srcSize, false);
+        ls.window.update(src.as_ptr().cast(), src.len(), false);
         ls.loadedDictEnd = if params.forceWindow != 0 {
             0
         } else {
             iend.wrapping_offset_from(ls.window.base) as u32
         };
-        ls.fill_hash_table(core::slice::from_raw_parts(ip, srcSize), &params.ldmParams);
+        ls.fill_hash_table(src, &params.ldmParams);
     }
 
     // If the dict is larger than we can reasonably index in our tables, only load the suffix.
@@ -6179,12 +6175,11 @@ unsafe fn ZSTD_loadDictionaryContent(
             Ord::max(params.cParams.hashLog + 3, params.cParams.chainLog + 1),
             31,
         );
-    if srcSize > maxDictSize_0 as usize {
-        ip = iend.sub(maxDictSize_0 as usize);
-        srcSize = maxDictSize_0 as usize;
+    if src.len() > maxDictSize_0 as usize {
+        src = &src[src.len() - maxDictSize_0 as usize..];
     }
 
-    ms.nextToUpdate = ip.wrapping_offset_from(ms.window.base) as u32;
+    ms.nextToUpdate = src.as_ptr().wrapping_offset_from(ms.window.base) as u32;
     ms.loadedDictEnd = if params.forceWindow != 0 {
         0
     } else {
@@ -6192,17 +6187,11 @@ unsafe fn ZSTD_loadDictionaryContent(
     };
     ms.forceNonContiguous = params.deterministicRefPrefix;
 
-    if srcSize <= HASH_READ_SIZE {
+    if src.len() <= HASH_READ_SIZE {
         return;
     }
 
-    ZSTD_overflowCorrectIfNeeded(
-        ms,
-        ws,
-        params,
-        ip as *const core::ffi::c_void,
-        iend as *const core::ffi::c_void,
-    );
+    ZSTD_overflowCorrectIfNeeded(ms, ws, params, src.as_ptr().cast(), iend.cast());
 
     match params.cParams.strategy as core::ffi::c_uint {
         1 => {
@@ -6407,16 +6396,7 @@ unsafe fn ZSTD_loadZstdDictionary(
     let eSize = ZSTD_loadCEntropy(bs, workspace, dict)?;
 
     let dictContent = &dict[eSize..];
-    ZSTD_loadDictionaryContent(
-        ms,
-        None,
-        ws,
-        params,
-        dictContent.as_ptr().cast(),
-        dictContent.len(),
-        dtlm,
-        tfp,
-    );
+    ZSTD_loadDictionaryContent(ms, None, ws, params, dictContent, dtlm, tfp);
 
     Ok(dictID)
 }
@@ -6447,31 +6427,13 @@ unsafe fn ZSTD_compress_insertDictionary(
 
     // dict restricted modes
     if dictContentType == ZSTD_dct_rawContent {
-        ZSTD_loadDictionaryContent(
-            ms,
-            ls,
-            ws,
-            params,
-            dict.as_ptr().cast(),
-            dict.len(),
-            dtlm,
-            tfp,
-        );
+        ZSTD_loadDictionaryContent(ms, ls, ws, params, dict, dtlm, tfp);
         return Ok(0);
     }
 
     if u32::from_le_bytes(dict[..4].try_into().unwrap()) != ZSTD_MAGIC_DICTIONARY {
         if dictContentType == ZSTD_dct_auto {
-            ZSTD_loadDictionaryContent(
-                ms,
-                ls,
-                ws,
-                params,
-                dict.as_ptr().cast(),
-                dict.len(),
-                dtlm,
-                tfp,
-            );
+            ZSTD_loadDictionaryContent(ms, ls, ws, params, dict, dtlm, tfp);
             return Ok(0);
         }
         if dictContentType == ZSTD_dct_fullDict {
