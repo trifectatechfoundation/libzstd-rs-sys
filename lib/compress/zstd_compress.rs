@@ -6534,8 +6534,7 @@ unsafe fn ZSTD_compressBegin_internal(
 
 pub unsafe fn ZSTD_compressBegin_advanced_internal(
     cctx: *mut ZSTD_CCtx,
-    dict: *const core::ffi::c_void,
-    dictSize: usize,
+    dict: &[u8],
     dictContentType: ZSTD_dictContentType_e,
     dtlm: DictTableLoadMethod,
     cdict: *const ZSTD_CDict,
@@ -6547,8 +6546,8 @@ pub unsafe fn ZSTD_compressBegin_advanced_internal(
 
     ZSTD_compressBegin_internal(
         cctx,
-        dict,
-        dictSize,
+        dict.as_ptr().cast(),
+        dict.len(),
         dictContentType,
         dtlm,
         cdict,
@@ -6574,10 +6573,14 @@ pub unsafe extern "C" fn ZSTD_compressBegin_advanced(
     pledgedSrcSize: core::ffi::c_ulonglong,
 ) -> usize {
     let cctxParams = ZSTD_CCtx_params::new_internal(&params, ZSTD_NO_CLEVEL);
+    let dict = if dict.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(dict.cast::<u8>(), dictSize)
+    };
     match ZSTD_compressBegin_advanced_internal(
         cctx,
         dict,
-        dictSize,
         ZSTD_dct_auto,
         DictTableLoadMethod::Fast,
         core::ptr::null(),

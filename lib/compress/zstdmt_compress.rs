@@ -808,8 +808,7 @@ unsafe fn ZSTDMT_compressionJob(jobDescription: *mut core::ffi::c_void) {
         if !((*job).cdict).is_null() {
             if let Err(err) = ZSTD_compressBegin_advanced_internal(
                 cctx,
-                core::ptr::null(),
-                0,
+                &[],
                 ZSTD_dct_auto,
                 DictTableLoadMethod::Fast,
                 (*job).cdict,
@@ -851,10 +850,14 @@ unsafe fn ZSTDMT_compressionJob(jobDescription: *mut core::ffi::c_void) {
                     break 'compress;
                 }
             }
+            let prefix = if (*job).prefix.start.is_null() {
+                &[]
+            } else {
+                core::slice::from_raw_parts((*job).prefix.start.cast(), (*job).prefix.size)
+            };
             if let Err(err) = ZSTD_compressBegin_advanced_internal(
                 cctx,
-                (*job).prefix.start,
-                (*job).prefix.size,
+                prefix,
                 ZSTD_dct_rawContent,
                 DictTableLoadMethod::Fast,
                 core::ptr::null(),
