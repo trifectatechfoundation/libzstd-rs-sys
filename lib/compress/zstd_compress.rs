@@ -5936,7 +5936,7 @@ pub unsafe extern "C" fn ZSTD_writeSkippableFrame(
 ///
 /// Size of data written into `dst` (== ZSTD_blockHeaderSize) or an error code if `dstCapacity`
 /// is too small (<ZSTD_blockHeaderSize)
-pub unsafe fn ZSTD_writeLastEmptyBlock(dst: &mut [MaybeUninit<u8>]) -> usize {
+pub fn ZSTD_writeLastEmptyBlock(dst: &mut [MaybeUninit<u8>]) -> usize {
     let Some(header) = dst.first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>() else {
         return Error::dstSize_tooSmall.to_error_code();
     };
