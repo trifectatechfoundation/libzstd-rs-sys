@@ -6436,14 +6436,13 @@ unsafe fn ZSTD_compress_insertDictionary(
     ls: Option<&mut LdmState>,
     ws: &mut ZSTD_cwksp,
     params: &ZSTD_CCtx_params,
-    dict: *const core::ffi::c_void,
-    dictSize: usize,
+    dict: &[u8],
     dictContentType: ZSTD_dictContentType_e,
     dtlm: DictTableLoadMethod,
     tfp: TableFillPurpose,
     workspace: &mut [MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32],
 ) -> Result<usize, Error> {
-    if dict.is_null() || dictSize < 8 {
+    if dict.len() < 8 {
         if dictContentType == ZSTD_dct_fullDict {
             return Err(Error::dictionary_wrong);
         }
@@ -6454,13 +6453,31 @@ unsafe fn ZSTD_compress_insertDictionary(
 
     // dict restricted modes
     if dictContentType == ZSTD_dct_rawContent {
-        ZSTD_loadDictionaryContent(ms, ls, ws, params, dict, dictSize, dtlm, tfp);
+        ZSTD_loadDictionaryContent(
+            ms,
+            ls,
+            ws,
+            params,
+            dict.as_ptr().cast(),
+            dict.len(),
+            dtlm,
+            tfp,
+        );
         return Ok(0);
     }
 
-    if MEM_readLE32(dict) != ZSTD_MAGIC_DICTIONARY {
+    if MEM_readLE32(dict.as_ptr().cast()) != ZSTD_MAGIC_DICTIONARY {
         if dictContentType == ZSTD_dct_auto {
-            ZSTD_loadDictionaryContent(ms, ls, ws, params, dict, dictSize, dtlm, tfp);
+            ZSTD_loadDictionaryContent(
+                ms,
+                ls,
+                ws,
+                params,
+                dict.as_ptr().cast(),
+                dict.len(),
+                dtlm,
+                tfp,
+            );
             return Ok(0);
         }
         if dictContentType == ZSTD_dct_fullDict {
@@ -6469,7 +6486,17 @@ unsafe fn ZSTD_compress_insertDictionary(
     }
 
     // dict as full zstd dictionary
-    ZSTD_loadZstdDictionary(bs, ms, ws, params, dict, dictSize, dtlm, tfp, workspace)
+    ZSTD_loadZstdDictionary(
+        bs,
+        ms,
+        ws,
+        params,
+        dict.as_ptr().cast(),
+        dict.len(),
+        dtlm,
+        tfp,
+        workspace,
+    )
 }
 
 pub const ZSTD_USE_CDICT_PARAMS_SRCSIZE_CUTOFF: u64 = 128 * (1 << 10);
@@ -6524,8 +6551,11 @@ unsafe fn ZSTD_compressBegin_internal(
             Some(&mut (*cctx).ldmState),
             &mut (*cctx).workspace,
             &(*cctx).appliedParams,
-            (*cdict).dictContent,
-            (*cdict).dictContentSize,
+            if (*cdict).dictContent.is_null() {
+                &[]
+            } else {
+                core::slice::from_raw_parts((*cdict).dictContent.cast(), (*cdict).dictContentSize)
+            },
             (*cdict).dictContentType,
             dtlm,
             TableFillPurpose::ForCCtx,
@@ -6540,8 +6570,11 @@ unsafe fn ZSTD_compressBegin_internal(
             Some(&mut (*cctx).ldmState),
             &mut (*cctx).workspace,
             &(*cctx).appliedParams,
-            dict,
-            dictSize,
+            if dict.is_null() {
+                &[]
+            } else {
+                core::slice::from_raw_parts(dict.cast(), dictSize)
+            },
             dictContentType,
             dtlm,
             TableFillPurpose::ForCCtx,
@@ -7053,8 +7086,11 @@ unsafe fn ZSTD_initCDict_internal(
         None,
         &mut cdict.workspace,
         &params,
-        cdict.dictContent,
-        cdict.dictContentSize,
+        if cdict.dictContent.is_null() {
+            &[]
+        } else {
+            core::slice::from_raw_parts(cdict.dictContent.cast(), cdict.dictContentSize)
+        },
         dictContentType,
         DictTableLoadMethod::Full,
         TableFillPurpose::ForCDict,
