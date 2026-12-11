@@ -6804,22 +6804,18 @@ pub unsafe extern "C" fn ZSTD_compress_advanced(
     } else {
         core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
     };
-    ZSTD_compress_advanced_internal(
-        cctx,
-        dst,
-        src,
-        srcSize,
-        dict,
-        dictSize,
-        &(*cctx).simpleApiParams,
-    )
+    let src = if src.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
+    };
+    ZSTD_compress_advanced_internal(cctx, dst, src, dict, dictSize, &(*cctx).simpleApiParams)
 }
 
 pub unsafe fn ZSTD_compress_advanced_internal(
     cctx: *mut ZSTD_CCtx,
     dst: &mut [MaybeUninit<u8>],
-    src: *const core::ffi::c_void,
-    srcSize: usize,
+    src: &[u8],
     dict: *const core::ffi::c_void,
     dictSize: usize,
     params: &ZSTD_CCtx_params,
@@ -6832,12 +6828,13 @@ pub unsafe fn ZSTD_compress_advanced_internal(
         DictTableLoadMethod::Fast,
         core::ptr::null::<ZSTD_CDict>(),
         params,
-        srcSize as u64,
+        src.len() as u64,
         BufferedPolicy::NotBuffered,
     ) {
         return err.to_error_code();
     }
-    ZSTD_compressEnd_internal(cctx, dst, src, srcSize).unwrap_or_else(|err| err.to_error_code())
+    ZSTD_compressEnd_internal(cctx, dst, src.as_ptr().cast(), src.len())
+        .unwrap_or_else(|err| err.to_error_code())
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_compress_usingDict))]
@@ -6871,15 +6868,12 @@ pub unsafe extern "C" fn ZSTD_compress_usingDict(
     } else {
         core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
     };
-    ZSTD_compress_advanced_internal(
-        cctx,
-        dst,
-        src,
-        srcSize,
-        dict,
-        dictSize,
-        &(*cctx).simpleApiParams,
-    )
+    let src = if src.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
+    };
+    ZSTD_compress_advanced_internal(cctx, dst, src, dict, dictSize, &(*cctx).simpleApiParams)
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_compressCCtx))]
