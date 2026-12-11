@@ -6,7 +6,7 @@ use libc::{
     abort, calloc, exit, fclose, fflush, fopen, fprintf, fread, free, malloc, memcpy, setpriority,
     strlen, strrchr, FILE, PRIO_PROCESS,
 };
-use libzstd_rs_sys::internal::ZSTD_XXH64;
+use libzstd_rs_sys::internal::ZSTD_XXH64_slice;
 use libzstd_rs_sys::lib::common::zstd_common::{ZSTD_getErrorName, ZSTD_isError};
 use libzstd_rs_sys::lib::compress::zstd_compress::{
     ZSTD_CCtx, ZSTD_CCtx_loadDictionary, ZSTD_CCtx_reset, ZSTD_CCtx_setParameter, ZSTD_compress2,
@@ -951,7 +951,12 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
     let crcOrig = if (*adv).mode == BMK_decodeOnly {
         0
     } else {
-        ZSTD_XXH64(srcBuffer, srcSize, 0)
+        let src = if srcBuffer.is_null() || srcSize == 0 {
+            &[]
+        } else {
+            core::slice::from_raw_parts(srcBuffer.cast::<u8>(), srcSize)
+        };
+        ZSTD_XXH64_slice(src, 0)
     };
     let mut marks: [*const core::ffi::c_char; 4] = [
         c" |".as_ptr(),
@@ -1200,7 +1205,12 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
         markNb = markNb.wrapping_add(1) % NB_MARKS as u32;
     }
     let resultBuffer = *resultBufferPtr as *const u8;
-    let crcCheck = ZSTD_XXH64(resultBuffer as *const core::ffi::c_void, srcSize, 0);
+    let result = if resultBuffer.is_null() || srcSize == 0 {
+        &[]
+    } else {
+        core::slice::from_raw_parts(resultBuffer, srcSize)
+    };
+    let crcCheck = ZSTD_XXH64_slice(result, 0);
     if (*adv).mode == BMK_both && crcOrig != crcCheck {
         let mut u: usize = 0;
         fprintf(
