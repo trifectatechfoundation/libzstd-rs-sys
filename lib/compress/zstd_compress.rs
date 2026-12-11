@@ -6591,14 +6591,13 @@ pub unsafe extern "C" fn ZSTD_compressBegin_advanced(
 
 unsafe fn ZSTD_compressBegin_usingDict_deprecated(
     cctx: *mut ZSTD_CCtx,
-    dict: *const core::ffi::c_void,
-    dictSize: usize,
+    dict: &[u8],
     compressionLevel: core::ffi::c_int,
 ) -> Result<(), Error> {
     let params = ZSTD_parameters::new(
         compressionLevel,
         ZSTD_CONTENTSIZE_UNKNOWN,
-        dictSize,
+        dict.len(),
         CParamMode::NoAttachDict,
     );
     let cctxParams = ZSTD_CCtx_params::new_internal(
@@ -6612,8 +6611,8 @@ unsafe fn ZSTD_compressBegin_usingDict_deprecated(
 
     ZSTD_compressBegin_internal(
         cctx,
-        dict,
-        dictSize,
+        dict.as_ptr().cast(),
+        dict.len(),
         ZSTD_dct_auto,
         DictTableLoadMethod::Fast,
         core::ptr::null(),
@@ -6634,7 +6633,12 @@ pub unsafe extern "C" fn ZSTD_compressBegin_usingDict(
     dictSize: usize,
     compressionLevel: core::ffi::c_int,
 ) -> usize {
-    match ZSTD_compressBegin_usingDict_deprecated(cctx, dict, dictSize, compressionLevel) {
+    let dict = if dict.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(dict.cast::<u8>(), dictSize)
+    };
+    match ZSTD_compressBegin_usingDict_deprecated(cctx, dict, compressionLevel) {
         Ok(()) => 0,
         Err(err) => err.to_error_code(),
     }
@@ -6649,7 +6653,7 @@ pub unsafe extern "C" fn ZSTD_compressBegin(
     cctx: *mut ZSTD_CCtx,
     compressionLevel: core::ffi::c_int,
 ) -> usize {
-    match ZSTD_compressBegin_usingDict_deprecated(cctx, core::ptr::null(), 0, compressionLevel) {
+    match ZSTD_compressBegin_usingDict_deprecated(cctx, &[], compressionLevel) {
         Ok(()) => 0,
         Err(err) => err.to_error_code(),
     }
