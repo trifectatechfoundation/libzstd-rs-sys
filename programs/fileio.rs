@@ -9,7 +9,7 @@ use libc::{
     strcpy, strlen, strrchr, timespec, FILE, O_CREAT, O_RDONLY, O_TRUNC, O_WRONLY, SIGINT, SIG_DFL,
     SIG_IGN, S_IRGRP, S_IROTH, S_IRUSR, S_IWGRP, S_IWOTH, S_IWUSR,
 };
-use libzstd_rs_sys::internal::{MEM_readLE24, MEM_readLE32};
+use libzstd_rs_sys::internal::MEM_readLE32;
 use libzstd_rs_sys::lib::common::zstd_common::{
     ZSTD_getErrorCode, ZSTD_getErrorName, ZSTD_isError,
 };
@@ -6218,8 +6218,8 @@ unsafe fn FIO_analyzeFrames(info: *mut fileInfo_t, srcFile: *mut FILE) -> InfoEr
                         }
                         return info_frame_error;
                     }
-                    let blockHeader =
-                        MEM_readLE24(blockHeaderBuffer.as_mut_ptr() as *const core::ffi::c_void);
+                    let [b0, b1, b2] = blockHeaderBuffer;
+                    let blockHeader = u32::from_le_bytes([b0, b1, b2, 0]);
                     let blockTypeID = blockHeader >> 1 & 3;
                     let isRLE = u32::from(blockTypeID == 1);
                     let isWrongBlock = u32::from(blockTypeID == 3);
