@@ -967,94 +967,45 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
     let mut markNb = 0u32;
     let mut compressionCompleted = core::ffi::c_int::from((*adv).mode == BMK_decodeOnly);
     let mut decompressionCompleted = core::ffi::c_int::from((*adv).mode == BMK_compressOnly);
-    let mut cbp = BMK_benchParams_t {
-        benchFn: None,
-        benchPayload: core::ptr::null_mut::<core::ffi::c_void>(),
-        initFn: None,
-        initPayload: core::ptr::null_mut::<core::ffi::c_void>(),
-        errorFn: None,
-        blockCount: 0,
-        srcBuffers: core::ptr::null::<*const core::ffi::c_void>(),
-        srcSizes: core::ptr::null::<usize>(),
-        dstBuffers: core::ptr::null::<*mut core::ffi::c_void>(),
-        dstCapacities: core::ptr::null::<usize>(),
-        blockResults: core::ptr::null_mut::<usize>(),
-    };
-    let mut dbp = BMK_benchParams_t {
-        benchFn: None,
-        benchPayload: core::ptr::null_mut::<core::ffi::c_void>(),
-        initFn: None,
-        initPayload: core::ptr::null_mut::<core::ffi::c_void>(),
-        errorFn: None,
-        blockCount: 0,
-        srcBuffers: core::ptr::null::<*const core::ffi::c_void>(),
-        srcSizes: core::ptr::null::<usize>(),
-        dstBuffers: core::ptr::null::<*mut core::ffi::c_void>(),
-        dstCapacities: core::ptr::null::<usize>(),
-        blockResults: core::ptr::null_mut::<usize>(),
-    };
     let mut cctxprep = BMK_initCCtxArgs {
-        cctx: core::ptr::null_mut::<ZSTD_CCtx>(),
-        dictBuffer: core::ptr::null::<core::ffi::c_void>(),
-        dictBufferSize: 0,
-        cLevel: 0,
-        comprParams: core::ptr::null::<ZSTD_compressionParameters>(),
-        adv: core::ptr::null::<BMK_advancedParams_t>(),
+        cctx,
+        dictBuffer,
+        dictBufferSize,
+        cLevel,
+        comprParams,
+        adv,
+    };
+    let cbp = BMK_benchParams_t {
+        benchFn: local_defaultCompress,
+        benchPayload: cctx as *mut core::ffi::c_void,
+        initFn: Some(local_initCCtx),
+        initPayload: &mut cctxprep as *mut BMK_initCCtxArgs as *mut core::ffi::c_void,
+        errorFn: Some(ZSTD_isError),
+        blockCount: nbChunks as usize,
+        srcBuffers: srcPtrs,
+        srcSizes,
+        dstBuffers: cPtrs,
+        dstCapacities: cCapacities,
+        blockResults: cSizes,
     };
     let mut dctxprep = BMK_initDCtxArgs {
-        dctx: core::ptr::null_mut::<ZSTD_DCtx>(),
-        dictBuffer: core::ptr::null::<core::ffi::c_void>(),
-        dictBufferSize: 0,
+        dctx,
+        dictBuffer,
+        dictBufferSize,
     };
-    cbp.benchFn = Some(
-        local_defaultCompress
-            as unsafe fn(
-                *const core::ffi::c_void,
-                usize,
-                *mut core::ffi::c_void,
-                usize,
-                *mut core::ffi::c_void,
-            ) -> usize,
-    );
-    cbp.benchPayload = cctx as *mut core::ffi::c_void;
-    cbp.initFn = Some(local_initCCtx as unsafe fn(*mut core::ffi::c_void) -> usize);
-    cbp.initPayload = &mut cctxprep as *mut BMK_initCCtxArgs as *mut core::ffi::c_void;
-    cbp.errorFn = Some(ZSTD_isError as unsafe extern "C" fn(usize) -> core::ffi::c_uint);
-    cbp.blockCount = nbChunks as usize;
-    cbp.srcBuffers = srcPtrs;
-    cbp.srcSizes = srcSizes;
-    cbp.dstBuffers = cPtrs;
-    cbp.dstCapacities = cCapacities;
-    cbp.blockResults = cSizes;
-    cctxprep.cctx = cctx;
-    cctxprep.dictBuffer = dictBuffer;
-    cctxprep.dictBufferSize = dictBufferSize;
-    cctxprep.cLevel = cLevel;
-    cctxprep.comprParams = comprParams;
-    cctxprep.adv = adv;
-    dbp.benchFn = Some(
-        local_defaultDecompress
-            as unsafe fn(
-                *const core::ffi::c_void,
-                usize,
-                *mut core::ffi::c_void,
-                usize,
-                *mut core::ffi::c_void,
-            ) -> usize,
-    );
-    dbp.benchPayload = dctx as *mut core::ffi::c_void;
-    dbp.initFn = Some(local_initDCtx as unsafe fn(*mut core::ffi::c_void) -> usize);
-    dbp.initPayload = &mut dctxprep as *mut BMK_initDCtxArgs as *mut core::ffi::c_void;
-    dbp.errorFn = Some(ZSTD_isError as unsafe extern "C" fn(usize) -> core::ffi::c_uint);
-    dbp.blockCount = nbChunks as usize;
-    dbp.srcBuffers = cPtrs as *const *const core::ffi::c_void;
-    dbp.srcSizes = cSizes;
-    dbp.dstBuffers = resPtrs;
-    dbp.dstCapacities = resSizes;
-    dbp.blockResults = core::ptr::null_mut();
-    dctxprep.dctx = dctx;
-    dctxprep.dictBuffer = dictBuffer;
-    dctxprep.dictBufferSize = dictBufferSize;
+    let dbp = BMK_benchParams_t {
+        benchFn: local_defaultDecompress,
+        benchPayload: dctx as *mut core::ffi::c_void,
+        initFn: Some(local_initDCtx),
+        initPayload: &mut dctxprep as *mut BMK_initDCtxArgs as *mut core::ffi::c_void,
+        errorFn: Some(ZSTD_isError),
+        blockCount: nbChunks as usize,
+        srcBuffers: cPtrs as *const *const core::ffi::c_void,
+        srcSizes: cSizes,
+        dstBuffers: resPtrs,
+        dstCapacities: resSizes,
+        blockResults: core::ptr::null_mut::<usize>(),
+    };
     if displayLevel >= 2 {
         fprintf(stdout, c"\r%70s\r".as_ptr(), c"".as_ptr());
         fflush(core::ptr::null_mut());

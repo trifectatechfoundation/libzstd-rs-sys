@@ -18,25 +18,23 @@ pub struct BMK_runOutcome_t {
     pub error_result_never_ever_use_directly: usize,
     pub error_tag_never_ever_use_directly: core::ffi::c_int,
 }
-pub type BMK_benchFn_t = Option<
-    unsafe fn(
-        *const core::ffi::c_void,
-        usize,
-        *mut core::ffi::c_void,
-        usize,
-        *mut core::ffi::c_void,
-    ) -> usize,
->;
-pub type BMK_initFn_t = Option<unsafe fn(*mut core::ffi::c_void) -> usize>;
-pub type BMK_errorFn_t = Option<unsafe extern "C" fn(usize) -> core::ffi::c_uint>;
+pub type BMK_benchFn_t = unsafe fn(
+    *const core::ffi::c_void,
+    usize,
+    *mut core::ffi::c_void,
+    usize,
+    *mut core::ffi::c_void,
+) -> usize;
+pub type BMK_initFn_t = unsafe fn(*mut core::ffi::c_void) -> usize;
+pub type BMK_errorFn_t = unsafe extern "C" fn(usize) -> core::ffi::c_uint;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct BMK_benchParams_t {
     pub benchFn: BMK_benchFn_t,
     pub benchPayload: *mut core::ffi::c_void,
-    pub initFn: BMK_initFn_t,
+    pub initFn: Option<BMK_initFn_t>,
     pub initPayload: *mut core::ffi::c_void,
-    pub errorFn: BMK_errorFn_t,
+    pub errorFn: Option<BMK_errorFn_t>,
     pub blockCount: usize,
     pub srcBuffers: *const *const core::ffi::c_void,
     pub srcSizes: *const usize,
@@ -124,14 +122,14 @@ pub unsafe fn BMK_benchFunction(
     let clockStart = UTIL_getTime();
     let mut loopNb: core::ffi::c_uint = 0;
     let mut blockNb: core::ffi::c_uint = 0;
-    if (p.initFn).is_some() {
-        (p.initFn).unwrap_unchecked()(p.initPayload);
+    if let Some(initFn) = p.initFn {
+        initFn(p.initPayload);
     }
     loopNb = 0;
     while loopNb < nbLoops {
         blockNb = 0;
         while (blockNb as usize) < p.blockCount {
-            let res = (p.benchFn).unwrap_unchecked()(
+            let res = (p.benchFn)(
                 *(p.srcBuffers).offset(blockNb as isize),
                 *(p.srcSizes).offset(blockNb as isize),
                 *(p.dstBuffers).offset(blockNb as isize),
@@ -142,8 +140,10 @@ pub unsafe fn BMK_benchFunction(
                 if !(p.blockResults).is_null() {
                     *(p.blockResults).offset(blockNb as isize) = res;
                 }
-                if (p.errorFn).is_some() && (p.errorFn).unwrap_unchecked()(res) != 0 {
-                    return BMK_runOutcome_error(res);
+                if let Some(errorFn) = p.errorFn {
+                    if errorFn(res) != 0 {
+                        return BMK_runOutcome_error(res);
+                    }
                 }
                 dstSize = dstSize.wrapping_add(res);
             }
