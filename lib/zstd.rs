@@ -1,4 +1,4 @@
-use core::ffi::{c_int, c_uint, c_ulonglong};
+use core::ffi::{c_int, c_uint, c_ulonglong, CStr};
 
 #[cfg(doc)]
 use crate::{
@@ -85,9 +85,22 @@ pub const ZSTD_MAGIC_DICTIONARY: c_uint = 0xec30a437;
 pub const ZSTD_MAGIC_SKIPPABLE_START: c_uint = 0x184d2a50;
 pub const ZSTD_MAGIC_SKIPPABLE_MASK: c_uint = 0xfffffff0;
 
-pub const ZSTD_VERSION_MAJOR: c_uint = 1;
-pub const ZSTD_VERSION_MINOR: c_uint = 5;
-pub const ZSTD_VERSION_RELEASE: c_uint = 8;
+macro_rules! define_zstd_version {
+    ($major:literal, $minor:literal, $release:literal) => {
+        pub const ZSTD_VERSION_MAJOR: c_uint = $major;
+        pub const ZSTD_VERSION_MINOR: c_uint = $minor;
+        pub const ZSTD_VERSION_RELEASE: c_uint = $release;
+        pub const ZSTD_VERSION_STRING: &CStr = match CStr::from_bytes_with_nul(
+            concat!($major, ".", $minor, ".", $release, "\0").as_bytes(),
+        ) {
+            Ok(version) => version,
+            Err(_) => panic!("invalid zstd version string"),
+        };
+    };
+}
+
+define_zstd_version!(1, 5, 8);
+
 pub const ZSTD_VERSION_NUMBER: c_uint =
     ZSTD_VERSION_MAJOR * 100 * 100 + ZSTD_VERSION_MINOR * 100 + ZSTD_VERSION_RELEASE;
 

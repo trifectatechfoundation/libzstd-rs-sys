@@ -1,7 +1,7 @@
 use crate::lib::common::error_private::{
     ERR_getErrorCode, ERR_getErrorName, ERR_getErrorString, ERR_isError,
 };
-use crate::lib::zstd::{ZSTD_ErrorCode, ZSTD_VERSION_NUMBER};
+use crate::lib::zstd::{ZSTD_ErrorCode, ZSTD_VERSION_NUMBER, ZSTD_VERSION_STRING};
 
 /// Get the zstd version number
 ///
@@ -20,7 +20,7 @@ pub const extern "C" fn ZSTD_versionNumber() -> core::ffi::c_uint {
 /// - the runtime library version, like "1.5.8"
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_versionString))]
 pub const extern "C" fn ZSTD_versionString() -> *const core::ffi::c_char {
-    c"1.5.8".as_ptr()
+    ZSTD_VERSION_STRING.as_ptr()
 }
 
 /// Most functions returning a `usize` value can be tested for errors, using [`ZSTD_isError`].
@@ -66,4 +66,20 @@ pub extern "C" fn ZSTD_getErrorString(code: ZSTD_ErrorCode) -> *const core::ffi:
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_isDeterministicBuild))]
 pub extern "C" fn ZSTD_isDeterministicBuild() -> core::ffi::c_int {
     true as core::ffi::c_int
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lib::zstd::{ZSTD_VERSION_MAJOR, ZSTD_VERSION_MINOR, ZSTD_VERSION_RELEASE};
+    use core::ffi::CStr;
+
+    #[test]
+    fn test_version_string() {
+        let version = unsafe { CStr::from_ptr(ZSTD_versionString()) };
+        assert_eq!(
+            version.to_str().unwrap(),
+            format!("{ZSTD_VERSION_MAJOR}.{ZSTD_VERSION_MINOR}.{ZSTD_VERSION_RELEASE}")
+        );
+    }
 }
