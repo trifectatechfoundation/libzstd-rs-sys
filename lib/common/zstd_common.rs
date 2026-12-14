@@ -10,7 +10,7 @@ use crate::lib::zstd::{ZSTD_ErrorCode, ZSTD_VERSION_NUMBER, ZSTD_VERSION_STRING}
 /// - the runtime library version, as `(MAJOR*100*100 + MINOR*100 + RELEASE)`
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_versionNumber))]
 pub const extern "C" fn ZSTD_versionNumber() -> core::ffi::c_uint {
-    ZSTD_VERSION_NUMBER as core::ffi::c_uint
+    ZSTD_VERSION_NUMBER
 }
 
 /// Get a zstd version string

@@ -1649,7 +1649,7 @@ fn ZSTD_DCtx_trace_end(
 ) {
     if dctx.traceCtx != 0 {
         let mut trace = ZSTD_Trace::default();
-        trace.version = ZSTD_VERSION_NUMBER as core::ffi::c_uint;
+        trace.version = ZSTD_VERSION_NUMBER;
         trace.streaming = streaming;
         if let Some(ddict) = unsafe { dctx.ddict.as_ref() } {
             trace.dictionaryID = ddict.dictID;

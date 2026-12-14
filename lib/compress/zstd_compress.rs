@@ -6736,7 +6736,7 @@ pub unsafe fn ZSTD_CCtx_trace(cctx: *mut ZSTD_CCtx, extraCSize: usize) {
                 || (*cctx).appliedParams.nbWorkers > 0,
         );
         let mut trace = ZSTD_Trace::default();
-        trace.version = ZSTD_VERSION_NUMBER as core::ffi::c_uint;
+        trace.version = ZSTD_VERSION_NUMBER;
         trace.streaming = streaming;
         trace.dictionaryID = (*cctx).dictID;
         trace.dictionarySize = (*cctx).dictContentSize;
