@@ -1,7 +1,6 @@
 use alloc::boxed::Box;
 use alloc::vec;
 use core::mem::MaybeUninit;
-use std::time::Instant;
 
 use crate::lib::common::error_private::{ERR_getErrorName, ERR_isError, Error};
 use crate::lib::common::huf::{
@@ -23,7 +22,7 @@ use crate::lib::compress::zstd_compress::{
     ZSTD_freeCCtxContent, ZSTD_freeCDict, ZSTD_getParams, ZSTD_initCCtx, ZSTD_loadCEntropy,
     ZSTD_reset_compressedBlockState, ZSTD_seqToCodes,
 };
-use crate::lib::dictBuilder::display::{Display, DisplayLevel};
+use crate::lib::dictBuilder::display::{Display, DisplayLevel, ProgressTimer};
 use crate::lib::dictBuilder::divsufsort::divsufsort;
 use crate::lib::dictBuilder::fastcover::ZDICT_optimizeTrainFromBuffer_fastCover;
 #[expect(deprecated)]
@@ -486,7 +485,7 @@ fn ZDICT_trainBuffer_legacy(
     mut minRatio: usize,
     display: Display,
 ) -> usize {
-    let mut last_update_time = Instant::now();
+    let mut progress_timer = ProgressTimer::new();
 
     // init
     display.clear_progress();
@@ -564,7 +563,7 @@ fn ZDICT_trainBuffer_legacy(
         cursor += solution.length as usize;
 
         display.periodic_progress(
-            &mut last_update_time,
+            &mut progress_timer,
             format_args!(
                 "\r{:4.2} % \r",
                 cursor as core::ffi::c_double / bufferSize as core::ffi::c_double * 100.0f64,

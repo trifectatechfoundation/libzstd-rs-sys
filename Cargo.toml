@@ -1,5 +1,5 @@
 [workspace]
-members = ["test-libzstd-rs-sys"]
+members = ["libzstd-rs-sys-staticlib", "test-libzstd-rs-sys"]
 
 exclude = [ "fuzz" ]
 
@@ -35,7 +35,7 @@ include = [
 [lib]
 name = "libzstd_rs_sys"
 path = "c2rust-lib.rs"
-crate-type = ["staticlib", "rlib"]
+crate-type = ["rlib"]
 
 [lints]
 workspace = true
@@ -49,7 +49,7 @@ inherits = "release"
 debug = true
 
 [dependencies]
-libc = "0.2"
+libc = { version = "0.2", default-features = false }
 
 [build-dependencies]
 cc = "1.2.30"
@@ -63,7 +63,8 @@ version = "0.8.15"
 features = ["xxh64", "xxh32"]
 
 [features]
-default = ["rust-allocator", "multithread"]
+default = ["std", "rust-allocator", "multithread"]
+std = []
 export-symbols = [] # whether the zlib api symbols are publicly exported
 custom-prefix = ["export-symbols"] # use the LIBZSTD_RS_SYS_PREFIX to prefix all exported symbols
 semver-prefix = ["export-symbols"] # prefix all symbols in a semver-compatible way
@@ -72,5 +73,5 @@ trace = []
 nightly = []
 c-allocator = []
 rust-allocator = []
-multithread = []
+multithread = ["std"]
 unsafe-performance-experimental = []
