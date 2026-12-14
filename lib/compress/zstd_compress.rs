@@ -4379,10 +4379,10 @@ unsafe fn ZSTD_buildSeqStore(zc: *mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqS
             (*zc).appliedParams.useRowMatchFinder,
             src,
         )
-    } else if (*zc).appliedParams.has_ext_seq_prod() {
+    } else if let Some(extSeqProdFunc) = (*zc).appliedParams.extSeqProdFunc {
         let windowSize = 1 << (*zc).appliedParams.cParams.windowLog;
 
-        let nbExternalSeqs = ((*zc).appliedParams.extSeqProdFunc).unwrap_unchecked()(
+        let nbExternalSeqs = extSeqProdFunc(
             (*zc).appliedParams.extSeqProdState,
             (*zc).extSeqBuf,
             (*zc).extSeqBufCapacity,
