@@ -6684,24 +6684,24 @@ pub unsafe extern "C" fn ZSTD_compressBegin(
 /// # Returns
 ///
 /// The number of bytes written into `dst`, or an error.
-unsafe fn ZSTD_writeEpilogue(
-    cctx: *mut ZSTD_CCtx,
+fn ZSTD_writeEpilogue(
+    cctx: &mut ZSTD_CCtx,
     mut dst: &mut [MaybeUninit<u8>],
 ) -> Result<usize, Error> {
     let dstCapacity = dst.len();
 
-    if (*cctx).stage == CompressionStage::Created {
+    if cctx.stage == CompressionStage::Created {
         return Err(Error::stage_wrong);
     }
 
     // special case: empty frame
-    if (*cctx).stage == CompressionStage::Init {
-        let fhSize = ZSTD_writeFrameHeader(dst, &(*cctx).appliedParams, 0, 0)?;
+    if cctx.stage == CompressionStage::Init {
+        let fhSize = ZSTD_writeFrameHeader(dst, &cctx.appliedParams, 0, 0)?;
         dst = &mut dst[fhSize..];
-        (*cctx).stage = CompressionStage::Ongoing;
+        cctx.stage = CompressionStage::Ongoing;
     }
 
-    if (*cctx).stage != CompressionStage::Ending {
+    if cctx.stage != CompressionStage::Ending {
         // write one last empty block, make it the "last" block
         let cBlockHeader24 = 1u32
             .wrapping_add((BlockType::Raw as u32) << 1)
@@ -6714,8 +6714,8 @@ unsafe fn ZSTD_writeEpilogue(
         dst = rest;
     }
 
-    if (*cctx).appliedParams.fParams.checksumFlag != 0 {
-        let checksum = ZSTD_XXH64_digest(&mut (*cctx).xxhState) as u32;
+    if cctx.appliedParams.fParams.checksumFlag != 0 {
+        let checksum = ZSTD_XXH64_digest(&mut cctx.xxhState) as u32;
         let Some((checksumDst, rest)) = dst.split_first_chunk_mut::<4>() else {
             return Err(Error::dstSize_tooSmall);
         };
@@ -6724,7 +6724,7 @@ unsafe fn ZSTD_writeEpilogue(
     }
 
     // return to "created but no init" status
-    (*cctx).stage = CompressionStage::Created;
+    cctx.stage = CompressionStage::Created;
     Ok(dstCapacity - dst.len())
 }
 
@@ -6772,7 +6772,7 @@ pub(crate) unsafe fn ZSTD_compressEnd_internal(
     srcSize: usize,
 ) -> Result<usize, Error> {
     let cSize = ZSTD_compressContinue_internal(cctx, dst, src, srcSize, true, true)?;
-    let endResult = ZSTD_writeEpilogue(cctx, &mut dst[cSize..])?;
+    let endResult = ZSTD_writeEpilogue(&mut *cctx, &mut dst[cSize..])?;
     // control src size
     if (*cctx).pledgedSrcSizePlusOne != 0
         && (*cctx).pledgedSrcSizePlusOne != ((*cctx).consumedSrcSize).wrapping_add(1)
