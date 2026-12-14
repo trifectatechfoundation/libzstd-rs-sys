@@ -6762,24 +6762,25 @@ pub unsafe extern "C" fn ZSTD_compressEnd_public(
     } else {
         core::slice::from_raw_parts_mut(dst.cast(), dstCapacity)
     };
-    ZSTD_compressEnd_internal(cctx, dst, src, srcSize).unwrap_or_else(|err| err.to_error_code())
+    ZSTD_compressEnd_internal(&mut *cctx, dst, src, srcSize)
+        .unwrap_or_else(|err| err.to_error_code())
 }
 
 pub(crate) unsafe fn ZSTD_compressEnd_internal(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     dst: &mut [MaybeUninit<u8>],
     src: *const core::ffi::c_void,
     srcSize: usize,
 ) -> Result<usize, Error> {
     let cSize = ZSTD_compressContinue_internal(cctx, dst, src, srcSize, true, true)?;
-    let endResult = ZSTD_writeEpilogue(&mut *cctx, &mut dst[cSize..])?;
+    let endResult = ZSTD_writeEpilogue(cctx, &mut dst[cSize..])?;
     // control src size
-    if (*cctx).pledgedSrcSizePlusOne != 0
-        && (*cctx).pledgedSrcSizePlusOne != ((*cctx).consumedSrcSize).wrapping_add(1)
+    if cctx.pledgedSrcSizePlusOne != 0
+        && cctx.pledgedSrcSizePlusOne != (cctx.consumedSrcSize).wrapping_add(1)
     {
         return Err(Error::srcSize_wrong);
     }
-    ZSTD_CCtx_trace(&mut *cctx, endResult);
+    ZSTD_CCtx_trace(cctx, endResult);
     Ok(cSize.wrapping_add(endResult))
 }
 
@@ -6856,7 +6857,8 @@ pub unsafe fn ZSTD_compress_advanced_internal(
     ) {
         return err.to_error_code();
     }
-    ZSTD_compressEnd_internal(cctx, dst, src, srcSize).unwrap_or_else(|err| err.to_error_code())
+    ZSTD_compressEnd_internal(&mut *cctx, dst, src, srcSize)
+        .unwrap_or_else(|err| err.to_error_code())
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_compress_usingDict))]
@@ -7501,7 +7503,7 @@ unsafe fn ZSTD_compress_usingCDict_internal(
         fParams,
         srcSize as core::ffi::c_ulonglong,
     )?;
-    ZSTD_compressEnd_internal(cctx, dst, src, srcSize)
+    ZSTD_compressEnd_internal(&mut *cctx, dst, src, srcSize)
 }
 
 /// This function is DEPRECATED.
@@ -7959,7 +7961,7 @@ unsafe fn ZSTD_compressStream_generic(
                         core::slice::from_raw_parts_mut(op.cast(), oend.offset_from_unsigned(op))
                     };
                     let cSize = ZSTD_compressEnd_internal(
-                        zcs,
+                        &mut *zcs,
                         dst,
                         ip as *const core::ffi::c_void,
                         iend.offset_from_unsigned(ip),
@@ -8019,7 +8021,7 @@ unsafe fn ZSTD_compressStream_generic(
                     let lastBlock = flushMode == ZSTD_e_end && ip == iend;
                     let cSize = if lastBlock {
                         ZSTD_compressEnd_internal(
-                            zcs,
+                            &mut *zcs,
                             cDst,
                             ((*zcs).inBuff).add((*zcs).inToCompress) as *const core::ffi::c_void,
                             iSize,
@@ -8048,7 +8050,12 @@ unsafe fn ZSTD_compressStream_generic(
                 } else {
                     let lastBlock = flushMode == ZSTD_e_end && ip.add(iSize) == iend;
                     let cSize = if lastBlock {
-                        ZSTD_compressEnd_internal(zcs, cDst, ip as *const core::ffi::c_void, iSize)?
+                        ZSTD_compressEnd_internal(
+                            &mut *zcs,
+                            cDst,
+                            ip as *const core::ffi::c_void,
+                            iSize,
+                        )?
                     } else {
                         ZSTD_compressContinue_internal(
                             zcs,
