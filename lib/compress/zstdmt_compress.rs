@@ -967,7 +967,7 @@ unsafe fn ZSTDMT_compressionJob(jobDescription: *mut core::ffi::c_void) {
             // repcode invalidation doesn't work.
             assert!(!(*cctx).blockState.matchState.window.has_ext_dict());
         }
-        ZSTD_CCtx_trace(cctx, 0);
+        ZSTD_CCtx_trace(&mut *cctx, 0);
     }
 
     ZSTDMT_serialState_ensureFinished((*job).serial, (*job).jobID, (*job).cSize);

@@ -6728,27 +6728,25 @@ unsafe fn ZSTD_writeEpilogue(
     Ok(dstCapacity - dst.len())
 }
 
-pub unsafe fn ZSTD_CCtx_trace(cctx: *mut ZSTD_CCtx, extraCSize: usize) {
-    if (*cctx).traceCtx != 0 {
+/// Trace the end of a compression call.
+pub fn ZSTD_CCtx_trace(cctx: &mut ZSTD_CCtx, extraCSize: usize) {
+    if cctx.traceCtx != 0 {
         let streaming = core::ffi::c_int::from(
-            (*cctx).inBuffSize > 0
-                || (*cctx).outBuffSize > 0
-                || (*cctx).appliedParams.nbWorkers > 0,
+            cctx.inBuffSize > 0 || cctx.outBuffSize > 0 || cctx.appliedParams.nbWorkers > 0,
         );
         let mut trace = ZSTD_Trace::default();
         trace.version = ZSTD_VERSION_NUMBER;
         trace.streaming = streaming;
-        trace.dictionaryID = (*cctx).dictID;
-        trace.dictionarySize = (*cctx).dictContentSize;
-        trace.uncompressedSize = (*cctx).consumedSrcSize as usize;
-        trace.compressedSize =
-            ((*cctx).producedCSize).wrapping_add(extraCSize as core::ffi::c_ulonglong) as usize;
-        trace.params = &mut (*cctx).appliedParams;
+        trace.dictionaryID = cctx.dictID;
+        trace.dictionarySize = cctx.dictContentSize;
+        trace.uncompressedSize = cctx.consumedSrcSize as usize;
+        trace.compressedSize = (cctx.producedCSize as usize).wrapping_add(extraCSize);
+        trace.params = &cctx.appliedParams;
         trace.cctx = cctx;
-        ZSTD_trace_compress_end((*cctx).traceCtx, &trace);
+        ZSTD_trace_compress_end(cctx.traceCtx, &trace);
     }
 
-    (*cctx).traceCtx = 0;
+    cctx.traceCtx = 0;
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_compressEnd_public))]
@@ -6781,7 +6779,7 @@ pub(crate) unsafe fn ZSTD_compressEnd_internal(
     {
         return Err(Error::srcSize_wrong);
     }
-    ZSTD_CCtx_trace(cctx, endResult);
+    ZSTD_CCtx_trace(&mut *cctx, endResult);
     Ok(cSize.wrapping_add(endResult))
 }
 
@@ -8406,7 +8404,7 @@ unsafe fn compress_stream(
                 ZSTD_CCtx_reset(cctx, ZSTD_ResetDirective::ZSTD_reset_session_only);
             })?;
             if endOp == ZSTD_e_end && flushMin == 0 {
-                ZSTD_CCtx_trace(cctx, 0);
+                ZSTD_CCtx_trace(&mut *cctx, 0);
                 ZSTD_CCtx_reset(cctx, ZSTD_ResetDirective::ZSTD_reset_session_only);
             }
 
