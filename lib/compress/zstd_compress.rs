@@ -9702,6 +9702,26 @@ impl ZSTD_parameters {
     }
 }
 
+/// Instruct zstd to use a block-level external sequence producer function.
+///
+/// Sequence producer registration is considered to be an "advanced parameter",
+/// part of the "advanced API". This means it will only have an effect on compression
+/// APIs which respect advanced parameters, such as `compress2()` and `compressStream2()`.
+/// Older compression APIs such as `compressCCtx()`, which predate the introduction of
+/// "advanced parameters", will ignore any external sequence producer setting.
+///
+/// The sequence producer can be "cleared" by registering a NULL function pointer. This
+/// removes all limitations described above in the "LIMITATIONS" section of the API docs.
+///
+/// The user is strongly encouraged to read the full API documentation (above) before
+/// calling this function.
+///
+/// # Safety
+///
+/// The `extSeqProdState` must be initialized by the caller, and the caller is responsible
+/// for managing its lifetime. Compression may hold a mutable borrow of the active context
+/// while the producer runs. The state is sticky across compressions. It will remain
+/// set until the user explicitly resets compression parameters.
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_registerSequenceProducer))]
 pub unsafe extern "C" fn ZSTD_registerSequenceProducer(
     zc: *mut ZSTD_CCtx,
@@ -9715,6 +9735,24 @@ pub unsafe extern "C" fn ZSTD_registerSequenceProducer(
     );
 }
 
+/// Same as [`ZSTD_registerSequenceProducer`], but operates on [`ZSTD_CCtx_params`].
+///
+/// This is used for accurate size estimation with [`ZSTD_estimateCCtxSize_usingCCtxParams`],
+/// which is needed when creating a [`ZSTD_CCtx`] with [`ZSTD_initStaticCCtx`].
+///
+/// If you are using the external sequence producer API in a scenario where [`ZSTD_initStaticCCtx`]
+/// is required, then this function is for you. Otherwise, you probably don't need it.
+///
+/// See tests/zstreamtest.c for example usage.
+///
+/// # Safety
+///
+/// The `extSeqProdState` must be initialized by the caller, and the caller is responsible
+/// for managing its lifetime. Compression may hold a mutable borrow of the active context
+/// while the producer runs. The state is sticky across compressions. It will remain
+/// set until the user explicitly resets compression parameters.
+///
+/// `params` must be initialized by the caller and be valid for writes.
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_CCtxParams_registerSequenceProducer))]
 pub unsafe extern "C" fn ZSTD_CCtxParams_registerSequenceProducer(
     params: *mut ZSTD_CCtx_params,
