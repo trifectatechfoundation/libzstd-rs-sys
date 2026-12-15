@@ -5710,34 +5710,31 @@ fn ZSTD_optimalBlockSize(
 ///
 /// The compressed size, or an error code
 unsafe fn ZSTD_compress_frameChunk(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     mut dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     lastFrameChunk: bool,
 ) -> Result<usize, Error> {
     let dstCapacity = dst.len();
-    let blockSizeMax = (*cctx).blockSizeMax;
+    let blockSizeMax = cctx.blockSizeMax;
     let mut remaining = src;
-    let maxDist = 1 << (*cctx).appliedParams.cParams.windowLog;
-    let mut savings = (*cctx).consumedSrcSize as i64 - (*cctx).producedCSize as i64;
+    let maxDist = 1 << cctx.appliedParams.cParams.windowLog;
+    let mut savings = cctx.consumedSrcSize as i64 - cctx.producedCSize as i64;
 
-    if (*cctx).appliedParams.fParams.checksumFlag != 0 && !src.is_empty() {
-        ZSTD_XXH64_update_slice(&mut (*cctx).xxhState, src);
+    if cctx.appliedParams.fParams.checksumFlag != 0 && !src.is_empty() {
+        ZSTD_XXH64_update_slice(&mut cctx.xxhState, src);
     }
 
     while !remaining.is_empty() {
-        let ms: &mut ZSTD_MatchState_t = &mut (*cctx).blockState.matchState;
         const { assert!(TMP_WORKSPACE_SIZE >= size_of::<SplitBlockWorkspace>()) };
-        let workspace = (*cctx)
-            .tmpWorkspace
-            .cast::<MaybeUninit<SplitBlockWorkspace>>();
+        let workspace = cctx.tmpWorkspace.cast::<MaybeUninit<SplitBlockWorkspace>>();
         debug_assert!(workspace.is_aligned());
         let blockSize = ZSTD_optimalBlockSize(
             &mut *workspace,
             remaining,
             blockSizeMax,
-            (*cctx).appliedParams.preBlockSplitter_level,
-            (*cctx).appliedParams.cParams.strategy,
+            cctx.appliedParams.preBlockSplitter_level,
+            cctx.appliedParams.cParams.strategy,
             savings,
         );
         let lastBlock = lastFrameChunk && blockSize == remaining.len();
@@ -5747,7 +5744,8 @@ unsafe fn ZSTD_compress_frameChunk(
             return Err(Error::dstSize_tooSmall);
         }
 
-        ZSTD_overflowCorrectIfNeeded(ms, &mut (*cctx).workspace, &(*cctx).appliedParams, block);
+        let ms = &mut cctx.blockState.matchState;
+        ZSTD_overflowCorrectIfNeeded(ms, &mut cctx.workspace, &cctx.appliedParams, block);
         ZSTD_checkDictValidity(
             &ms.window,
             block.as_ptr_range().end.cast(),
@@ -5766,9 +5764,9 @@ unsafe fn ZSTD_compress_frameChunk(
         ms.nextToUpdate = Ord::max(ms.nextToUpdate, ms.window.lowLimit);
 
         let mut cSize: usize;
-        if (*cctx).appliedParams.use_target_cblock_size() {
+        if cctx.appliedParams.use_target_cblock_size() {
             cSize = ZSTD_compressBlock_targetCBlockSize(cctx, dst, block, lastBlock)?;
-        } else if (*cctx).appliedParams.block_splitter_enabled() {
+        } else if cctx.appliedParams.block_splitter_enabled() {
             cSize = ZSTD_compressBlock_splitBlock(cctx, dst, block, lastBlock)?;
         } else {
             let (header, body) = dst.split_first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>().unwrap();
@@ -5800,12 +5798,12 @@ unsafe fn ZSTD_compress_frameChunk(
         savings += blockSize as i64 - cSize as i64;
         remaining = &remaining[blockSize..];
         dst = &mut dst[cSize..];
-        (*cctx).isFirstBlock = 0;
+        cctx.isFirstBlock = 0;
     }
 
     let written = dstCapacity - dst.len();
     if lastFrameChunk && written > 0 {
-        (*cctx).stage = CompressionStage::Ending;
+        cctx.stage = CompressionStage::Ending;
     }
     Ok(written)
 }
