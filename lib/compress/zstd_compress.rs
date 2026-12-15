@@ -5244,8 +5244,7 @@ unsafe fn ZSTD_seqStore_resolveOffCodes(
 ///
 /// The total size of that block (including header) or a ZSTD error code.
 unsafe fn ZSTD_compressSeqStore_singleBlock(
-    zc: *mut ZSTD_CCtx,
-    seqStore: &SeqStore_t,
+    zc: &mut ZSTD_CCtx,
     dRep: &mut RepCodes,
     cRep: &mut RepCodes,
     dst: &mut [MaybeUninit<u8>],
@@ -5254,6 +5253,11 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
     isPartition: bool,
 ) -> Result<usize, Error> {
     let rleMaxLength = 25;
+    let seqStore = if isPartition {
+        &zc.blockSplitCtx.currSeqStore
+    } else {
+        &zc.seqStore
+    };
 
     // In case of an RLE or raw block, the simulated decompression repcode history must be reset
     let dRepOriginal = *dRep;
@@ -5273,18 +5277,18 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
     };
     let mut cSeqsSize = ZSTD_entropyCompressSeqStore(
         seqStore,
-        &(*(*zc).blockState.prevCBlock).entropy,
-        &mut (*(*zc).blockState.nextCBlock).entropy,
-        &(*zc).appliedParams,
+        &(*zc.blockState.prevCBlock).entropy,
+        &mut (*zc.blockState.nextCBlock).entropy,
+        &zc.appliedParams,
         body,
         src.len(),
-        &mut *(*zc)
+        &mut *zc
             .tmpWorkspace
             .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
-        (*zc).bmi2 != 0,
+        zc.bmi2 != 0,
     )?;
 
-    if (*zc).isFirstBlock == 0 && cSeqsSize < rleMaxLength as usize && ZSTD_isRLE(src) {
+    if zc.isFirstBlock == 0 && cSeqsSize < rleMaxLength as usize && ZSTD_isRLE(src) {
         // We don't want to emit our first block as a RLE even if it qualifies because
         // doing so will cause the decoder (cli only) to throw a "should consume all input error."
         // This is only an issue for zstd <= v1.4.3
@@ -5292,9 +5296,9 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
     }
 
     // Sequence collection not supported when block splitting */
-    if (*zc).seqCollector.collectSequences != 0 {
-        ZSTD_copyBlockSequences(&mut (*zc).seqCollector, seqStore, &dRepOriginal)?;
-        (*zc).blockState.confirm_repcodes_and_entropy_tables();
+    if zc.seqCollector.collectSequences != 0 {
+        ZSTD_copyBlockSequences(&mut zc.seqCollector, seqStore, &dRepOriginal)?;
+        zc.blockState.confirm_repcodes_and_entropy_tables();
         return Ok(0);
     }
 
@@ -5306,12 +5310,12 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
         cSize = ZSTD_rleCompressBlock(dst, src[0], src.len(), lastBlock)?;
         *dRep = dRepOriginal; // reset simulated decompression repcode history
     } else {
-        (*zc).blockState.confirm_repcodes_and_entropy_tables();
+        zc.blockState.confirm_repcodes_and_entropy_tables();
         writeBlockHeader(header, cSeqsSize, src.len(), lastBlock);
         cSize = ZSTD_BLOCKHEADERSIZE.wrapping_add(cSeqsSize);
     }
 
-    (*(*zc).blockState.prevCBlock)
+    (*zc.blockState.prevCBlock)
         .entropy
         .fse
         .offcode_repeatMode
@@ -5426,14 +5430,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
 
     if numSplits == 0 {
         return ZSTD_compressSeqStore_singleBlock(
-            zc,
-            &zc.seqStore,
-            &mut dRep,
-            &mut cRep,
-            dst,
-            src,
-            lastBlock,
-            false,
+            zc, &mut dRep, &mut cRep, dst, src, lastBlock, false,
         );
     }
 
@@ -5467,7 +5464,6 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
         let (chunk, rest) = remaining.split_at(srcBytes);
         let cSizeChunk = ZSTD_compressSeqStore_singleBlock(
             zc,
-            &zc.blockSplitCtx.currSeqStore,
             &mut dRep,
             &mut cRep,
             dst,
