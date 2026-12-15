@@ -9293,7 +9293,7 @@ pub fn ZSTD_get1BlockSummary(seqs: &[ZSTD_Sequence]) -> Result<BlockSummary, Err
 }
 
 unsafe fn ZSTD_compressSequencesAndLiterals_internal(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     mut dst: &mut [MaybeUninit<u8>],
     mut inSeqs: &[ZSTD_Sequence],
     mut literals: &[u8],
@@ -9301,7 +9301,7 @@ unsafe fn ZSTD_compressSequencesAndLiterals_internal(
 ) -> Result<usize, Error> {
     let mut remaining = srcSize;
     let mut cSize = 0usize;
-    let repcodeResolution = (*cctx).appliedParams.searchForExternalRepcodes == ParamSwitch::Enable;
+    let repcodeResolution = cctx.appliedParams.searchForExternalRepcodes == ParamSwitch::Enable;
 
     if inSeqs.is_empty() {
         return Err(Error::externalSequences_invalid);
@@ -9325,7 +9325,7 @@ unsafe fn ZSTD_compressSequencesAndLiterals_internal(
         if block.litSize > literals.len() {
             return Err(Error::externalSequences_invalid);
         }
-        ZSTD_resetSeqStore(&mut (*cctx).seqStore);
+        ZSTD_resetSeqStore(&mut cctx.seqStore);
 
         ZSTD_convertBlockSequences(cctx, &inSeqs[..block.nbSequences], repcodeResolution)?;
         inSeqs = &inSeqs[block.nbSequences..];
@@ -9343,17 +9343,17 @@ unsafe fn ZSTD_compressSequencesAndLiterals_internal(
         let mut compressedSeqsSize = ZSTD_entropyCompressSeqStore_internal(
             body,
             &literals[..block.litSize],
-            &(*cctx).seqStore,
-            &(*(*cctx).blockState.prevCBlock).entropy,
-            &mut (*(*cctx).blockState.nextCBlock).entropy,
-            &(*cctx).appliedParams,
-            &mut *(*cctx)
+            &cctx.seqStore,
+            &(*cctx.blockState.prevCBlock).entropy,
+            &mut (*cctx.blockState.nextCBlock).entropy,
+            &cctx.appliedParams,
+            &mut *cctx
                 .tmpWorkspace
                 .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
-            (*cctx).bmi2 != 0,
+            cctx.bmi2 != 0,
         )?;
         // Note: the spec forbids for any compressed block to be larger than maximum block size
-        if compressedSeqsSize > (*cctx).blockSizeMax {
+        if compressedSeqsSize > cctx.blockSizeMax {
             compressedSeqsSize = 0;
         }
         literals = &literals[block.litSize..];
@@ -9370,8 +9370,8 @@ unsafe fn ZSTD_compressSequencesAndLiterals_internal(
         }
 
         // Error checking and repcodes update
-        (*cctx).blockState.confirm_repcodes_and_entropy_tables();
-        (*(*cctx).blockState.prevCBlock)
+        cctx.blockState.confirm_repcodes_and_entropy_tables();
+        (*cctx.blockState.prevCBlock)
             .entropy
             .fse
             .offcode_repeatMode
@@ -9387,7 +9387,7 @@ unsafe fn ZSTD_compressSequencesAndLiterals_internal(
 
         cSize = cSize.wrapping_add(cBlockSize);
         dst = &mut dst[cBlockSize..];
-        (*cctx).isFirstBlock = 0;
+        cctx.isFirstBlock = 0;
 
         if lastBlock {
             break;
@@ -9466,7 +9466,7 @@ pub unsafe extern "C" fn ZSTD_compressSequencesAndLiterals(
         core::slice::from_raw_parts(inSeqs, inSeqsSize)
     };
     let cBlocksSize = match ZSTD_compressSequencesAndLiterals_internal(
-        cctx,
+        &mut *cctx,
         dst,
         inSeqs,
         literals,
