@@ -5419,11 +5419,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
 
     let mut dRep = (*zc.blockState.prevCBlock).rep;
     let mut cRep = dRep;
-    ptr::write_bytes(
-        &mut zc.blockSplitCtx.nextSeqStore as *mut SeqStore_t as *mut u8,
-        0,
-        size_of::<SeqStore_t>(),
-    );
+    zc.blockSplitCtx.nextSeqStore = SeqStore_t::default();
 
     if numSplits == 0 {
         return ZSTD_compressSeqStore_singleBlock(
