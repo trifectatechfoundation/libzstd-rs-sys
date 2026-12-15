@@ -9121,33 +9121,31 @@ pub fn convertSequences_noRepcodes(
 /// This is helpful to generate a lean main pipeline, improving performance.
 /// It may be re-inserted later.
 pub unsafe fn ZSTD_convertBlockSequences(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     inSeqs: &[ZSTD_Sequence],
     repcodeResolution: bool,
 ) -> Result<(), Error> {
-    if inSeqs.len() >= (*cctx).seqStore.maxNbSeq {
+    let seqStore = &mut cctx.seqStore;
+    if inSeqs.len() >= seqStore.maxNbSeq {
         return Err(Error::externalSequences_invalid);
     }
 
-    let mut updatedRepcodes = (*(*cctx).blockState.prevCBlock).rep;
+    let mut updatedRepcodes = (*cctx.blockState.prevCBlock).rep;
 
     // Convert Sequences from public format to internal format
     if !repcodeResolution {
         let longl = convertSequences_noRepcodes(
-            core::slice::from_raw_parts_mut(
-                (*cctx).seqStore.sequencesStart.cast(),
-                inSeqs.len() - 1,
-            ),
+            core::slice::from_raw_parts_mut(seqStore.sequencesStart.cast(), inSeqs.len() - 1),
             &inSeqs[..inSeqs.len() - 1],
         );
-        (*cctx).seqStore.sequences = ((*cctx).seqStore.sequencesStart).add(inSeqs.len() - 1);
+        seqStore.sequences = seqStore.sequencesStart.add(inSeqs.len() - 1);
         if longl != 0 {
             if longl < inSeqs.len() {
-                (*cctx).seqStore.longLengthType = LongLengthType::Match;
-                (*cctx).seqStore.longLengthPos = longl.wrapping_sub(1) as u32;
+                seqStore.longLengthType = LongLengthType::Match;
+                seqStore.longLengthPos = longl.wrapping_sub(1) as u32;
             } else {
-                (*cctx).seqStore.longLengthType = LongLengthType::Literal;
-                (*cctx).seqStore.longLengthPos =
+                seqStore.longLengthType = LongLengthType::Literal;
+                seqStore.longLengthPos =
                     longl.wrapping_sub(inSeqs.len() - 1).wrapping_sub(1) as u32;
             }
         }
@@ -9157,12 +9155,7 @@ pub unsafe fn ZSTD_convertBlockSequences(
             let matchLength = seq.matchLength;
             let ll0 = litLength == 0;
             let offBase = ZSTD_finalizeOffBase(seq.offset, &updatedRepcodes, ll0);
-            ZSTD_storeSeqOnly(
-                &mut (*cctx).seqStore,
-                litLength as usize,
-                offBase,
-                matchLength as usize,
-            );
+            ZSTD_storeSeqOnly(seqStore, litLength as usize, offBase, matchLength as usize);
             ZSTD_updateRep(&mut updatedRepcodes, offBase, ll0);
         }
     }
@@ -9187,7 +9180,7 @@ pub unsafe fn ZSTD_convertBlockSequences(
         }
     }
 
-    (*(*cctx).blockState.nextCBlock).rep = updatedRepcodes;
+    (*cctx.blockState.nextCBlock).rep = updatedRepcodes;
 
     Ok(())
 }
