@@ -3547,7 +3547,7 @@ unsafe fn ZSTD_resetCCtx_byCopyingCDict(
 /// or referencing the dictionary context from the working context in-place.
 /// We decide here which strategy to use.
 unsafe fn ZSTD_resetCCtx_usingCDict(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     cdict: *const ZSTD_CDict,
     params: &ZSTD_CCtx_params,
     pledgedSrcSize: u64,
