@@ -5616,7 +5616,7 @@ unsafe fn ZSTD_compressBlock_targetCBlockSize_body(
 }
 
 unsafe fn ZSTD_compressBlock_targetCBlockSize(
-    zc: *mut ZSTD_CCtx,
+    zc: &mut ZSTD_CCtx,
     dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     lastBlock: bool,
@@ -5625,7 +5625,7 @@ unsafe fn ZSTD_compressBlock_targetCBlockSize(
 
     let cSize = ZSTD_compressBlock_targetCBlockSize_body(zc, dst, src, bss, lastBlock)?;
 
-    (*(*zc).blockState.prevCBlock)
+    (*zc.blockState.prevCBlock)
         .entropy
         .fse
         .offcode_repeatMode
