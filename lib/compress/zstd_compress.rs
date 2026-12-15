@@ -6802,18 +6802,18 @@ pub unsafe extern "C" fn ZSTD_compress_advanced(
     } else {
         core::slice::from_raw_parts(dict.cast::<u8>(), dictSize)
     };
-    ZSTD_compress_advanced_internal(cctx, dst, src, dict, &simpleApiParams)
+    ZSTD_compress_advanced_internal(&mut *cctx, dst, src, dict, &simpleApiParams)
 }
 
 pub unsafe fn ZSTD_compress_advanced_internal(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     dict: &[u8],
     params: &ZSTD_CCtx_params,
 ) -> usize {
     if let Err(err) = ZSTD_compressBegin_internal(
-        &mut *cctx,
+        cctx,
         dict,
         ZSTD_dct_auto,
         DictTableLoadMethod::Fast,
@@ -6824,7 +6824,7 @@ pub unsafe fn ZSTD_compress_advanced_internal(
     ) {
         return err.to_error_code();
     }
-    ZSTD_compressEnd_internal(&mut *cctx, dst, src).unwrap_or_else(|err| err.to_error_code())
+    ZSTD_compressEnd_internal(cctx, dst, src).unwrap_or_else(|err| err.to_error_code())
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_compress_usingDict))]
@@ -6868,7 +6868,7 @@ pub unsafe extern "C" fn ZSTD_compress_usingDict(
     } else {
         core::slice::from_raw_parts(dict.cast::<u8>(), dictSize)
     };
-    ZSTD_compress_advanced_internal(cctx, dst, src, dict, &simpleApiParams)
+    ZSTD_compress_advanced_internal(&mut *cctx, dst, src, dict, &simpleApiParams)
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_compressCCtx))]
