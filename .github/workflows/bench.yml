@@ -61,6 +61,7 @@ jobs:
       - name: Benchmark
         uses: trifectatechfoundation/benchmarker-action@main
         with:
+          known-hosts: "${{ secrets.BENCH_DATA_HOST_KEY }}"
           deploy-key: "${{ secrets.BENCH_DATA_DEPLOY_KEY }}"
           bench-repo: "git@github.com:trifectatechfoundation/libzstd-rs-sys-bench.git"
           metric-key: "${{ matrix.name }}"
