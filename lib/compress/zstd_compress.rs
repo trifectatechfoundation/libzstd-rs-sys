@@ -4305,24 +4305,24 @@ unsafe fn ZSTD_validateSeqStore(seqStore: &SeqStore_t, cParams: &ZSTD_compressio
     }
 }
 
-unsafe fn ZSTD_buildSeqStore(zc: *mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqStore, Error> {
-    let ms: &mut ZSTD_MatchState_t = &mut (*zc).blockState.matchState;
-    ZSTD_assertEqualCParams((*zc).appliedParams.cParams, ms.cParams);
+unsafe fn ZSTD_buildSeqStore(zc: &mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqStore, Error> {
+    let ms = &mut zc.blockState.matchState;
+    ZSTD_assertEqualCParams(zc.appliedParams.cParams, ms.cParams);
     if src.len() < MIN_CBLOCK_SIZE + ZSTD_BLOCKHEADERSIZE + 1 + 1 {
-        if (*zc).appliedParams.cParams.strategy >= ZSTD_btopt {
-            ZSTD_ldm_skipRawSeqStoreBytes(&mut (*zc).externSeqStore, src.len());
+        if zc.appliedParams.cParams.strategy >= ZSTD_btopt {
+            ZSTD_ldm_skipRawSeqStoreBytes(&mut zc.externSeqStore, src.len());
         } else {
-            RawSeqStoreMut::new(&mut (*zc).externSeqStore)
-                .skip_sequences(src.len(), (*zc).appliedParams.cParams.minMatch);
+            RawSeqStoreMut::new(&mut zc.externSeqStore)
+                .skip_sequences(src.len(), zc.appliedParams.cParams.minMatch);
         }
         // don't even attempt compression below a certain `src` length
         return Ok(BuildSeqStore::NoCompress);
     }
-    ZSTD_resetSeqStore(&mut (*zc).seqStore);
+    ZSTD_resetSeqStore(&mut zc.seqStore);
     // required for optimal parser to read stats from dictionary
-    ms.opt.symbolCosts = &mut (*(*zc).blockState.prevCBlock).entropy;
+    ms.opt.symbolCosts = &mut (*zc.blockState.prevCBlock).entropy;
     // tell the optimal parser how we expect to compress literals
-    ms.opt.literalCompressionMode = (*zc).appliedParams.literalCompressionMode;
+    ms.opt.literalCompressionMode = zc.appliedParams.literalCompressionMode;
 
     // limited update after a very long match
     let base = ms.window.base;
@@ -4343,59 +4343,57 @@ unsafe fn ZSTD_buildSeqStore(zc: *mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqS
     // select and store sequences
     let dictMode = ms.dict_mode();
     for i in 0..ZSTD_REP_NUM {
-        (*(*zc).blockState.nextCBlock).rep[i as usize] =
-            (*(*zc).blockState.prevCBlock).rep[i as usize];
+        (*zc.blockState.nextCBlock).rep[i as usize] = (*zc.blockState.prevCBlock).rep[i as usize];
     }
-    let lastLLSize: usize = if (*zc).externSeqStore.pos < (*zc).externSeqStore.size {
-        if (*zc).appliedParams.has_ext_seq_prod() {
+    let lastLLSize: usize = if zc.externSeqStore.pos < zc.externSeqStore.size {
+        if zc.appliedParams.has_ext_seq_prod() {
             return Err(Error::parameter_combination_unsupported);
         }
 
         ZSTD_ldm_blockCompress(
-            &mut (*zc).externSeqStore,
+            &mut zc.externSeqStore,
             ms,
-            &mut (*zc).seqStore,
-            &mut (*(*zc).blockState.nextCBlock).rep,
-            (*zc).appliedParams.useRowMatchFinder,
+            &mut zc.seqStore,
+            &mut (*zc.blockState.nextCBlock).rep,
+            zc.appliedParams.useRowMatchFinder,
             src,
         )
-    } else if (*zc).appliedParams.ldmParams.enableLdm == ParamSwitch::Enable {
+    } else if zc.appliedParams.ldmParams.enableLdm == ParamSwitch::Enable {
         let mut ldmSeqStore = RawSeqStore::default();
-        if (*zc).appliedParams.has_ext_seq_prod() {
+        if zc.appliedParams.has_ext_seq_prod() {
             return Err(Error::parameter_combination_unsupported);
         }
-        ldmSeqStore.seq = (*zc).ldmSequences;
-        ldmSeqStore.capacity = (*zc).maxNbLdmSequences;
+        ldmSeqStore.seq = zc.ldmSequences;
+        ldmSeqStore.capacity = zc.maxNbLdmSequences;
 
-        (*zc)
-            .ldmState
-            .generate_sequences(&mut ldmSeqStore, &(*zc).appliedParams.ldmParams, src)?;
+        zc.ldmState
+            .generate_sequences(&mut ldmSeqStore, &zc.appliedParams.ldmParams, src)?;
 
         ZSTD_ldm_blockCompress(
             &mut ldmSeqStore,
             ms,
-            &mut (*zc).seqStore,
-            &mut (*(*zc).blockState.nextCBlock).rep,
-            (*zc).appliedParams.useRowMatchFinder,
+            &mut zc.seqStore,
+            &mut (*zc.blockState.nextCBlock).rep,
+            zc.appliedParams.useRowMatchFinder,
             src,
         )
-    } else if let Some(extSeqProdFunc) = (*zc).appliedParams.extSeqProdFunc {
-        let windowSize = 1 << (*zc).appliedParams.cParams.windowLog;
+    } else if let Some(extSeqProdFunc) = zc.appliedParams.extSeqProdFunc {
+        let windowSize = 1 << zc.appliedParams.cParams.windowLog;
 
         let nbExternalSeqs = extSeqProdFunc(
-            (*zc).appliedParams.extSeqProdState,
-            (*zc).extSeqBuf,
-            (*zc).extSeqBufCapacity,
+            zc.appliedParams.extSeqProdState,
+            zc.extSeqBuf,
+            zc.extSeqBufCapacity,
             src.as_ptr().cast(),
             src.len(),
             core::ptr::null(),
             0,
-            (*zc).appliedParams.compressionLevel,
+            zc.appliedParams.compressionLevel,
             windowSize as usize,
         );
 
         match ZSTD_postProcessSequenceProducerResult(
-            core::slice::from_raw_parts_mut((*zc).extSeqBuf.cast(), (*zc).extSeqBufCapacity),
+            core::slice::from_raw_parts_mut(zc.extSeqBuf.cast(), zc.extSeqBufCapacity),
             nbExternalSeqs,
             src.len(),
         ) {
@@ -4406,7 +4404,7 @@ unsafe fn ZSTD_buildSeqStore(zc: *mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqS
                     posInSequence: 0,
                     posInSrc: 0,
                 };
-                let extSeqs = core::slice::from_raw_parts((*zc).extSeqBuf, nbPostProcessedSeqs);
+                let extSeqs = core::slice::from_raw_parts(zc.extSeqBuf, nbPostProcessedSeqs);
                 let seqLenSum = ZSTD_fastSequenceLengthSum(extSeqs);
                 if seqLenSum > src.len() {
                     return Err(Error::externalSequences_invalid);
@@ -4416,28 +4414,28 @@ unsafe fn ZSTD_buildSeqStore(zc: *mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqS
                     &mut seqPos,
                     extSeqs,
                     src,
-                    (*zc).appliedParams.searchForExternalRepcodes,
+                    zc.appliedParams.searchForExternalRepcodes,
                 )?;
-                ms.ldmSeqStore = core::ptr::null();
+                zc.blockState.matchState.ldmSeqStore = core::ptr::null();
                 return Ok(BuildSeqStore::Compress);
             }
             // Propagate the error if fallback is disabled
-            Err(err) if (*zc).appliedParams.enableMatchFinderFallback == 0 => {
+            Err(err) if zc.appliedParams.enableMatchFinderFallback == 0 => {
                 return Err(err);
             }
             // Fallback to software matchfinder
             Err(_) => {
                 let blockCompressor = ZSTD_selectBlockCompressor(
-                    (*zc).appliedParams.cParams.strategy,
-                    (*zc).appliedParams.useRowMatchFinder,
+                    zc.appliedParams.cParams.strategy,
+                    zc.appliedParams.useRowMatchFinder,
                     dictMode,
                 );
                 ms.ldmSeqStore = core::ptr::null();
 
                 blockCompressor(
                     ms,
-                    &mut (*zc).seqStore,
-                    &mut (*(*zc).blockState.nextCBlock).rep,
+                    &mut zc.seqStore,
+                    &mut (*zc.blockState.nextCBlock).rep,
                     src,
                 )
             }
@@ -4445,24 +4443,24 @@ unsafe fn ZSTD_buildSeqStore(zc: *mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqS
     } else {
         // not long range mode and no external matchfinder
         let blockCompressor_0 = ZSTD_selectBlockCompressor(
-            (*zc).appliedParams.cParams.strategy,
-            (*zc).appliedParams.useRowMatchFinder,
+            zc.appliedParams.cParams.strategy,
+            zc.appliedParams.useRowMatchFinder,
             dictMode,
         );
         ms.ldmSeqStore = core::ptr::null();
 
         blockCompressor_0(
             ms,
-            &mut (*zc).seqStore,
-            &mut (*(*zc).blockState.nextCBlock).rep,
+            &mut zc.seqStore,
+            &mut (*zc.blockState.nextCBlock).rep,
             src,
         )
     };
 
     let lastLiterals = &src[src.len() - lastLLSize..];
-    ZSTD_storeLastLiterals(&mut (*zc).seqStore, lastLiterals);
+    ZSTD_storeLastLiterals(&mut zc.seqStore, lastLiterals);
 
-    ZSTD_validateSeqStore(&(*zc).seqStore, &(*zc).appliedParams.cParams);
+    ZSTD_validateSeqStore(&zc.seqStore, &zc.appliedParams.cParams);
     Ok(BuildSeqStore::Compress)
 }
 
