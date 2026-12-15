@@ -5516,7 +5516,7 @@ unsafe fn ZSTD_compressBlock_splitBlock(
 }
 
 unsafe fn ZSTD_compressBlock_internal(
-    zc: *mut ZSTD_CCtx,
+    zc: &mut ZSTD_CCtx,
     dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     frame: bool,
@@ -5530,51 +5530,51 @@ unsafe fn ZSTD_compressBlock_internal(
 
     let mut cSize: usize;
     if bss == BuildSeqStore::NoCompress {
-        if (*zc).seqCollector.collectSequences != 0 {
+        if zc.seqCollector.collectSequences != 0 {
             return Err(Error::sequenceProducer_failed);
         }
         cSize = 0;
     } else {
-        if (*zc).seqCollector.collectSequences != 0 {
+        if zc.seqCollector.collectSequences != 0 {
             ZSTD_copyBlockSequences(
-                &mut (*zc).seqCollector,
-                &(*zc).seqStore,
-                &(*(*zc).blockState.prevCBlock).rep,
+                &mut zc.seqCollector,
+                &zc.seqStore,
+                &(*zc.blockState.prevCBlock).rep,
             )?;
-            (*zc).blockState.confirm_repcodes_and_entropy_tables();
+            zc.blockState.confirm_repcodes_and_entropy_tables();
             return Ok(0);
         }
 
         // encode sequences and literals
         cSize = ZSTD_entropyCompressSeqStore(
-            &(*zc).seqStore,
-            &(*(*zc).blockState.prevCBlock).entropy,
-            &mut (*(*zc).blockState.nextCBlock).entropy,
-            &(*zc).appliedParams,
+            &zc.seqStore,
+            &(*zc.blockState.prevCBlock).entropy,
+            &mut (*zc.blockState.nextCBlock).entropy,
+            &zc.appliedParams,
             dst,
             src.len(),
-            &mut *(*zc)
+            &mut *zc
                 .tmpWorkspace
                 .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
-            (*zc).bmi2 != 0,
+            zc.bmi2 != 0,
         )?;
 
         // We don't want to emit our first block as a RLE even if it qualifies because
         // doing so will cause the decoder (cli only) to throw a "should consume all input error."
         // This is only an issue for zstd <= v1.4.3
-        if frame && (*zc).isFirstBlock == 0 && cSize < rleMaxLength as usize && ZSTD_isRLE(src) {
+        if frame && zc.isFirstBlock == 0 && cSize < rleMaxLength as usize && ZSTD_isRLE(src) {
             cSize = 1;
             dst[0].write(src[0]);
         }
     }
     if cSize > 1 {
-        (*zc).blockState.confirm_repcodes_and_entropy_tables();
+        zc.blockState.confirm_repcodes_and_entropy_tables();
     }
 
     // We check that dictionaries have offset codes available for the first
     // block. After the first block, the offcode table might not have large
     // enough codes to represent the offsets in the data.
-    (*(*zc).blockState.prevCBlock)
+    (*zc.blockState.prevCBlock)
         .entropy
         .fse
         .offcode_repeatMode
