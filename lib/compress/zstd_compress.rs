@@ -5086,19 +5086,20 @@ fn ZSTD_estimateBlockSize(
 ///
 /// The estimated compressed size of the seqStore, or a zstd error.
 unsafe fn ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(
-    seqStore: &mut SeqStore_t,
-    zc: *mut ZSTD_CCtx,
+    seqStore: &SeqStore_t,
+    prevEntropy: &ZSTD_entropyCTables_t,
+    nextEntropy: &mut ZSTD_entropyCTables_t,
+    cctxParams: &ZSTD_CCtx_params,
+    entropyMetadata: &mut ZSTD_entropyCTablesMetadata_t,
+    workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
 ) -> Result<usize, Error> {
-    let entropyMetadata = &mut (*zc).blockSplitCtx.entropyMetadata;
     ZSTD_buildBlockEntropyStats(
         seqStore,
-        &(*(*zc).blockState.prevCBlock).entropy,
-        &mut (*(*zc).blockState.nextCBlock).entropy,
-        &(*zc).appliedParams,
+        prevEntropy,
+        nextEntropy,
+        cctxParams,
         entropyMetadata,
-        &mut *(*zc)
-            .tmpWorkspace
-            .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
+        workspace,
     )?;
 
     Ok(ZSTD_estimateBlockSize(
@@ -5109,11 +5110,9 @@ unsafe fn ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(
         seqStore.ofCodes(),
         seqStore.llCodes(),
         seqStore.mlCodes(),
-        &(*(*zc).blockState.nextCBlock).entropy,
+        nextEntropy,
         entropyMetadata,
-        &mut *(*zc)
-            .tmpWorkspace
-            .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
+        workspace,
         entropyMetadata.hufMetadata.hType == SymbolEncodingType::Compressed,
         true,
     ))
@@ -5353,10 +5352,28 @@ unsafe fn ZSTD_deriveBlockSplitsHelper(
     ZSTD_deriveSeqStoreChunk(fullSeqStoreChunk, &(*zc).seqStore, startIdx, endIdx);
     ZSTD_deriveSeqStoreChunk(firstHalfSeqStore, &(*zc).seqStore, startIdx, midIdx);
     ZSTD_deriveSeqStoreChunk(secondHalfSeqStore, &(*zc).seqStore, midIdx, endIdx);
+
+    let prevEntropy = &(*(*zc).blockState.prevCBlock).entropy;
+    let nextEntropy = &mut (*(*zc).blockState.nextCBlock).entropy;
+    let cctxParams = &(*zc).appliedParams;
+    let entropyMetadata = &mut (*zc).blockSplitCtx.entropyMetadata;
+    let workspace = &mut *(*zc)
+        .tmpWorkspace
+        .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>();
+    let mut estimate = |seqStore: &SeqStore_t| {
+        ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(
+            seqStore,
+            prevEntropy,
+            nextEntropy,
+            cctxParams,
+            entropyMetadata,
+            workspace,
+        )
+    };
     let (Ok(estimatedOriginalSize), Ok(estimatedFirstHalfSize), Ok(estimatedSecondHalfSize)) = (
-        ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(fullSeqStoreChunk, zc),
-        ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(firstHalfSeqStore, zc),
-        ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(secondHalfSeqStore, zc),
+        estimate(fullSeqStoreChunk),
+        estimate(firstHalfSeqStore),
+        estimate(secondHalfSeqStore),
     ) else {
         return;
     };
