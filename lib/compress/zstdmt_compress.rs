@@ -879,7 +879,7 @@ unsafe fn ZSTDMT_compressionJob(jobDescription: *mut core::ffi::c_void) {
                 drop(guard);
                 break 'compress;
             }
-            ZSTD_invalidateRepCodes(cctx);
+            ZSTD_invalidateRepCodes(&mut *cctx);
         }
 
         // compress the entire job by smaller chunks, for better granularity

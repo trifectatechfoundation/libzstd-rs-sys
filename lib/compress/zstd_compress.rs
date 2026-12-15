@@ -3340,8 +3340,8 @@ unsafe fn ZSTD_resetCCtx_internal(
 /// Ensures next compression will not use repcodes from previous block.
 ///
 /// Note: only works with regular variant; do not use with extDict variant!
-pub unsafe fn ZSTD_invalidateRepCodes(cctx: *mut ZSTD_CCtx) {
-    (*(*cctx).blockState.prevCBlock).rep.fill(0);
+pub unsafe fn ZSTD_invalidateRepCodes(cctx: &mut ZSTD_CCtx) {
+    (*cctx.blockState.prevCBlock).rep.fill(0);
 }
 
 /// Approximate sizes for each strategy past which copying the dictionary tables into the working
