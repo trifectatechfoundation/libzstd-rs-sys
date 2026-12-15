@@ -14,7 +14,7 @@ use crate::lib::compress::huf_compress::{
     HUF_compress1X_usingCTable, HUF_compress4X_usingCTable, HUF_estimateCompressedSize,
 };
 use crate::lib::compress::zstd_compress::{
-    SeqDef, SeqStore_t, ZSTD_CCtx, ZSTD_CCtx_params, ZSTD_buildBlockEntropyStats,
+    SeqDef, SeqStore, ZSTD_CCtx, ZSTD_CCtx_params, ZSTD_buildBlockEntropyStats,
     ZSTD_compressedBlockState_t, ZSTD_entropyCTablesMetadata_t, ZSTD_fseCTablesMetadata_t,
     ZSTD_hufCTablesMetadata_t, TMP_WORKSPACE_SIZE_U32,
 };
@@ -154,7 +154,7 @@ unsafe fn ZSTD_compressSubBlock_literal(
 }
 
 fn ZSTD_seqDecompressedSize(
-    seqStore: &SeqStore_t,
+    seqStore: &SeqStore,
     sequences: &[SeqDef],
     litSize: usize,
     lastSubBlock: bool,
@@ -556,7 +556,7 @@ fn ZSTD_needSequenceEntropyTables(fseMetadata: &ZSTD_fseCTablesMetadata_t) -> bo
     false
 }
 
-fn countLiterals(seqStore: &SeqStore_t, sp: &[SeqDef]) -> usize {
+fn countLiterals(seqStore: &SeqStore, sp: &[SeqDef]) -> usize {
     let mut total = 0usize;
     for seq in sp {
         total = total.wrapping_add(ZSTD_getSequenceLength(seqStore, seq).litLength as usize);
@@ -618,7 +618,7 @@ fn sizeBlockSequences(
 /// - The compressed size of the super block (which features multiple ZSTD blocks)
 /// - or 0 if it failed to compress.
 unsafe fn ZSTD_compressSubBlock_multi(
-    seqStorePtr: &SeqStore_t,
+    seqStorePtr: &SeqStore,
     prevCBlock: *const ZSTD_compressedBlockState_t,
     nextCBlock: *mut ZSTD_compressedBlockState_t,
     entropyMetadata: &ZSTD_entropyCTablesMetadata_t,

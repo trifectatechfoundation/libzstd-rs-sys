@@ -9,7 +9,7 @@ use crate::lib::common::zstd_internal::{
     MINMATCH, WILDCOPY_OVERLENGTH, ZSTD_BLOCKHEADERSIZE, ZSTD_REP_NUM,
 };
 use crate::lib::compress::zstd_compress::{
-    SeqDef, SeqStore_t, ZSTD_CDict, ZSTD_MatchState_t, ZSTD_compressedBlockState_t,
+    SeqDef, SeqStore, ZSTD_CDict, ZSTD_MatchState_t, ZSTD_compressedBlockState_t,
     ZSTD_entropyCTablesMetadata_t, ZSTD_optimal_t, ZSTD_window_t, ZSTD_MAX_NB_BLOCK_SPLITS,
     ZSTD_OPT_SIZE,
 };
@@ -252,7 +252,7 @@ pub struct ZSTD_SequenceLength {
 }
 
 #[inline]
-pub(crate) fn ZSTD_getSequenceLength(seqStore: &SeqStore_t, seq: &SeqDef) -> ZSTD_SequenceLength {
+pub(crate) fn ZSTD_getSequenceLength(seqStore: &SeqStore, seq: &SeqDef) -> ZSTD_SequenceLength {
     let mut seqLen = ZSTD_SequenceLength {
         litLength: u32::from(seq.litLength),
         matchLength: u32::from(seq.mlBase) + u32::from(MINMATCH),
@@ -403,11 +403,11 @@ pub enum BufferedPolicy {
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct ZSTD_blockSplitCtx {
-    pub fullSeqStoreChunk: SeqStore_t,
-    pub firstHalfSeqStore: SeqStore_t,
-    pub secondHalfSeqStore: SeqStore_t,
-    pub currSeqStore: SeqStore_t,
-    pub nextSeqStore: SeqStore_t,
+    pub fullSeqStoreChunk: SeqStore,
+    pub firstHalfSeqStore: SeqStore,
+    pub secondHalfSeqStore: SeqStore,
+    pub currSeqStore: SeqStore,
+    pub nextSeqStore: SeqStore,
     pub partitions: [u32; ZSTD_MAX_NB_BLOCK_SPLITS],
     pub entropyMetadata: ZSTD_entropyCTablesMetadata_t,
 }
@@ -512,7 +512,7 @@ impl From<i32> for CParamMode {
 }
 
 pub type ZSTD_BlockCompressor_f =
-    unsafe fn(&mut ZSTD_MatchState_t, &mut SeqStore_t, &mut RepCodes, &[u8]) -> usize;
+    unsafe fn(&mut ZSTD_MatchState_t, &mut SeqStore, &mut RepCodes, &[u8]) -> usize;
 
 /// Writes uncompressed block to dst buffer from given src.
 /// Returns the size of the block
@@ -557,7 +557,7 @@ pub const REPCODE3_TO_OFFBASE: u32 = 3;
 
 #[inline(always)]
 pub(crate) unsafe fn ZSTD_storeSeqOnly(
-    seqStorePtr: &mut SeqStore_t,
+    seqStorePtr: &mut SeqStore,
     litLength: usize,
     offBase: u32,
     matchLength: usize,
@@ -580,7 +580,7 @@ pub(crate) unsafe fn ZSTD_storeSeqOnly(
 }
 #[inline(always)]
 pub(crate) unsafe fn ZSTD_storeSeq(
-    seqStorePtr: &mut SeqStore_t,
+    seqStorePtr: &mut SeqStore,
     litLength: usize,
     literals: *const u8,
     litLimit: *const u8,
