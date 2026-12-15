@@ -2980,9 +2980,7 @@ fn ZSTD_assertEqualCParams(
 }
 
 pub unsafe fn ZSTD_reset_compressedBlockState(bs: *mut ZSTD_compressedBlockState_t) {
-    for i in 0..ZSTD_REP_NUM {
-        (*bs).rep[i as usize] = repStartValue[i as usize];
-    }
+    (*bs).rep = repStartValue;
     (*bs).entropy.huf.repeatMode = HUF_repeat::None;
     (*bs).entropy.fse.offcode_repeatMode = FSE_repeat::None;
     (*bs).entropy.fse.matchlength_repeatMode = FSE_repeat::None;
@@ -4342,9 +4340,7 @@ unsafe fn ZSTD_buildSeqStore(zc: &mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqS
 
     // select and store sequences
     let dictMode = ms.dict_mode();
-    for i in 0..ZSTD_REP_NUM {
-        (*zc.blockState.nextCBlock).rep[i as usize] = (*zc.blockState.prevCBlock).rep[i as usize];
-    }
+    (*zc.blockState.nextCBlock).rep = (*zc.blockState.prevCBlock).rep;
     let lastLLSize: usize = if zc.externSeqStore.pos < zc.externSeqStore.size {
         if zc.appliedParams.has_ext_seq_prod() {
             return Err(Error::parameter_combination_unsupported);
