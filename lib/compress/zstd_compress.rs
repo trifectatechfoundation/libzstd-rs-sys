@@ -5406,7 +5406,7 @@ unsafe fn ZSTD_deriveBlockSplits(
 ///
 /// THe combined size of all blocks (which includes headers), or a ZSTD error code.
 unsafe fn ZSTD_compressBlock_splitBlock_internal(
-    zc: *mut ZSTD_CCtx,
+    zc: &mut ZSTD_CCtx,
     mut dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     lastBlock: bool,
@@ -5415,15 +5415,12 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
     let mut cSize = 0usize;
     let mut remaining = src;
     let mut srcBytesTotal = 0usize;
-    let partitions = &mut (*zc).blockSplitCtx.partitions;
-    let nextSeqStore: &mut SeqStore_t = &mut (*zc).blockSplitCtx.nextSeqStore;
-    let currSeqStore: &mut SeqStore_t = &mut (*zc).blockSplitCtx.currSeqStore;
-    let numSplits = ZSTD_deriveBlockSplits(zc, partitions, nbSeq);
+    let numSplits = ZSTD_deriveBlockSplits(zc, &mut zc.blockSplitCtx.partitions, nbSeq);
 
-    let mut dRep = (*(*zc).blockState.prevCBlock).rep;
-    let mut cRep = (*(*zc).blockState.prevCBlock).rep;
+    let mut dRep = (*zc.blockState.prevCBlock).rep;
+    let mut cRep = dRep;
     ptr::write_bytes(
-        nextSeqStore as *mut SeqStore_t as *mut u8,
+        &mut zc.blockSplitCtx.nextSeqStore as *mut SeqStore_t as *mut u8,
         0,
         size_of::<SeqStore_t>(),
     );
@@ -5431,7 +5428,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
     if numSplits == 0 {
         return ZSTD_compressSeqStore_singleBlock(
             zc,
-            &(*zc).seqStore,
+            &zc.seqStore,
             &mut dRep,
             &mut cRep,
             dst,
@@ -5441,8 +5438,14 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
         );
     }
 
-    ZSTD_deriveSeqStoreChunk(currSeqStore, &(*zc).seqStore, 0, partitions[0] as usize);
+    ZSTD_deriveSeqStoreChunk(
+        &mut zc.blockSplitCtx.currSeqStore,
+        &zc.seqStore,
+        0,
+        zc.blockSplitCtx.partitions[0] as usize,
+    );
     for i in 0..numSplits + 1 {
+        let currSeqStore = &zc.blockSplitCtx.currSeqStore;
         let lastPartition = i == numSplits;
         let mut lastBlockEntireSrc = false;
         let mut srcBytes = ZSTD_countSeqStoreLiteralsBytes(currSeqStore)
@@ -5453,9 +5456,10 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
             srcBytes = srcBytes.wrapping_add(src.len().wrapping_sub(srcBytesTotal));
             lastBlockEntireSrc = lastBlock;
         } else {
+            let partitions = &zc.blockSplitCtx.partitions;
             ZSTD_deriveSeqStoreChunk(
-                nextSeqStore,
-                &(*zc).seqStore,
+                &mut zc.blockSplitCtx.nextSeqStore,
+                &zc.seqStore,
                 partitions[i] as usize,
                 partitions[i + 1] as usize,
             );
@@ -5464,7 +5468,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
         let (chunk, rest) = remaining.split_at(srcBytes);
         let cSizeChunk = ZSTD_compressSeqStore_singleBlock(
             zc,
-            currSeqStore,
+            &zc.blockSplitCtx.currSeqStore,
             &mut dRep,
             &mut cRep,
             dst,
@@ -5476,12 +5480,12 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
         remaining = rest;
         dst = &mut dst[cSizeChunk..];
         cSize = cSize.wrapping_add(cSizeChunk);
-        *currSeqStore = *nextSeqStore;
+        zc.blockSplitCtx.currSeqStore = zc.blockSplitCtx.nextSeqStore;
     }
 
     // cRep and dRep may have diverged during the compression.
     // If so, we use the dRep repcodes for the next block.
-    (*(*zc).blockState.prevCBlock).rep = dRep;
+    (*zc.blockState.prevCBlock).rep = dRep;
     Ok(cSize)
 }
 
