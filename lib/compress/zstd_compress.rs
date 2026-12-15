@@ -3372,7 +3372,7 @@ impl ZSTD_CDict {
 }
 
 unsafe fn ZSTD_resetCCtx_byAttachingCDict(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     cdict: *const ZSTD_CDict,
     mut params: ZSTD_CCtx_params,
     pledgedSrcSize: u64,
@@ -3406,27 +3406,26 @@ unsafe fn ZSTD_resetCCtx_byAttachingCDict(
         .wrapping_offset_from((*cdict).matchState.window.base) as u32;
     let cdictLen = cdictEnd.wrapping_sub((*cdict).matchState.window.dictLimit);
     if cdictLen != 0 {
-        (*cctx).blockState.matchState.dictMatchState = &(*cdict).matchState;
+        let ms = &mut cctx.blockState.matchState;
+        ms.dictMatchState = &(*cdict).matchState;
 
         // prep working match state so dict matches never have negative indices
         // when they are translated to the working context's index space.
-        if (*cctx).blockState.matchState.window.dictLimit < cdictEnd {
-            (*cctx).blockState.matchState.window.nextSrc =
-                ((*cctx).blockState.matchState.window.base).wrapping_offset(cdictEnd as isize);
-            (*cctx).blockState.matchState.window.clear();
+        if ms.window.dictLimit < cdictEnd {
+            ms.window.nextSrc = ms.window.base.wrapping_offset(cdictEnd as isize);
+            ms.window.clear();
         }
         // loadedDictEnd is expressed within the referential of the active context
-        (*cctx).blockState.matchState.loadedDictEnd =
-            (*cctx).blockState.matchState.window.dictLimit;
+        ms.loadedDictEnd = ms.window.dictLimit;
     }
 
-    (*cctx).dictID = (*cdict).dictID;
-    (*cctx).dictContentSize = (*cdict).dictContentSize;
+    cctx.dictID = (*cdict).dictID;
+    cctx.dictContentSize = (*cdict).dictContentSize;
 
     // copy block state
     core::ptr::copy_nonoverlapping(
         &raw const (*cdict).cBlockState,
-        (*cctx).blockState.prevCBlock,
+        cctx.blockState.prevCBlock,
         1,
     );
 
