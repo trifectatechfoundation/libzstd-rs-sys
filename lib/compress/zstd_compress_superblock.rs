@@ -814,36 +814,35 @@ unsafe fn ZSTD_compressSubBlock_multi(
 }
 
 pub unsafe fn ZSTD_compressSuperBlock(
-    zc: *mut ZSTD_CCtx,
+    zc: &mut ZSTD_CCtx,
     dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     lastBlock: bool,
 ) -> Result<usize, Error> {
     let mut entropyMetadata = ZSTD_entropyCTablesMetadata_t::default();
+    let workspace = &mut *zc
+        .tmpWorkspace
+        .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>();
 
     ZSTD_buildBlockEntropyStats(
-        &(*zc).seqStore,
-        &(*(*zc).blockState.prevCBlock).entropy,
-        &mut (*(*zc).blockState.nextCBlock).entropy,
-        &(*zc).appliedParams,
+        &zc.seqStore,
+        &(*zc.blockState.prevCBlock).entropy,
+        &mut (*zc.blockState.nextCBlock).entropy,
+        &zc.appliedParams,
         &mut entropyMetadata,
-        &mut *(*zc)
-            .tmpWorkspace
-            .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
+        workspace,
     )?;
 
     ZSTD_compressSubBlock_multi(
-        &(*zc).seqStore,
-        (*zc).blockState.prevCBlock,
-        (*zc).blockState.nextCBlock,
+        &zc.seqStore,
+        zc.blockState.prevCBlock,
+        zc.blockState.nextCBlock,
         &entropyMetadata,
-        &(*zc).appliedParams,
+        &zc.appliedParams,
         dst,
         src,
-        (*zc).bmi2 != 0,
+        zc.bmi2 != 0,
         lastBlock,
-        &mut *(*zc)
-            .tmpWorkspace
-            .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
+        workspace,
     )
 }
