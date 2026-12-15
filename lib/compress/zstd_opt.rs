@@ -8,7 +8,7 @@ use crate::lib::common::zstd_internal::{
 use crate::lib::compress::hist::HIST_count_simple;
 use crate::lib::compress::huf_compress::HUF_getNbBitsFromCTable;
 use crate::lib::compress::zstd_compress::{
-    SeqStore_t, ZSTD_MatchState_t, ZSTD_optimal_t, ZSTD_resetSeqStore, ZSTD_OPT_SIZE,
+    SeqStore, ZSTD_MatchState_t, ZSTD_optimal_t, ZSTD_resetSeqStore, ZSTD_OPT_SIZE,
 };
 use crate::lib::compress::zstd_compress_internal::{
     DictMatchState, DictMode, DictModeMarker, ExtDict, NoDict, OptPrice, OptState, ZSTD_LLcode,
@@ -1135,7 +1135,7 @@ impl OptLdm<'_> {
 
 unsafe fn ZSTD_compressBlock_opt_generic<const OPT_LEVEL: u32>(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
     dictMode: DictMode,
@@ -1524,7 +1524,7 @@ unsafe fn ZSTD_compressBlock_opt_generic<const OPT_LEVEL: u32>(
 
 pub unsafe fn ZSTD_compressBlock_btopt(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -1536,7 +1536,7 @@ pub unsafe fn ZSTD_compressBlock_btopt(
 /// This function cannot error out, its narrow contract must be respected.
 unsafe fn ZSTD_initStats_ultra(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) {
@@ -1555,7 +1555,7 @@ unsafe fn ZSTD_initStats_ultra(
 
 pub unsafe fn ZSTD_compressBlock_btultra(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -1564,7 +1564,7 @@ pub unsafe fn ZSTD_compressBlock_btultra(
 
 pub unsafe fn ZSTD_compressBlock_btultra2(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -1592,7 +1592,7 @@ pub unsafe fn ZSTD_compressBlock_btultra2(
 
 pub unsafe fn ZSTD_compressBlock_btopt_dictMatchState(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -1601,7 +1601,7 @@ pub unsafe fn ZSTD_compressBlock_btopt_dictMatchState(
 
 pub unsafe fn ZSTD_compressBlock_btopt_extDict(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -1610,7 +1610,7 @@ pub unsafe fn ZSTD_compressBlock_btopt_extDict(
 
 pub unsafe fn ZSTD_compressBlock_btultra_dictMatchState(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -1619,7 +1619,7 @@ pub unsafe fn ZSTD_compressBlock_btultra_dictMatchState(
 
 pub unsafe fn ZSTD_compressBlock_btultra_extDict(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {

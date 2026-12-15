@@ -3,7 +3,7 @@ use crate::lib::polyfill::{branch_barrier, PointerExt};
 use crate::lib::common::compiler::{prefetch_area, prefetch_read_data, Locality};
 use crate::lib::common::mem::{MEM_read32, MEM_read64};
 use crate::lib::common::zstd_internal::{RepCodes, ZSTD_REP_NUM};
-use crate::lib::compress::zstd_compress::{SeqStore_t, ZSTD_MatchState_t};
+use crate::lib::compress::zstd_compress::{SeqStore, ZSTD_MatchState_t};
 use crate::lib::compress::zstd_compress_internal::{
     kSearchStrength, DictTableLoadMethod, TableFillPurpose, ZSTD_comparePackedTags, ZSTD_count,
     ZSTD_count_2segments, ZSTD_hash, ZSTD_index_overlap_check, ZSTD_storeSeq,
@@ -103,7 +103,7 @@ pub unsafe fn ZSTD_fillDoubleHashTable(
 
 unsafe fn ZSTD_compressBlock_doubleFast_noDict_generic<const MLS: u32>(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -386,7 +386,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_noDict_generic<const MLS: u32>(
 
 unsafe fn ZSTD_compressBlock_doubleFast_dictMatchState_generic<const MLS: u32>(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -722,7 +722,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_dictMatchState_generic<const MLS: u32>(
 
 pub unsafe fn ZSTD_compressBlock_doubleFast(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -737,7 +737,7 @@ pub unsafe fn ZSTD_compressBlock_doubleFast(
 
 pub unsafe fn ZSTD_compressBlock_doubleFast_dictMatchState(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -752,7 +752,7 @@ pub unsafe fn ZSTD_compressBlock_doubleFast_dictMatchState(
 
 unsafe fn ZSTD_compressBlock_doubleFast_extDict_generic<const MLS: u32>(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -1020,7 +1020,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_extDict_generic<const MLS: u32>(
 
 pub unsafe fn ZSTD_compressBlock_doubleFast_extDict(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
