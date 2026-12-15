@@ -8894,7 +8894,7 @@ fn determine_blockSize(
 /// The cumulative size of all compressed blocks (including their headers),
 /// or a ZSTD error.
 unsafe fn ZSTD_compressSequences_internal(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     mut dst: &mut [MaybeUninit<u8>],
     inSeqs: &[ZSTD_Sequence],
     src: &[u8],
@@ -8909,7 +8909,7 @@ unsafe fn ZSTD_compressSequences_internal(
         }
     };
 
-    let sequenceCopier = ZSTD_selectSequenceCopier((*cctx).appliedParams.blockDelimiters);
+    let sequenceCopier = ZSTD_selectSequenceCopier(cctx.appliedParams.blockDelimiters);
 
     // Special case: empty frame
     if remaining.is_empty() {
@@ -8924,21 +8924,21 @@ unsafe fn ZSTD_compressSequences_internal(
 
     while !remaining.is_empty() {
         let mut blockSize = determine_blockSize(
-            (*cctx).appliedParams.blockDelimiters,
-            (*cctx).blockSizeMax,
+            cctx.appliedParams.blockDelimiters,
+            cctx.blockSizeMax,
             remaining.len(),
             inSeqs,
             seqPos,
         )?;
         let lastBlock = blockSize == remaining.len();
-        ZSTD_resetSeqStore(&mut (*cctx).seqStore);
+        ZSTD_resetSeqStore(&mut cctx.seqStore);
 
         blockSize = sequenceCopier(
             cctx,
             &mut seqPos,
             inSeqs,
             &remaining[..blockSize],
-            (*cctx).appliedParams.searchForExternalRepcodes,
+            cctx.appliedParams.searchForExternalRepcodes,
         )?;
         let block = &remaining[..blockSize];
 
@@ -8954,19 +8954,19 @@ unsafe fn ZSTD_compressSequences_internal(
                 return Err(Error::dstSize_tooSmall);
             };
             let mut compressedSeqsSize = ZSTD_entropyCompressSeqStore(
-                &(*cctx).seqStore,
-                &(*(*cctx).blockState.prevCBlock).entropy,
-                &mut (*(*cctx).blockState.nextCBlock).entropy,
-                &(*cctx).appliedParams,
+                &cctx.seqStore,
+                &(*cctx.blockState.prevCBlock).entropy,
+                &mut (*cctx.blockState.nextCBlock).entropy,
+                &cctx.appliedParams,
                 body,
                 block.len(),
-                &mut *(*cctx)
+                &mut *cctx
                     .tmpWorkspace
                     .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>(),
-                (*cctx).bmi2 != 0,
+                cctx.bmi2 != 0,
             )?;
 
-            if (*cctx).isFirstBlock == 0 && ZSTD_maybeRLE(&(*cctx).seqStore) && ZSTD_isRLE(block) {
+            if cctx.isFirstBlock == 0 && ZSTD_maybeRLE(&cctx.seqStore) && ZSTD_isRLE(block) {
                 // Note: don't emit the first block as RLE even if it qualifies because
                 // doing so will cause the decoder (cli <= v1.4.3 only) to throw an (invalid) error
                 // "should consume all input error."
@@ -8980,8 +8980,8 @@ unsafe fn ZSTD_compressSequences_internal(
                 ZSTD_rleCompressBlock(dst, block[0], block.len(), lastBlock)?
             } else {
                 // Error checking and repcodes update
-                (*cctx).blockState.confirm_repcodes_and_entropy_tables();
-                (*(*cctx).blockState.prevCBlock)
+                cctx.blockState.confirm_repcodes_and_entropy_tables();
+                (*cctx.blockState.prevCBlock)
                     .entropy
                     .fse
                     .offcode_repeatMode
@@ -9003,7 +9003,7 @@ unsafe fn ZSTD_compressSequences_internal(
             }
             dst = &mut dst[cBlockSize..];
             remaining = &remaining[blockSize..];
-            (*cctx).isFirstBlock = 0;
+            cctx.isFirstBlock = 0;
         }
     }
 
@@ -9056,7 +9056,7 @@ pub unsafe extern "C" fn ZSTD_compressSequences(
     } else {
         core::slice::from_raw_parts(inSeqs, inSeqsSize)
     };
-    let cBlocksSize = match ZSTD_compressSequences_internal(cctx, dst, inSeqs, src) {
+    let cBlocksSize = match ZSTD_compressSequences_internal(&mut *cctx, dst, inSeqs, src) {
         Ok(cBlocksSize) => cBlocksSize,
         Err(err) => return err.to_error_code(),
     };
