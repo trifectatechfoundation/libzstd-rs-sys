@@ -943,7 +943,7 @@ unsafe fn ZSTDMT_compressionJob(jobDescription: *mut core::ffi::c_void) {
                 )
             } else {
                 ZSTD_compressContinue_internal(
-                    cctx,
+                    &mut *cctx,
                     core::slice::from_raw_parts_mut(op.cast(), oend.offset_from_unsigned(op)),
                     src,
                     true,

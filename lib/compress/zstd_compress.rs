@@ -5959,28 +5959,27 @@ pub fn ZSTD_referenceExternalSequences(
 }
 
 pub(crate) unsafe fn ZSTD_compressContinue_internal(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     mut dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     frame: bool,
     lastFrameChunk: bool,
 ) -> Result<usize, Error> {
-    let ms: &mut ZSTD_MatchState_t = &mut (*cctx).blockState.matchState;
     let mut fhSize = 0;
 
-    if (*cctx).stage == CompressionStage::Created {
+    if cctx.stage == CompressionStage::Created {
         return Err(Error::stage_wrong);
     }
 
-    if frame && (*cctx).stage == CompressionStage::Init {
+    if frame && cctx.stage == CompressionStage::Init {
         fhSize = ZSTD_writeFrameHeader(
             dst,
-            &(*cctx).appliedParams,
-            ((*cctx).pledgedSrcSizePlusOne).wrapping_sub(1),
-            (*cctx).dictID,
+            &cctx.appliedParams,
+            cctx.pledgedSrcSizePlusOne.wrapping_sub(1),
+            cctx.dictID,
         )?;
         dst = &mut dst[fhSize..];
-        (*cctx).stage = CompressionStage::Ongoing;
+        cctx.stage = CompressionStage::Ongoing;
     }
 
     if src.is_empty() {
@@ -5988,17 +5987,18 @@ pub(crate) unsafe fn ZSTD_compressContinue_internal(
         return Ok(fhSize);
     }
 
+    let ms = &mut cctx.blockState.matchState;
     if !ms.window.update(src, ms.forceNonContiguous != 0) {
         ms.forceNonContiguous = 0;
         ms.nextToUpdate = ms.window.dictLimit;
     }
-    if (*cctx).appliedParams.ldmParams.enableLdm == ParamSwitch::Enable {
-        (*cctx).ldmState.window.update(src, false);
+    if cctx.appliedParams.ldmParams.enableLdm == ParamSwitch::Enable {
+        cctx.ldmState.window.update(src, false);
     }
 
     if !frame {
         // Overflow check and correction for block mode
-        ZSTD_overflowCorrectIfNeeded(ms, &mut (*cctx).workspace, &(*cctx).appliedParams, src);
+        ZSTD_overflowCorrectIfNeeded(ms, &mut cctx.workspace, &cctx.appliedParams, src);
     }
 
     let cSize = if frame {
@@ -6006,17 +6006,16 @@ pub(crate) unsafe fn ZSTD_compressContinue_internal(
     } else {
         ZSTD_compressBlock_internal(cctx, dst, src, false)?
     };
-    (*cctx).consumedSrcSize =
-        ((*cctx).consumedSrcSize).wrapping_add(src.len() as core::ffi::c_ulonglong);
-    (*cctx).producedCSize =
-        ((*cctx).producedCSize).wrapping_add(cSize.wrapping_add(fhSize) as core::ffi::c_ulonglong);
-    if (*cctx).pledgedSrcSizePlusOne != 0
-        && ((*cctx).consumedSrcSize).wrapping_add(1) > (*cctx).pledgedSrcSizePlusOne
+    let written = cSize.wrapping_add(fhSize);
+    cctx.consumedSrcSize = (cctx.consumedSrcSize).wrapping_add(src.len() as core::ffi::c_ulonglong);
+    cctx.producedCSize = (cctx.producedCSize).wrapping_add(written as core::ffi::c_ulonglong);
+    if cctx.pledgedSrcSizePlusOne != 0
+        && cctx.consumedSrcSize.wrapping_add(1) > cctx.pledgedSrcSizePlusOne
     {
         return Err(Error::srcSize_wrong);
     }
 
-    Ok(cSize.wrapping_add(fhSize))
+    Ok(written)
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_compressContinue_public))]
@@ -6037,7 +6036,7 @@ pub unsafe extern "C" fn ZSTD_compressContinue_public(
     } else {
         core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
     };
-    match ZSTD_compressContinue_internal(cctx, dst, src, true, false) {
+    match ZSTD_compressContinue_internal(&mut *cctx, dst, src, true, false) {
         Ok(cSize) => cSize,
         Err(err) => err.to_error_code(),
     }
@@ -6098,7 +6097,7 @@ pub unsafe extern "C" fn ZSTD_compressBlock_deprecated(
     } else {
         core::slice::from_raw_parts(src.cast::<u8>(), srcSize)
     };
-    match ZSTD_compressContinue_internal(cctx, dst, src, false, false) {
+    match ZSTD_compressContinue_internal(&mut *cctx, dst, src, false, false) {
         Ok(cSize) => cSize,
         Err(err) => err.to_error_code(),
     }
@@ -8017,7 +8016,7 @@ unsafe fn ZSTD_compressStream_generic(
                     let cSize = if lastBlock {
                         ZSTD_compressEnd_internal(&mut *zcs, cDst, src)?
                     } else {
-                        ZSTD_compressContinue_internal(zcs, cDst, src, true, false)?
+                        ZSTD_compressContinue_internal(&mut *zcs, cDst, src, true, false)?
                     };
                     (*zcs).frameEnded = u32::from(lastBlock);
                     (*zcs).inBuffTarget = ((*zcs).inBuffPos).wrapping_add((*zcs).blockSizeMax);
@@ -8040,7 +8039,7 @@ unsafe fn ZSTD_compressStream_generic(
                     let cSize = if lastBlock {
                         ZSTD_compressEnd_internal(&mut *zcs, cDst, src)?
                     } else {
-                        ZSTD_compressContinue_internal(zcs, cDst, src, true, false)?
+                        ZSTD_compressContinue_internal(&mut *zcs, cDst, src, true, false)?
                     };
                     if !ip.is_null() {
                         ip = ip.add(iSize);
