@@ -5492,7 +5492,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
 }
 
 unsafe fn ZSTD_compressBlock_splitBlock(
-    zc: *mut ZSTD_CCtx,
+    zc: &mut ZSTD_CCtx,
     dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     lastBlock: bool,
@@ -5500,18 +5500,18 @@ unsafe fn ZSTD_compressBlock_splitBlock(
     let bss = ZSTD_buildSeqStore(zc, src)?;
 
     if bss == BuildSeqStore::NoCompress {
-        (*(*zc).blockState.prevCBlock)
+        (*zc.blockState.prevCBlock)
             .entropy
             .fse
             .offcode_repeatMode
             .require_check();
-        if (*zc).seqCollector.collectSequences != 0 {
+        if zc.seqCollector.collectSequences != 0 {
             return Err(Error::sequenceProducer_failed);
         }
         return ZSTD_noCompressBlock(dst, src, lastBlock);
     }
 
-    let nbSeq = ((*zc).seqStore.sequences).offset_from_unsigned((*zc).seqStore.sequencesStart);
+    let nbSeq = (zc.seqStore.sequences).offset_from_unsigned(zc.seqStore.sequencesStart);
     ZSTD_compressBlock_splitBlock_internal(zc, dst, src, lastBlock, nbSeq)
 }
 
