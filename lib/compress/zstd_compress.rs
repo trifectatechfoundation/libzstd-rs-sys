@@ -7351,7 +7351,7 @@ pub unsafe extern "C" fn ZSTD_getDictID_fromCDict(cdict: *const ZSTD_CDict) -> c
 
 /// Implementation of various ZSTD_compressBegin_usingCDict* functions.
 unsafe fn ZSTD_compressBegin_usingCDict_internal(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     cdict: *const ZSTD_CDict,
     fParams: ZSTD_frameParameters,
     pledgedSrcSize: core::ffi::c_ulonglong,
@@ -7395,7 +7395,7 @@ unsafe fn ZSTD_compressBegin_usingCDict_internal(
     }
 
     ZSTD_compressBegin_internal(
-        &mut *cctx,
+        cctx,
         &[],
         ZSTD_dct_auto,
         DictTableLoadMethod::Fast,
@@ -7419,7 +7419,7 @@ pub unsafe extern "C" fn ZSTD_compressBegin_usingCDict_advanced(
     fParams: ZSTD_frameParameters,
     pledgedSrcSize: core::ffi::c_ulonglong,
 ) -> usize {
-    match ZSTD_compressBegin_usingCDict_internal(cctx, cdict, fParams, pledgedSrcSize) {
+    match ZSTD_compressBegin_usingCDict_internal(&mut *cctx, cdict, fParams, pledgedSrcSize) {
         Ok(()) => 0,
         Err(err) => err.to_error_code(),
     }
@@ -7439,7 +7439,12 @@ pub unsafe extern "C" fn ZSTD_compressBegin_usingCDict_deprecated(
             noDictIDFlag: 0,
         }
     };
-    match ZSTD_compressBegin_usingCDict_internal(cctx, cdict, fParams, ZSTD_CONTENTSIZE_UNKNOWN) {
+    match ZSTD_compressBegin_usingCDict_internal(
+        &mut *cctx,
+        cdict,
+        fParams,
+        ZSTD_CONTENTSIZE_UNKNOWN,
+    ) {
         Ok(()) => 0,
         Err(err) => err.to_error_code(),
     }
@@ -7467,7 +7472,7 @@ unsafe fn ZSTD_compress_usingCDict_internal(
     fParams: ZSTD_frameParameters,
 ) -> Result<usize, Error> {
     ZSTD_compressBegin_usingCDict_internal(
-        cctx,
+        &mut *cctx,
         cdict,
         fParams,
         src.len() as core::ffi::c_ulonglong,
