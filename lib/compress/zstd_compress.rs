@@ -5337,27 +5337,27 @@ unsafe fn ZSTD_deriveBlockSplitsHelper(
     numSplits: &mut usize,
     startIdx: usize,
     endIdx: usize,
-    zc: *mut ZSTD_CCtx,
+    zc: &mut ZSTD_CCtx,
 ) {
-    let fullSeqStoreChunk: &mut SeqStore_t = &mut (*zc).blockSplitCtx.fullSeqStoreChunk;
-    let firstHalfSeqStore: &mut SeqStore_t = &mut (*zc).blockSplitCtx.firstHalfSeqStore;
-    let secondHalfSeqStore: &mut SeqStore_t = &mut (*zc).blockSplitCtx.secondHalfSeqStore;
-    let midIdx = startIdx.wrapping_add(endIdx) / 2;
-
     if endIdx.wrapping_sub(startIdx) < MIN_SEQUENCES_BLOCK_SPLITTING
         || *numSplits >= ZSTD_MAX_NB_BLOCK_SPLITS
     {
         return;
     }
-    ZSTD_deriveSeqStoreChunk(fullSeqStoreChunk, &(*zc).seqStore, startIdx, endIdx);
-    ZSTD_deriveSeqStoreChunk(firstHalfSeqStore, &(*zc).seqStore, startIdx, midIdx);
-    ZSTD_deriveSeqStoreChunk(secondHalfSeqStore, &(*zc).seqStore, midIdx, endIdx);
 
-    let prevEntropy = &(*(*zc).blockState.prevCBlock).entropy;
-    let nextEntropy = &mut (*(*zc).blockState.nextCBlock).entropy;
-    let cctxParams = &(*zc).appliedParams;
-    let entropyMetadata = &mut (*zc).blockSplitCtx.entropyMetadata;
-    let workspace = &mut *(*zc)
+    let midIdx = startIdx.wrapping_add(endIdx) / 2;
+    let fullSeqStoreChunk = &mut zc.blockSplitCtx.fullSeqStoreChunk;
+    let firstHalfSeqStore = &mut zc.blockSplitCtx.firstHalfSeqStore;
+    let secondHalfSeqStore = &mut zc.blockSplitCtx.secondHalfSeqStore;
+    ZSTD_deriveSeqStoreChunk(fullSeqStoreChunk, &zc.seqStore, startIdx, endIdx);
+    ZSTD_deriveSeqStoreChunk(firstHalfSeqStore, &zc.seqStore, startIdx, midIdx);
+    ZSTD_deriveSeqStoreChunk(secondHalfSeqStore, &zc.seqStore, midIdx, endIdx);
+
+    let prevEntropy = &(*zc.blockState.prevCBlock).entropy;
+    let nextEntropy = &mut (*zc.blockState.nextCBlock).entropy;
+    let cctxParams = &zc.appliedParams;
+    let entropyMetadata = &mut zc.blockSplitCtx.entropyMetadata;
+    let workspace = &mut *zc
         .tmpWorkspace
         .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>();
     let mut estimate = |seqStore: &SeqStore_t| {
@@ -5379,7 +5379,7 @@ unsafe fn ZSTD_deriveBlockSplitsHelper(
     };
     if estimatedFirstHalfSize.wrapping_add(estimatedSecondHalfSize) < estimatedOriginalSize {
         ZSTD_deriveBlockSplitsHelper(numSplits, startIdx, midIdx, zc);
-        (*zc).blockSplitCtx.partitions[*numSplits] = midIdx as u32;
+        zc.blockSplitCtx.partitions[*numSplits] = midIdx as u32;
         *numSplits += 1;
         ZSTD_deriveBlockSplitsHelper(numSplits, midIdx, endIdx, zc);
     }
