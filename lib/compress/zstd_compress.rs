@@ -5584,24 +5584,23 @@ unsafe fn ZSTD_compressBlock_internal(
 }
 
 unsafe fn ZSTD_compressBlock_targetCBlockSize_body(
-    zc: *mut ZSTD_CCtx,
+    zc: &mut ZSTD_CCtx,
     dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     bss: BuildSeqStore,
     lastBlock: bool,
 ) -> Result<usize, Error> {
     if bss == BuildSeqStore::Compress {
-        if (*zc).isFirstBlock == 0 && ZSTD_maybeRLE(&(*zc).seqStore) && ZSTD_isRLE(src) {
+        if zc.isFirstBlock == 0 && ZSTD_maybeRLE(&zc.seqStore) && ZSTD_isRLE(src) {
             return ZSTD_rleCompressBlock(dst, src[0], src.len(), lastBlock);
         }
         match ZSTD_compressSuperBlock(zc, dst, src, lastBlock) {
             Ok(cSize) => {
-                let maxCSize = src.len().wrapping_sub(ZSTD_minGain(
-                    src.len(),
-                    (*zc).appliedParams.cParams.strategy,
-                ));
+                let maxCSize = src
+                    .len()
+                    .wrapping_sub(ZSTD_minGain(src.len(), zc.appliedParams.cParams.strategy));
                 if cSize != 0 && cSize < maxCSize.wrapping_add(ZSTD_BLOCKHEADERSIZE) {
-                    (*zc).blockState.confirm_repcodes_and_entropy_tables();
+                    zc.blockState.confirm_repcodes_and_entropy_tables();
                     return Ok(cSize);
                 }
             }
