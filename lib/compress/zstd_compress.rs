@@ -14,7 +14,6 @@ pub struct ZSTD_CCtx {
     pub(super) bmi2: core::ffi::c_int,
     pub(super) requestedParams: ZSTD_CCtx_params,
     pub(super) appliedParams: ZSTD_CCtx_params,
-    pub(super) simpleApiParams: ZSTD_CCtx_params,
     pub(super) dictID: u32,
     pub(super) dictContentSize: usize,
     pub(super) workspace: ZSTD_cwksp,
@@ -6438,7 +6437,7 @@ pub const ZSTD_USE_CDICT_PARAMS_DICTSIZE_MULTIPLIER: u64 = 6;
 
 /// Assumption: either @dict OR @cdict (or none) is non-NULL, never both.
 unsafe fn ZSTD_compressBegin_internal(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     dict: &[u8],
     dictContentType: ZSTD_dictContentType_e,
     dtlm: DictTableLoadMethod,
@@ -6452,7 +6451,7 @@ unsafe fn ZSTD_compressBegin_internal(
     } else {
         dict.len()
     };
-    (*cctx).traceCtx = ZSTD_trace_compress_begin(cctx);
+    cctx.traceCtx = ZSTD_trace_compress_begin(cctx);
 
     if !cdict.is_null()
         && (*cdict).dictContentSize > 0
@@ -6478,11 +6477,11 @@ unsafe fn ZSTD_compressBegin_internal(
 
     let dictID = if !cdict.is_null() {
         ZSTD_compress_insertDictionary(
-            (*cctx).blockState.prevCBlock,
-            &mut (*cctx).blockState.matchState,
-            Some(&mut (*cctx).ldmState),
-            &mut (*cctx).workspace,
-            &(*cctx).appliedParams,
+            cctx.blockState.prevCBlock,
+            &mut cctx.blockState.matchState,
+            Some(&mut cctx.ldmState),
+            &mut cctx.workspace,
+            &cctx.appliedParams,
             if (*cdict).dictContent.is_null() {
                 &[]
             } else {
@@ -6491,28 +6490,28 @@ unsafe fn ZSTD_compressBegin_internal(
             (*cdict).dictContentType,
             dtlm,
             TableFillPurpose::ForCCtx,
-            &mut *(*cctx)
+            &mut *cctx
                 .tmpWorkspace
                 .cast::<[MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32]>(),
         )?
     } else {
         ZSTD_compress_insertDictionary(
-            (*cctx).blockState.prevCBlock,
-            &mut (*cctx).blockState.matchState,
-            Some(&mut (*cctx).ldmState),
-            &mut (*cctx).workspace,
-            &(*cctx).appliedParams,
+            cctx.blockState.prevCBlock,
+            &mut cctx.blockState.matchState,
+            Some(&mut cctx.ldmState),
+            &mut cctx.workspace,
+            &cctx.appliedParams,
             dict,
             dictContentType,
             dtlm,
             TableFillPurpose::ForCCtx,
-            &mut *(*cctx)
+            &mut *cctx
                 .tmpWorkspace
                 .cast::<[MaybeUninit<u32>; HUF_WORKSPACE_SIZE_U32]>(),
         )?
     };
-    (*cctx).dictID = dictID as u32;
-    (*cctx).dictContentSize = dictContentSize;
+    cctx.dictID = dictID as u32;
+    cctx.dictContentSize = dictContentSize;
 
     Ok(())
 }
@@ -6530,7 +6529,7 @@ pub unsafe fn ZSTD_compressBegin_advanced_internal(
     params.cParams.check_bounds()?;
 
     ZSTD_compressBegin_internal(
-        cctx,
+        &mut *cctx,
         dict,
         dictContentType,
         dtlm,
@@ -6597,7 +6596,7 @@ unsafe fn ZSTD_compressBegin_usingDict_deprecated(
     );
 
     ZSTD_compressBegin_internal(
-        cctx,
+        &mut *cctx,
         dict,
         ZSTD_dct_auto,
         DictTableLoadMethod::Fast,
@@ -6787,7 +6786,7 @@ pub unsafe extern "C" fn ZSTD_compress_advanced(
     if ERR_isError(err_code) {
         return err_code;
     }
-    (*cctx).simpleApiParams = ZSTD_CCtx_params::new_internal(&params, ZSTD_NO_CLEVEL);
+    let simpleApiParams = ZSTD_CCtx_params::new_internal(&params, ZSTD_NO_CLEVEL);
     let dst: &mut [MaybeUninit<u8>] = if dst.is_null() {
         &mut []
     } else {
@@ -6803,7 +6802,7 @@ pub unsafe extern "C" fn ZSTD_compress_advanced(
     } else {
         core::slice::from_raw_parts(dict.cast::<u8>(), dictSize)
     };
-    ZSTD_compress_advanced_internal(cctx, dst, src, dict, &(*cctx).simpleApiParams)
+    ZSTD_compress_advanced_internal(cctx, dst, src, dict, &simpleApiParams)
 }
 
 pub unsafe fn ZSTD_compress_advanced_internal(
@@ -6814,7 +6813,7 @@ pub unsafe fn ZSTD_compress_advanced_internal(
     params: &ZSTD_CCtx_params,
 ) -> usize {
     if let Err(err) = ZSTD_compressBegin_internal(
-        cctx,
+        &mut *cctx,
         dict,
         ZSTD_dct_auto,
         DictTableLoadMethod::Fast,
@@ -6845,7 +6844,7 @@ pub unsafe extern "C" fn ZSTD_compress_usingDict(
         if !dict.is_null() { dictSize } else { 0 },
         CParamMode::NoAttachDict,
     );
-    (*cctx).simpleApiParams = ZSTD_CCtx_params::new_internal(
+    let simpleApiParams = ZSTD_CCtx_params::new_internal(
         &params,
         if compressionLevel == 0 {
             ZSTD_CLEVEL_DEFAULT
@@ -6869,7 +6868,7 @@ pub unsafe extern "C" fn ZSTD_compress_usingDict(
     } else {
         core::slice::from_raw_parts(dict.cast::<u8>(), dictSize)
     };
-    ZSTD_compress_advanced_internal(cctx, dst, src, dict, &(*cctx).simpleApiParams)
+    ZSTD_compress_advanced_internal(cctx, dst, src, dict, &simpleApiParams)
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_compressCCtx))]
@@ -7396,7 +7395,7 @@ unsafe fn ZSTD_compressBegin_usingCDict_internal(
     }
 
     ZSTD_compressBegin_internal(
-        cctx,
+        &mut *cctx,
         &[],
         ZSTD_dct_auto,
         DictTableLoadMethod::Fast,
