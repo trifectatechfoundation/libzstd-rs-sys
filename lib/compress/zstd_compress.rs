@@ -453,12 +453,6 @@ pub struct ZSTD_SequencePosition {
     pub posInSrc: usize,
 }
 
-#[repr(C)]
-pub struct seqStoreSplits<'a> {
-    pub splitLocations: &'a mut [u32; ZSTD_MAX_NB_BLOCK_SPLITS],
-    pub idx: usize,
-}
-
 /// Controls, for this `matchState` reset, whether the tables need to be cleared /
 /// prepared for the coming compression ([`Self::MakeClean`]), or whether the
 /// tables can be left unclean ([`Self::LeaveDirty`]), because we know that a
@@ -5341,11 +5335,10 @@ pub const MIN_SEQUENCES_BLOCK_SPLITTING: usize = 300;
 ///
 /// Furthermore, the number of splits is capped by [`ZSTD_MAX_NB_BLOCK_SPLITS`].
 unsafe fn ZSTD_deriveBlockSplitsHelper(
-    splits: &mut seqStoreSplits<'_>,
+    numSplits: &mut usize,
     startIdx: usize,
     endIdx: usize,
     zc: *mut ZSTD_CCtx,
-    origSeqStore: &SeqStore_t,
 ) {
     let fullSeqStoreChunk: &mut SeqStore_t = &mut (*zc).blockSplitCtx.fullSeqStoreChunk;
     let firstHalfSeqStore: &mut SeqStore_t = &mut (*zc).blockSplitCtx.firstHalfSeqStore;
@@ -5353,13 +5346,13 @@ unsafe fn ZSTD_deriveBlockSplitsHelper(
     let midIdx = startIdx.wrapping_add(endIdx) / 2;
 
     if endIdx.wrapping_sub(startIdx) < MIN_SEQUENCES_BLOCK_SPLITTING
-        || splits.idx >= ZSTD_MAX_NB_BLOCK_SPLITS
+        || *numSplits >= ZSTD_MAX_NB_BLOCK_SPLITS
     {
         return;
     }
-    ZSTD_deriveSeqStoreChunk(fullSeqStoreChunk, origSeqStore, startIdx, endIdx);
-    ZSTD_deriveSeqStoreChunk(firstHalfSeqStore, origSeqStore, startIdx, midIdx);
-    ZSTD_deriveSeqStoreChunk(secondHalfSeqStore, origSeqStore, midIdx, endIdx);
+    ZSTD_deriveSeqStoreChunk(fullSeqStoreChunk, &(*zc).seqStore, startIdx, endIdx);
+    ZSTD_deriveSeqStoreChunk(firstHalfSeqStore, &(*zc).seqStore, startIdx, midIdx);
+    ZSTD_deriveSeqStoreChunk(secondHalfSeqStore, &(*zc).seqStore, midIdx, endIdx);
     let (Ok(estimatedOriginalSize), Ok(estimatedFirstHalfSize), Ok(estimatedSecondHalfSize)) = (
         ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(fullSeqStoreChunk, zc),
         ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(firstHalfSeqStore, zc),
@@ -5368,10 +5361,10 @@ unsafe fn ZSTD_deriveBlockSplitsHelper(
         return;
     };
     if estimatedFirstHalfSize.wrapping_add(estimatedSecondHalfSize) < estimatedOriginalSize {
-        ZSTD_deriveBlockSplitsHelper(splits, startIdx, midIdx, zc, origSeqStore);
-        splits.splitLocations[splits.idx] = midIdx as u32;
-        splits.idx = splits.idx.wrapping_add(1);
-        ZSTD_deriveBlockSplitsHelper(splits, midIdx, endIdx, zc, origSeqStore);
+        ZSTD_deriveBlockSplitsHelper(numSplits, startIdx, midIdx, zc);
+        (*zc).blockSplitCtx.partitions[*numSplits] = midIdx as u32;
+        *numSplits += 1;
+        ZSTD_deriveBlockSplitsHelper(numSplits, midIdx, endIdx, zc);
     }
 }
 
@@ -5381,22 +5374,15 @@ unsafe fn ZSTD_deriveBlockSplitsHelper(
 /// # Returns
 ///
 /// The number of splits made (which equals the size of the partition table - 1).
-unsafe fn ZSTD_deriveBlockSplits(
-    zc: *mut ZSTD_CCtx,
-    partitions: &mut [u32; ZSTD_MAX_NB_BLOCK_SPLITS],
-    nbSeq: usize,
-) -> usize {
-    let mut splits = seqStoreSplits {
-        splitLocations: partitions,
-        idx: 0,
-    };
+unsafe fn ZSTD_deriveBlockSplits(zc: &mut ZSTD_CCtx, nbSeq: usize) -> usize {
     if nbSeq <= 4 {
         // Refuse to try and split anything with less than 4 sequences
         return 0;
     }
-    ZSTD_deriveBlockSplitsHelper(&mut splits, 0, nbSeq, zc, &(*zc).seqStore);
-    splits.splitLocations[splits.idx] = nbSeq as u32;
-    splits.idx
+    let mut numSplits = 0;
+    ZSTD_deriveBlockSplitsHelper(&mut numSplits, 0, nbSeq, zc);
+    zc.blockSplitCtx.partitions[numSplits] = nbSeq as u32;
+    numSplits
 }
 
 /// ZSTD_compressBlock_splitBlock(): Attempts to split a given block into multiple blocks to
@@ -5415,7 +5401,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
     let mut cSize = 0usize;
     let mut remaining = src;
     let mut srcBytesTotal = 0usize;
-    let numSplits = ZSTD_deriveBlockSplits(zc, &mut zc.blockSplitCtx.partitions, nbSeq);
+    let numSplits = ZSTD_deriveBlockSplits(zc, nbSeq);
 
     let mut dRep = (*zc.blockState.prevCBlock).rep;
     let mut cRep = dRep;
