@@ -642,13 +642,13 @@ unsafe fn ZDICT_countEStats(
     // seqStats
     seqStore.seq_to_codes();
 
-    for &code in seqStore.ofCodes() {
+    for &code in seqStore.of_codes() {
         offsetcodeCount[usize::from(code)] += 1;
     }
-    for &code in seqStore.mlCodes() {
+    for &code in seqStore.ml_codes() {
         matchlengthCount[usize::from(code)] += 1;
     }
-    for &code in seqStore.llCodes() {
+    for &code in seqStore.ll_codes() {
         litlengthCount[usize::from(code)] += 1;
     }
 
