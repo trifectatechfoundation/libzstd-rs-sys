@@ -555,29 +555,35 @@ pub(crate) const ZSTD_CHUNKSIZE_MAX: usize = u32::MAX as usize - ZSTD_CURRENT_MA
 pub const REPCODE1_TO_OFFBASE: u32 = 1;
 pub const REPCODE3_TO_OFFBASE: u32 = 3;
 
-#[inline(always)]
-pub(crate) unsafe fn ZSTD_storeSeqOnly(
-    seqStorePtr: &mut SeqStore,
-    litLength: usize,
-    offBase: u32,
-    matchLength: usize,
-) {
-    if litLength > 0xffff {
-        seqStorePtr.longLengthType = LongLengthType::Literal;
-        seqStorePtr.longLengthPos =
-            (seqStorePtr.sequences).offset_from_unsigned(seqStorePtr.sequencesStart) as u32;
+impl SeqStore {
+    /// Store a sequence (litlen, litPtr, offBase and matchLength) into SeqStore.
+    /// Literals themselves are not copied, but litPtr is updated.
+    ///
+    /// - `offBase`: users should employ macros REPCODE_TO_OFFBASE() and OFFSET_TO_OFFBASE().
+    /// - `matchLength`: must be >= [`MINMATCH`]`
+    #[inline(always)]
+    pub(crate) unsafe fn store_seq_only(
+        &mut self,
+        litLength: usize,
+        offBase: u32,
+        matchLength: usize,
+    ) {
+        if litLength > 0xffff {
+            self.longLengthType = LongLengthType::Literal;
+            self.longLengthPos = (self.sequences).offset_from_unsigned(self.sequencesStart) as u32;
+        }
+        (*self.sequences).litLength = litLength as u16;
+        (*self.sequences).offBase = offBase;
+        let mlBase = matchLength - usize::from(MINMATCH);
+        if mlBase > 0xffff {
+            self.longLengthType = LongLengthType::Match;
+            self.longLengthPos = (self.sequences).offset_from_unsigned(self.sequencesStart) as u32;
+        }
+        (*self.sequences).mlBase = mlBase as u16;
+        self.sequences = self.sequences.add(1);
     }
-    (*seqStorePtr.sequences).litLength = litLength as u16;
-    (*seqStorePtr.sequences).offBase = offBase;
-    let mlBase = matchLength.wrapping_sub(usize::from(MINMATCH));
-    if mlBase > 0xffff {
-        seqStorePtr.longLengthType = LongLengthType::Match;
-        seqStorePtr.longLengthPos =
-            (seqStorePtr.sequences).offset_from_unsigned(seqStorePtr.sequencesStart) as u32;
-    }
-    (*seqStorePtr.sequences).mlBase = mlBase as u16;
-    seqStorePtr.sequences = seqStorePtr.sequences.add(1);
 }
+
 #[inline(always)]
 pub(crate) unsafe fn ZSTD_storeSeq(
     seqStorePtr: &mut SeqStore,
@@ -603,7 +609,7 @@ pub(crate) unsafe fn ZSTD_storeSeq(
         ZSTD_safecopyLiterals(seqStorePtr.lit, literals, litEnd, litLimit_w);
     }
     seqStorePtr.lit = seqStorePtr.lit.add(litLength);
-    ZSTD_storeSeqOnly(seqStorePtr, litLength, offBase, matchLength);
+    seqStorePtr.store_seq_only(litLength, offBase, matchLength);
 }
 
 #[inline]

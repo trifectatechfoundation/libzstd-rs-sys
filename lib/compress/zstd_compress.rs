@@ -731,8 +731,8 @@ use crate::lib::compress::zstd_compress_internal::{
     OptState, SeqCollector, StreamStage, TableFillPurpose, ZSTD_BlockCompressor_f, ZSTD_LLcode,
     ZSTD_MLcode, ZSTD_blockSplitCtx, ZSTD_blockState_t, ZSTD_entropyCTables_t, ZSTD_fseCTables_t,
     ZSTD_getSequenceLength, ZSTD_hufCTables_t, ZSTD_localDict, ZSTD_match_t, ZSTD_minGain,
-    ZSTD_noCompressBlock, ZSTD_prefixDict, ZSTD_storeSeq, ZSTD_storeSeqOnly, ZSTD_updateRep,
-    HASH_READ_SIZE, REPCODE1_TO_OFFBASE, REPCODE3_TO_OFFBASE, ZSTD_CHUNKSIZE_MAX, ZSTD_CURRENT_MAX,
+    ZSTD_noCompressBlock, ZSTD_prefixDict, ZSTD_storeSeq, ZSTD_updateRep, HASH_READ_SIZE,
+    REPCODE1_TO_OFFBASE, REPCODE3_TO_OFFBASE, ZSTD_CHUNKSIZE_MAX, ZSTD_CURRENT_MAX,
     ZSTD_DUBT_UNSORTED_MARK, ZSTD_SHORT_CACHE_TAG_BITS, ZSTD_WINDOW_START_INDEX,
 };
 use crate::lib::compress::zstd_compress_literals::ZSTD_compressLiterals;
@@ -9092,7 +9092,7 @@ pub unsafe fn ZSTD_convertBlockSequences(
             let matchLength = seq.matchLength;
             let ll0 = litLength == 0;
             let offBase = ZSTD_finalizeOffBase(seq.offset, &updatedRepcodes, ll0);
-            ZSTD_storeSeqOnly(seqStore, litLength as usize, offBase, matchLength as usize);
+            seqStore.store_seq_only(litLength as usize, offBase, matchLength as usize);
             ZSTD_updateRep(&mut updatedRepcodes, offBase, ll0);
         }
     }
