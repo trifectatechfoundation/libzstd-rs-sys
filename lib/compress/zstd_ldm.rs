@@ -7,7 +7,7 @@ use crate::lib::compress::zstd_compress::{
 };
 use crate::lib::compress::zstd_compress_internal::{
     DictTableLoadMethod, TableFillPurpose, ZSTD_count_2segments_safe, ZSTD_count_safe,
-    ZSTD_storeSeq, HASH_READ_SIZE,
+    HASH_READ_SIZE,
 };
 use crate::lib::compress::zstd_double_fast::ZSTD_fillDoubleHashTable;
 use crate::lib::compress::zstd_fast::ZSTD_fillHashTable;
@@ -959,8 +959,7 @@ pub unsafe fn ZSTD_ldm_blockCompress(
         }
         rep[0] = sequence.offset;
         // Store the sequence
-        ZSTD_storeSeq(
-            seqStore,
+        seqStore.store_seq(
             newLitLength,
             rest.as_ptr().sub(newLitLength),
             iend,

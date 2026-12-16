@@ -39,7 +39,7 @@ use crate::lib::compress::zstd_compress::{SeqStore, ZSTD_MatchState_t};
 use crate::lib::compress::zstd_compress_internal::{
     kSearchStrength, DedicatedDictSearch, DictMatchState, DictMode, DictModeMarker, ExtDict,
     NoDict, ZSTD_count, ZSTD_count_2segments, ZSTD_hash, ZSTD_hashSalted, ZSTD_index_overlap_check,
-    ZSTD_storeSeq, REPCODE1_TO_OFFBASE, ZSTD_DUBT_UNSORTED_MARK,
+    REPCODE1_TO_OFFBASE, ZSTD_DUBT_UNSORTED_MARK,
 };
 use crate::lib::polyfill::PointerExt;
 
@@ -1981,7 +1981,7 @@ unsafe fn ZSTD_compressBlock_lazy_generic<
 
         // store sequence
         let litLength = start.offset_from_unsigned(anchor);
-        ZSTD_storeSeq(seqStore, litLength, anchor, iend, offBase, matchLength);
+        seqStore.store_seq(litLength, anchor, iend, offBase, matchLength);
         ip = start.add(matchLength);
         anchor = ip;
 
@@ -2026,7 +2026,7 @@ unsafe fn ZSTD_compressBlock_lazy_generic<
                 offBase = offset_2;
                 offset_2 = offset_1;
                 offset_1 = offBase; // swap offset_2 <=> offset_1
-                ZSTD_storeSeq(seqStore, 0, anchor, iend, REPCODE1_TO_OFFBASE, matchLength);
+                seqStore.store_seq(0, anchor, iend, REPCODE1_TO_OFFBASE, matchLength);
                 ip = ip.add(matchLength);
                 anchor = ip;
             }
@@ -2042,7 +2042,7 @@ unsafe fn ZSTD_compressBlock_lazy_generic<
                 offBase = offset_2;
                 offset_2 = offset_1;
                 offset_1 = offBase; // swap repcodes
-                ZSTD_storeSeq(seqStore, 0, anchor, iend, REPCODE1_TO_OFFBASE, matchLength);
+                seqStore.store_seq(0, anchor, iend, REPCODE1_TO_OFFBASE, matchLength);
                 ip = ip.add(matchLength);
                 anchor = ip;
             }
@@ -2527,7 +2527,7 @@ unsafe fn ZSTD_compressBlock_lazy_extDict_generic<
 
         // store sequence
         let litLength = start.offset_from_unsigned(anchor);
-        ZSTD_storeSeq(seqStore, litLength, anchor, iend, offBase, matchLength);
+        seqStore.store_seq(litLength, anchor, iend, offBase, matchLength);
         ip = start.add(matchLength);
         anchor = ip;
 
@@ -2570,7 +2570,7 @@ unsafe fn ZSTD_compressBlock_lazy_extDict_generic<
             offBase = offset_2;
             offset_2 = offset_1;
             offset_1 = offBase; // swap offset history
-            ZSTD_storeSeq(seqStore, 0, anchor, iend, REPCODE1_TO_OFFBASE, matchLength);
+            seqStore.store_seq(0, anchor, iend, REPCODE1_TO_OFFBASE, matchLength);
             ip = ip.add(matchLength);
             anchor = ip;
         }
