@@ -8,7 +8,7 @@ use crate::lib::common::zstd_internal::{
 use crate::lib::compress::hist::HIST_count_simple;
 use crate::lib::compress::huf_compress::HUF_getNbBitsFromCTable;
 use crate::lib::compress::zstd_compress::{
-    SeqStore, ZSTD_MatchState_t, ZSTD_optimal_t, ZSTD_resetSeqStore, ZSTD_OPT_SIZE,
+    SeqStore, ZSTD_MatchState_t, ZSTD_optimal_t, ZSTD_OPT_SIZE,
 };
 use crate::lib::compress::zstd_compress_internal::{
     DictMatchState, DictMode, DictModeMarker, ExtDict, NoDict, OptPrice, OptState, ZSTD_LLcode,
@@ -1546,7 +1546,7 @@ unsafe fn ZSTD_initStats_ultra(
     ZSTD_compressBlock_opt_generic::<2>(ms, seqStore, &mut tmpRep, src, DictMode::NoDict);
 
     // invalidate first scan from history, only keep entropy stats
-    ZSTD_resetSeqStore(seqStore);
+    seqStore.reset();
     ms.window.base = ms.window.base.wrapping_sub(src.len());
     ms.window.dictLimit = ms.window.dictLimit.wrapping_add(src.len() as u32);
     ms.window.lowLimit = ms.window.dictLimit;

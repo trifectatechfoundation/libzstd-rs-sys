@@ -4188,10 +4188,12 @@ unsafe fn ZSTD_storeLastLiterals(seqStorePtr: &mut SeqStore, anchor: &[u8]) {
     seqStorePtr.lit = seqStorePtr.lit.add(anchor.len());
 }
 
-pub fn ZSTD_resetSeqStore(ssPtr: &mut SeqStore) {
-    ssPtr.lit = ssPtr.litStart;
-    ssPtr.sequences = ssPtr.sequencesStart;
-    ssPtr.longLengthType = LongLengthType::None;
+impl SeqStore {
+    pub fn reset(&mut self) {
+        self.lit = self.litStart;
+        self.sequences = self.sequencesStart;
+        self.longLengthType = LongLengthType::None;
+    }
 }
 
 /// Validates and post-processes sequences obtained through the external matchfinder API:
@@ -4288,7 +4290,7 @@ unsafe fn ZSTD_buildSeqStore(zc: &mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqS
         // don't even attempt compression below a certain `src` length
         return Ok(BuildSeqStore::NoCompress);
     }
-    ZSTD_resetSeqStore(&mut zc.seqStore);
+    zc.seqStore.reset();
     // required for optimal parser to read stats from dictionary
     ms.opt.symbolCosts = &mut (*zc.blockState.prevCBlock).entropy;
     // tell the optimal parser how we expect to compress literals
@@ -8868,7 +8870,7 @@ unsafe fn ZSTD_compressSequences_internal(
             seqPos,
         )?;
         let lastBlock = blockSize == remaining.len();
-        ZSTD_resetSeqStore(&mut cctx.seqStore);
+        cctx.seqStore.reset();
 
         blockSize = sequenceCopier(
             cctx,
@@ -9255,7 +9257,7 @@ unsafe fn ZSTD_compressSequencesAndLiterals_internal(
         if block.litSize > literals.len() {
             return Err(Error::externalSequences_invalid);
         }
-        ZSTD_resetSeqStore(&mut cctx.seqStore);
+        cctx.seqStore.reset();
 
         ZSTD_convertBlockSequences(cctx, &inSeqs[..block.nbSequences], repcodeResolution)?;
         inSeqs = &inSeqs[block.nbSequences..];
