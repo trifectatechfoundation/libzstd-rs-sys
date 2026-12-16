@@ -631,7 +631,7 @@ impl From<ZSTD_cParameter> for ZSTD_bounds {
 pub type ZSTD_CStream = ZSTD_CCtx;
 
 pub type ZSTD_SequenceCopier_f = unsafe fn(
-    *mut ZSTD_CCtx,
+    &mut ZSTD_CCtx,
     &mut ZSTD_SequencePosition,
     &[ZSTD_Sequence],
     &[u8],
@@ -8497,7 +8497,7 @@ fn ZSTD_finalizeOffBase(rawOffset: u32, rep: &RepCodes, ll0: bool) -> u32 {
 ///
 /// `src.len()` on success, or a ZSTD_error
 unsafe fn ZSTD_transferSequences_wBlockDelim(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     seqPos: &mut ZSTD_SequencePosition,
     inSeqs: &[ZSTD_Sequence],
     src: &[u8],
@@ -8507,15 +8507,15 @@ unsafe fn ZSTD_transferSequences_wBlockDelim(
     let startIdx = idx;
     let mut pos = 0usize;
 
-    let dictSize = if !((*cctx).cdict).is_null() {
-        (*(*cctx).cdict).dictContentSize as u32
-    } else if !((*cctx).prefixDict.dict).is_null() {
-        (*cctx).prefixDict.dictSize as u32
+    let dictSize = if !cctx.cdict.is_null() {
+        (*cctx.cdict).dictContentSize as u32
+    } else if !cctx.prefixDict.dict.is_null() {
+        cctx.prefixDict.dictSize as u32
     } else {
         0
     };
 
-    let mut updatedRepcodes = (*(*cctx).blockState.prevCBlock).rep;
+    let mut updatedRepcodes = (*cctx.blockState.prevCBlock).rep;
     for seq in &inSeqs[startIdx as usize..] {
         if seq.matchLength == 0 && seq.offset == 0 {
             break;
@@ -8532,25 +8532,25 @@ unsafe fn ZSTD_transferSequences_wBlockDelim(
             ZSTD_updateRep(&mut updatedRepcodes, offBase, ll0);
         }
 
-        if (*cctx).appliedParams.validateSequences != 0 {
+        if cctx.appliedParams.validateSequences != 0 {
             seqPos.posInSrc = seqPos
                 .posInSrc
                 .wrapping_add(litLength.wrapping_add(matchLength) as usize);
             ZSTD_validateSequence(
                 offBase,
                 matchLength,
-                (*cctx).appliedParams.cParams.minMatch,
+                cctx.appliedParams.cParams.minMatch,
                 seqPos.posInSrc,
-                (*cctx).appliedParams.cParams.windowLog,
+                cctx.appliedParams.cParams.windowLog,
                 dictSize as usize,
-                (*cctx).appliedParams.has_ext_seq_prod(),
+                cctx.appliedParams.has_ext_seq_prod(),
             )?;
         }
-        if idx.wrapping_sub(seqPos.idx) as usize >= (*cctx).seqStore.maxNbSeq {
+        if idx.wrapping_sub(seqPos.idx) as usize >= cctx.seqStore.maxNbSeq {
             return Err(Error::externalSequences_invalid);
         }
         ZSTD_storeSeq(
-            &mut (*cctx).seqStore,
+            &mut cctx.seqStore,
             litLength as usize,
             src[pos..].as_ptr(),
             src.as_ptr_range().end,
@@ -8585,11 +8585,11 @@ unsafe fn ZSTD_transferSequences_wBlockDelim(
         }
     }
 
-    (*(*cctx).blockState.nextCBlock).rep = updatedRepcodes;
+    (*cctx.blockState.nextCBlock).rep = updatedRepcodes;
 
     if inSeqs[idx as usize].litLength != 0 {
         ZSTD_storeLastLiterals(
-            &mut (*cctx).seqStore,
+            &mut cctx.seqStore,
             &src[pos..][..inSeqs[idx as usize].litLength as usize],
         );
         pos = pos.wrapping_add(inSeqs[idx as usize].litLength as usize);
@@ -8618,7 +8618,7 @@ unsafe fn ZSTD_transferSequences_wBlockDelim(
 /// The number of bytes consumed from `src`, necessarily <= `src.len()`.
 /// Otherwise, it may return a ZSTD error if something went wrong.
 unsafe fn ZSTD_transferSequences_noDelim(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     seqPos: &mut ZSTD_SequencePosition,
     inSeqs: &[ZSTD_Sequence],
     src: &[u8],
@@ -8634,14 +8634,15 @@ unsafe fn ZSTD_transferSequences_noDelim(
     /* TODO(embg) support fast parsing mode in noBlockDelim mode */
     let _ = externalRepSearch;
 
-    let dictSize = if !((*cctx).cdict).is_null() {
-        (*(*cctx).cdict).dictContentSize
-    } else if !((*cctx).prefixDict.dict).is_null() {
-        (*cctx).prefixDict.dictSize
+    let minMatch = cctx.appliedParams.cParams.minMatch;
+    let dictSize = if !cctx.cdict.is_null() {
+        (*cctx.cdict).dictContentSize
+    } else if !cctx.prefixDict.dict.is_null() {
+        cctx.prefixDict.dictSize
     } else {
         0
     };
-    let mut updatedRepcodes = (*(*cctx).blockState.prevCBlock).rep;
+    let mut updatedRepcodes = (*cctx.blockState.prevCBlock).rep;
     for currSeq in inSeqs.get(idx as usize..).unwrap_or_default() {
         if endPosInSequence == 0 || finalMatchSplit {
             break;
@@ -8678,21 +8679,15 @@ unsafe fn ZSTD_transferSequences_noDelim(
             let mut firstHalfMatchLength = endPosInSequence
                 .wrapping_sub(startPosInSequence)
                 .wrapping_sub(litLength);
-            if matchLength as usize > src.len()
-                && firstHalfMatchLength >= (*cctx).appliedParams.cParams.minMatch
-            {
+            if matchLength as usize > src.len() && firstHalfMatchLength >= minMatch {
                 // Only ever split the match if it is larger than the block size
                 let secondHalfMatchLength = (currSeq.matchLength)
                     .wrapping_add(currSeq.litLength)
                     .wrapping_sub(endPosInSequence);
-                if secondHalfMatchLength < (*cctx).appliedParams.cParams.minMatch {
+                if secondHalfMatchLength < minMatch {
                     // Move the endPosInSequence backward so that it creates match of minMatch length
-                    endPosInSequence = (endPosInSequence as core::ffi::c_uint).wrapping_sub(
-                        ((*cctx).appliedParams.cParams.minMatch)
-                            .wrapping_sub(secondHalfMatchLength),
-                    );
-                    bytesAdjustment = ((*cctx).appliedParams.cParams.minMatch)
-                        .wrapping_sub(secondHalfMatchLength);
+                    bytesAdjustment = minMatch.wrapping_sub(secondHalfMatchLength);
+                    endPosInSequence = endPosInSequence.wrapping_sub(bytesAdjustment);
                     firstHalfMatchLength = firstHalfMatchLength.wrapping_sub(bytesAdjustment);
                 }
                 matchLength = firstHalfMatchLength;
@@ -8715,27 +8710,27 @@ unsafe fn ZSTD_transferSequences_noDelim(
         let offBase = ZSTD_finalizeOffBase(rawOffset, &updatedRepcodes, ll0);
         ZSTD_updateRep(&mut updatedRepcodes, offBase, ll0);
 
-        if (*cctx).appliedParams.validateSequences != 0 {
+        if cctx.appliedParams.validateSequences != 0 {
             seqPos.posInSrc = seqPos
                 .posInSrc
                 .wrapping_add(litLength.wrapping_add(matchLength) as usize);
             ZSTD_validateSequence(
                 offBase,
                 matchLength,
-                (*cctx).appliedParams.cParams.minMatch,
+                minMatch,
                 seqPos.posInSrc,
-                (*cctx).appliedParams.cParams.windowLog,
+                cctx.appliedParams.cParams.windowLog,
                 dictSize,
-                (*cctx).appliedParams.has_ext_seq_prod(),
+                cctx.appliedParams.has_ext_seq_prod(),
             )?;
         }
 
-        if idx.wrapping_sub(seqPos.idx) as usize >= (*cctx).seqStore.maxNbSeq {
+        if idx.wrapping_sub(seqPos.idx) as usize >= cctx.seqStore.maxNbSeq {
             return Err(Error::externalSequences_invalid);
         }
 
         ZSTD_storeSeq(
-            &mut (*cctx).seqStore,
+            &mut cctx.seqStore,
             litLength as usize,
             src[pos..].as_ptr(),
             src.as_ptr_range().end,
@@ -8751,13 +8746,13 @@ unsafe fn ZSTD_transferSequences_noDelim(
 
     seqPos.idx = idx;
     seqPos.posInSequence = endPosInSequence;
-    (*(*cctx).blockState.nextCBlock).rep = updatedRepcodes;
+    (*cctx.blockState.nextCBlock).rep = updatedRepcodes;
 
     let end = src.len() - bytesAdjustment as usize;
     if pos != end {
         // Store any last literals
         let lastLLSize = end - pos;
-        ZSTD_storeLastLiterals(&mut (*cctx).seqStore, &src[pos..end]);
+        ZSTD_storeLastLiterals(&mut cctx.seqStore, &src[pos..end]);
         seqPos.posInSrc = seqPos.posInSrc.wrapping_add(lastLLSize);
     }
 
