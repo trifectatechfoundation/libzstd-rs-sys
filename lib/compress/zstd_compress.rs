@@ -7813,7 +7813,7 @@ impl ZSTD_CCtx {
 ///
 /// The hint size for next input to complete ongoing block
 unsafe fn ZSTD_compressStream_generic(
-    zcs: *mut ZSTD_CStream,
+    zcs: &mut ZSTD_CStream,
     output: &mut ZSTD_outBuffer,
     input: &mut ZSTD_inBuffer,
     flushMode: ZSTD_EndDirective,
@@ -7841,21 +7841,21 @@ unsafe fn ZSTD_compressStream_generic(
         ostart
     };
 
-    if (*zcs).appliedParams.inBufferMode == ZSTD_bm_stable {
-        debug_assert!(input.pos >= (*zcs).stableIn_notConsumed);
-        input.pos = input.pos.wrapping_sub((*zcs).stableIn_notConsumed);
+    if zcs.appliedParams.inBufferMode == ZSTD_bm_stable {
+        debug_assert!(input.pos >= zcs.stableIn_notConsumed);
+        input.pos = input.pos.wrapping_sub(zcs.stableIn_notConsumed);
         if !ip.is_null() {
-            ip = ip.sub((*zcs).stableIn_notConsumed);
+            ip = ip.sub(zcs.stableIn_notConsumed);
         }
-        (*zcs).stableIn_notConsumed = 0;
+        zcs.stableIn_notConsumed = 0;
     }
-    if (*zcs).appliedParams.inBufferMode == ZSTD_bm_buffered {
-        assert!(!(*zcs).inBuff.is_null());
-        assert!((*zcs).inBuffSize > 0);
+    if zcs.appliedParams.inBufferMode == ZSTD_bm_buffered {
+        assert!(!zcs.inBuff.is_null());
+        assert!(zcs.inBuffSize > 0);
     }
-    if (*zcs).appliedParams.outBufferMode == ZSTD_bm_buffered {
-        assert!(!(*zcs).outBuff.is_null());
-        assert!((*zcs).outBuffSize > 0);
+    if zcs.appliedParams.outBufferMode == ZSTD_bm_buffered {
+        assert!(!zcs.outBuff.is_null());
+        assert!(zcs.outBuffSize > 0);
     }
     if input.src.is_null() {
         debug_assert_eq!(input.size, 0);
@@ -7868,14 +7868,14 @@ unsafe fn ZSTD_compressStream_generic(
     debug_assert!(flushMode <= ZSTD_e_end);
 
     loop {
-        match (*zcs).streamStage {
+        match zcs.streamStage {
             StreamStage::Init => return Err(Error::init_missing),
             StreamStage::Load => {
                 if flushMode == ZSTD_e_end
                     && (oend.offset_from_unsigned(op)
                         >= ZSTD_compressBound(iend.offset_from_unsigned(ip))
-                        || (*zcs).appliedParams.outBufferMode == ZSTD_bm_stable)
-                    && (*zcs).inBuffPos == 0
+                        || zcs.appliedParams.outBufferMode == ZSTD_bm_stable)
+                    && zcs.inBuffPos == 0
                 {
                     // shortcut to compression pass directly into output buffer
                     let dst: &mut [MaybeUninit<u8>] = if op.is_null() {
@@ -7888,53 +7888,53 @@ unsafe fn ZSTD_compressStream_generic(
                     } else {
                         core::slice::from_raw_parts(ip, iend.offset_from_unsigned(ip))
                     };
-                    let cSize = ZSTD_compressEnd_internal(&mut *zcs, dst, src)?;
+                    let cSize = ZSTD_compressEnd_internal(zcs, dst, src)?;
                     ip = iend;
                     op = op.add(cSize);
-                    (*zcs).frameEnded = 1;
+                    zcs.frameEnded = 1;
                     ZSTD_CCtx_reset(zcs, ZSTD_ResetDirective::ZSTD_reset_session_only);
                     break;
                 }
-                if (*zcs).appliedParams.inBufferMode == ZSTD_bm_buffered {
-                    let toLoad = ((*zcs).inBuffTarget).wrapping_sub((*zcs).inBuffPos);
+                if zcs.appliedParams.inBufferMode == ZSTD_bm_buffered {
+                    let toLoad = zcs.inBuffTarget.wrapping_sub(zcs.inBuffPos);
                     let loaded = ZSTD_limitCopy(
-                        ((*zcs).inBuff).add((*zcs).inBuffPos),
+                        zcs.inBuff.add(zcs.inBuffPos),
                         toLoad,
                         ip,
                         iend.offset_from_unsigned(ip),
                     );
-                    (*zcs).inBuffPos = ((*zcs).inBuffPos).wrapping_add(loaded);
+                    zcs.inBuffPos = zcs.inBuffPos.wrapping_add(loaded);
                     if !ip.is_null() {
                         ip = ip.add(loaded);
                     }
-                    if flushMode == ZSTD_e_continue && (*zcs).inBuffPos < (*zcs).inBuffTarget
-                        || flushMode == ZSTD_e_flush && (*zcs).inBuffPos == (*zcs).inToCompress
+                    if flushMode == ZSTD_e_continue && zcs.inBuffPos < zcs.inBuffTarget
+                        || flushMode == ZSTD_e_flush && zcs.inBuffPos == zcs.inToCompress
                     {
                         break;
                     }
                 } else if flushMode == ZSTD_e_continue
-                    && iend.offset_from_unsigned(ip) < (*zcs).blockSizeMax
+                    && iend.offset_from_unsigned(ip) < zcs.blockSizeMax
                 {
-                    (*zcs).stableIn_notConsumed = iend.offset_from_unsigned(ip);
+                    zcs.stableIn_notConsumed = iend.offset_from_unsigned(ip);
                     ip = iend;
                     break;
                 } else if flushMode == ZSTD_e_flush && ip == iend {
                     break;
                 }
-                let inputBuffered = (*zcs).appliedParams.inBufferMode == ZSTD_bm_buffered;
+                let inputBuffered = zcs.appliedParams.inBufferMode == ZSTD_bm_buffered;
                 let oSize = oend.offset_from_unsigned(op);
                 let iSize = if inputBuffered {
-                    ((*zcs).inBuffPos).wrapping_sub((*zcs).inToCompress)
-                } else if iend.offset_from_unsigned(ip) < (*zcs).blockSizeMax {
+                    zcs.inBuffPos.wrapping_sub(zcs.inToCompress)
+                } else if iend.offset_from_unsigned(ip) < zcs.blockSizeMax {
                     iend.offset_from_unsigned(ip)
                 } else {
-                    (*zcs).blockSizeMax
+                    zcs.blockSizeMax
                 };
                 // Compress into output buffer, to skip flush stage.
                 let intoOutput = oSize >= ZSTD_compressBound(iSize)
-                    || (*zcs).appliedParams.outBufferMode == ZSTD_bm_stable;
+                    || zcs.appliedParams.outBufferMode == ZSTD_bm_stable;
                 let cDst: &mut [MaybeUninit<u8>] = if !intoOutput {
-                    core::slice::from_raw_parts_mut((*zcs).outBuff.cast(), (*zcs).outBuffSize)
+                    core::slice::from_raw_parts_mut(zcs.outBuff.cast(), zcs.outBuffSize)
                 } else if op.is_null() {
                     &mut []
                 } else {
@@ -7942,25 +7942,23 @@ unsafe fn ZSTD_compressStream_generic(
                 };
                 let cSize = if inputBuffered {
                     let lastBlock = flushMode == ZSTD_e_end && ip == iend;
-                    let src = core::slice::from_raw_parts(
-                        (*zcs).inBuff.add((*zcs).inToCompress).cast(),
-                        iSize,
-                    );
+                    let src =
+                        core::slice::from_raw_parts(zcs.inBuff.add(zcs.inToCompress).cast(), iSize);
                     let cSize = if lastBlock {
-                        ZSTD_compressEnd_internal(&mut *zcs, cDst, src)?
+                        ZSTD_compressEnd_internal(zcs, cDst, src)?
                     } else {
-                        ZSTD_compressContinue_internal(&mut *zcs, cDst, src, true, false)?
+                        ZSTD_compressContinue_internal(zcs, cDst, src, true, false)?
                     };
-                    (*zcs).frameEnded = u32::from(lastBlock);
-                    (*zcs).inBuffTarget = ((*zcs).inBuffPos).wrapping_add((*zcs).blockSizeMax);
-                    if (*zcs).inBuffTarget > (*zcs).inBuffSize {
-                        (*zcs).inBuffPos = 0;
-                        (*zcs).inBuffTarget = (*zcs).blockSizeMax;
+                    zcs.frameEnded = u32::from(lastBlock);
+                    zcs.inBuffTarget = zcs.inBuffPos.wrapping_add(zcs.blockSizeMax);
+                    if zcs.inBuffTarget > zcs.inBuffSize {
+                        zcs.inBuffPos = 0;
+                        zcs.inBuffTarget = zcs.blockSizeMax;
                     }
                     if !lastBlock {
-                        assert!((*zcs).inBuffTarget <= (*zcs).inBuffSize);
+                        assert!(zcs.inBuffTarget <= zcs.inBuffSize);
                     }
-                    (*zcs).inToCompress = (*zcs).inBuffPos;
+                    zcs.inToCompress = zcs.inBuffPos;
                     cSize
                 } else {
                     let lastBlock = flushMode == ZSTD_e_end && ip.add(iSize) == iend;
@@ -7970,14 +7968,14 @@ unsafe fn ZSTD_compressStream_generic(
                         core::slice::from_raw_parts(ip, iSize)
                     };
                     let cSize = if lastBlock {
-                        ZSTD_compressEnd_internal(&mut *zcs, cDst, src)?
+                        ZSTD_compressEnd_internal(zcs, cDst, src)?
                     } else {
-                        ZSTD_compressContinue_internal(&mut *zcs, cDst, src, true, false)?
+                        ZSTD_compressContinue_internal(zcs, cDst, src, true, false)?
                     };
                     if !ip.is_null() {
                         ip = ip.add(iSize);
                     }
-                    (*zcs).frameEnded = u32::from(lastBlock);
+                    zcs.frameEnded = u32::from(lastBlock);
                     if lastBlock {
                         assert_eq!(ip, iend);
                     }
@@ -7985,48 +7983,48 @@ unsafe fn ZSTD_compressStream_generic(
                 };
                 if intoOutput {
                     op = op.add(cSize);
-                    if (*zcs).frameEnded != 0 {
+                    if zcs.frameEnded != 0 {
                         ZSTD_CCtx_reset(zcs, ZSTD_ResetDirective::ZSTD_reset_session_only);
                         break;
                     }
                 } else {
-                    (*zcs).outBuffContentSize = cSize;
-                    (*zcs).outBuffFlushedSize = 0;
-                    (*zcs).streamStage = StreamStage::Flush;
+                    zcs.outBuffContentSize = cSize;
+                    zcs.outBuffFlushedSize = 0;
+                    zcs.streamStage = StreamStage::Flush;
                 }
             }
             StreamStage::Flush => {
-                let toFlush = ((*zcs).outBuffContentSize).wrapping_sub((*zcs).outBuffFlushedSize);
+                let toFlush = zcs.outBuffContentSize.wrapping_sub(zcs.outBuffFlushedSize);
                 let flushed = ZSTD_limitCopy(
                     op,
                     oend.offset_from_unsigned(op),
-                    ((*zcs).outBuff).add((*zcs).outBuffFlushedSize),
+                    zcs.outBuff.add(zcs.outBuffFlushedSize),
                     toFlush,
                 );
                 if flushed != 0 {
                     op = op.add(flushed);
                 }
-                (*zcs).outBuffFlushedSize = ((*zcs).outBuffFlushedSize).wrapping_add(flushed);
+                zcs.outBuffFlushedSize = zcs.outBuffFlushedSize.wrapping_add(flushed);
                 if toFlush != flushed {
                     // flush not fully completed, presumably because dst is too small
                     break;
                 }
-                (*zcs).outBuffFlushedSize = 0;
-                (*zcs).outBuffContentSize = 0;
-                if (*zcs).frameEnded != 0 {
+                zcs.outBuffFlushedSize = 0;
+                zcs.outBuffContentSize = 0;
+                if zcs.frameEnded != 0 {
                     ZSTD_CCtx_reset(zcs, ZSTD_ResetDirective::ZSTD_reset_session_only);
                     break;
                 }
-                (*zcs).streamStage = StreamStage::Load;
+                zcs.streamStage = StreamStage::Load;
             }
         }
     }
     input.pos = ip.offset_from_unsigned(istart);
     output.pos = op.offset_from_unsigned(ostart);
-    if (*zcs).frameEnded != 0 {
+    if zcs.frameEnded != 0 {
         return Ok(0);
     }
-    Ok((*zcs).next_input_size_hint())
+    Ok(zcs.next_input_size_hint())
 }
 
 impl ZSTD_CCtx {
@@ -8350,7 +8348,7 @@ unsafe fn compress_stream(
         return Ok(flushMin);
     }
 
-    ZSTD_compressStream_generic(cctx, output, input, endOp)?;
+    ZSTD_compressStream_generic(&mut *cctx, output, input, endOp)?;
     (*cctx).set_buffer_expectations(output, input);
 
     Ok(((*cctx).outBuffContentSize).wrapping_sub((*cctx).outBuffFlushedSize))
