@@ -8043,13 +8043,14 @@ pub unsafe extern "C" fn ZSTD_compressStream(
     output: *mut ZSTD_outBuffer,
     input: *mut ZSTD_inBuffer,
 ) -> usize {
+    let zcs = &mut *zcs;
     let input = input.as_mut().unwrap();
     let output = output.as_mut().unwrap();
 
     if let Err(err) = compress_stream(zcs, output, input, ZSTD_e_continue) {
         return err.to_error_code();
     }
-    (*zcs).next_input_size_hint_mt_or_st()
+    zcs.next_input_size_hint_mt_or_st()
 }
 
 impl ZSTD_CCtx {
@@ -8244,11 +8245,11 @@ pub unsafe extern "C" fn ZSTD_compressStream2(
 ) -> usize {
     let input = input.as_mut().unwrap();
     let output = output.as_mut().unwrap();
-    compress_stream(cctx, output, input, endOp).unwrap_or_else(|err| err.to_error_code())
+    compress_stream(&mut *cctx, output, input, endOp).unwrap_or_else(|err| err.to_error_code())
 }
 
 unsafe fn compress_stream(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     output: &mut ZSTD_outBuffer,
     input: &mut ZSTD_inBuffer,
     endOp: ZSTD_EndDirective,
@@ -8264,64 +8265,64 @@ unsafe fn compress_stream(
     }
 
     // transparent initialization stage
-    if (*cctx).streamStage == StreamStage::Init {
+    if cctx.streamStage == StreamStage::Init {
         // no obligation to start from pos==0
         let inputSize = input.size.wrapping_sub(input.pos);
-        let totalInputSize = inputSize.wrapping_add((*cctx).stableIn_notConsumed);
-        if (*cctx).requestedParams.inBufferMode == ZSTD_bm_stable
+        let totalInputSize = inputSize.wrapping_add(cctx.stableIn_notConsumed);
+        if cctx.requestedParams.inBufferMode == ZSTD_bm_stable
             && endOp == ZSTD_e_continue
             && totalInputSize < ZSTD_BLOCKSIZE_MAX as usize
         {
-            if (*cctx).stableIn_notConsumed != 0 {
+            if cctx.stableIn_notConsumed != 0 {
                 // check stable source guarantees
-                if input.src != (*cctx).expectedInBuffer.src {
+                if input.src != cctx.expectedInBuffer.src {
                     return Err(Error::stabilityCondition_notRespected);
                 }
-                if input.pos != (*cctx).expectedInBuffer.size {
+                if input.pos != cctx.expectedInBuffer.size {
                     return Err(Error::stabilityCondition_notRespected);
                 }
             }
             // pretend input was consumed, to give a sense forward progress
             input.pos = input.size;
             // save stable inBuffer, for later control, and flush/end
-            (*cctx).expectedInBuffer = *input;
+            cctx.expectedInBuffer = *input;
             // but actually input wasn't consumed, so keep track of position from where compression shall resume
-            (*cctx).stableIn_notConsumed = ((*cctx).stableIn_notConsumed).wrapping_add(inputSize);
+            cctx.stableIn_notConsumed = cctx.stableIn_notConsumed.wrapping_add(inputSize);
             // don't initialize yet, wait for the first block of flush() order, for better parameters adaptation
-            return Ok((*cctx).requestedParams.format.frame_header_size_min());
+            return Ok(cctx.requestedParams.format.frame_header_size_min());
         }
-        ZSTD_CCtx_init_compressStream2(&mut *cctx, endOp, totalInputSize)?;
-        (*cctx).set_buffer_expectations(output, input);
+        ZSTD_CCtx_init_compressStream2(cctx, endOp, totalInputSize)?;
+        cctx.set_buffer_expectations(output, input);
     }
 
-    (*cctx).check_buffer_stability(output, input)?;
+    cctx.check_buffer_stability(output, input)?;
 
     // compression stage
     #[cfg(feature = "multithread")]
-    if (*cctx).appliedParams.nbWorkers > 0 {
+    if cctx.appliedParams.nbWorkers > 0 {
         let mut flushMin: usize;
-        if (*cctx).cParamsChanged != 0 {
-            ZSTDMT_updateCParams_whileCompressing((*cctx).mtctx, &(*cctx).requestedParams);
-            (*cctx).cParamsChanged = 0;
+        if cctx.cParamsChanged != 0 {
+            ZSTDMT_updateCParams_whileCompressing(cctx.mtctx, &cctx.requestedParams);
+            cctx.cParamsChanged = 0;
         }
-        if (*cctx).stableIn_notConsumed != 0 {
+        if cctx.stableIn_notConsumed != 0 {
             // some early data was skipped - make it available for consumption
-            input.pos = input.pos.wrapping_sub((*cctx).stableIn_notConsumed);
-            (*cctx).stableIn_notConsumed = 0;
+            input.pos = input.pos.wrapping_sub(cctx.stableIn_notConsumed);
+            cctx.stableIn_notConsumed = 0;
         }
         loop {
             let ipos = input.pos;
             let opos = output.pos;
-            let result = ZSTDMT_compressStream_generic((*cctx).mtctx, output, input, endOp);
-            (*cctx).consumedSrcSize = ((*cctx).consumedSrcSize)
+            let result = ZSTDMT_compressStream_generic(cctx.mtctx, output, input, endOp);
+            cctx.consumedSrcSize = (cctx.consumedSrcSize)
                 .wrapping_add(input.pos.wrapping_sub(ipos) as core::ffi::c_ulonglong);
-            (*cctx).producedCSize = ((*cctx).producedCSize)
+            cctx.producedCSize = (cctx.producedCSize)
                 .wrapping_add(output.pos.wrapping_sub(opos) as core::ffi::c_ulonglong);
             flushMin = result.inspect_err(|_| {
                 ZSTD_CCtx_reset(cctx, ZSTD_ResetDirective::ZSTD_reset_session_only);
             })?;
             if endOp == ZSTD_e_end && flushMin == 0 {
-                ZSTD_CCtx_trace(&mut *cctx, 0);
+                ZSTD_CCtx_trace(cctx, 0);
                 ZSTD_CCtx_reset(cctx, ZSTD_ResetDirective::ZSTD_reset_session_only);
             }
 
@@ -8344,14 +8345,14 @@ unsafe fn compress_stream(
 
         // Either we don't require maximum forward progress, we've finished the
         // flush, or we are out of output space.
-        (*cctx).set_buffer_expectations(output, input);
+        cctx.set_buffer_expectations(output, input);
         return Ok(flushMin);
     }
 
-    ZSTD_compressStream_generic(&mut *cctx, output, input, endOp)?;
-    (*cctx).set_buffer_expectations(output, input);
+    ZSTD_compressStream_generic(cctx, output, input, endOp)?;
+    cctx.set_buffer_expectations(output, input);
 
-    Ok(((*cctx).outBuffContentSize).wrapping_sub((*cctx).outBuffFlushedSize))
+    Ok((cctx.outBuffContentSize).wrapping_sub(cctx.outBuffFlushedSize))
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_compressStream2_simpleArgs))]
@@ -8377,8 +8378,8 @@ pub unsafe extern "C" fn ZSTD_compressStream2_simpleArgs(
     };
 
     // compress_stream() will check validity of dstPos and srcPos
-    let cErr =
-        compress_stream(cctx, &mut output, &mut input, endOp).unwrap_or_else(|e| e.to_error_code());
+    let cErr = compress_stream(&mut *cctx, &mut output, &mut input, endOp)
+        .unwrap_or_else(|e| e.to_error_code());
     *dstPos = output.pos;
     *srcPos = input.pos;
     cErr
@@ -9431,7 +9432,8 @@ pub unsafe extern "C" fn ZSTD_flushStream(
     zcs: *mut ZSTD_CStream,
     output: *mut ZSTD_outBuffer,
 ) -> usize {
-    let mut input = inBuffer_forEndFlush(&*zcs);
+    let zcs = &mut *zcs;
+    let mut input = inBuffer_forEndFlush(zcs);
     input.size = input.pos; // do not ingest more input during flush
     let output = output.as_mut().unwrap();
     compress_stream(zcs, output, &mut input, ZSTD_e_flush).unwrap_or_else(|e| e.to_error_code())
@@ -9442,23 +9444,24 @@ pub unsafe extern "C" fn ZSTD_endStream(
     zcs: *mut ZSTD_CStream,
     output: *mut ZSTD_outBuffer,
 ) -> usize {
-    let mut input = inBuffer_forEndFlush(&*zcs);
+    let zcs = &mut *zcs;
+    let mut input = inBuffer_forEndFlush(zcs);
     let output = output.as_mut().unwrap();
     let remainingToFlush = match compress_stream(zcs, output, &mut input, ZSTD_e_end) {
         Ok(remaining) => remaining,
         Err(err) => return err.to_error_code(),
     };
-    if (*zcs).appliedParams.nbWorkers > 0 {
+    if zcs.appliedParams.nbWorkers > 0 {
         return remainingToFlush; // minimal estimation
     }
 
     // single thread mode: attempt to calculate remaining to flush more precisely
-    let lastBlockSize = match (*zcs).frameEnded {
+    let lastBlockSize = match zcs.frameEnded {
         0 => ZSTD_BLOCKHEADERSIZE,
         _ => 0,
     };
-    let checksumSize = match (*zcs).frameEnded {
-        0 => ((*zcs).appliedParams.fParams.checksumFlag as usize) * 4,
+    let checksumSize = match zcs.frameEnded {
+        0 => (zcs.appliedParams.fParams.checksumFlag as usize) * 4,
         _ => 0,
     };
 
