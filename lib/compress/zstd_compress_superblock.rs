@@ -636,10 +636,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
     let sequences = seqStorePtr.seqs();
     let nbSeqs = sequences.len();
     let mut sp = sequences; // tracks progresses within seqStorePtr->sequences
-    let lstart: *const u8 = seqStorePtr.litStart;
-    let lend: *const u8 = seqStorePtr.lit;
-    let nbLiterals = lend.offset_from_unsigned(lstart);
-    let mut literals = core::slice::from_raw_parts(lstart, nbLiterals);
+    let mut literals = seqStorePtr.literals();
     let mut remaining = src;
     let dstCapacity = dst.len();
     let mut llCodes = core::slice::from_raw_parts(seqStorePtr.llCode, nbSeqs);
@@ -667,7 +664,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
 
         // quick estimation
         let avgLitCost = (ebs.estLitSize * BYTESCALE)
-            .checked_div(nbLiterals)
+            .checked_div(literals.len())
             .unwrap_or(BYTESCALE);
 
         let avgSeqCost = ebs.estBlockSize.wrapping_sub(ebs.estLitSize) * BYTESCALE / nbSeqs;
