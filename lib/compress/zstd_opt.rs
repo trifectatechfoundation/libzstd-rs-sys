@@ -13,7 +13,7 @@ use crate::lib::compress::zstd_compress::{
 use crate::lib::compress::zstd_compress_internal::{
     DictMatchState, DictMode, DictModeMarker, ExtDict, NoDict, OptPrice, OptState, ZSTD_LLcode,
     ZSTD_MLcode, ZSTD_count, ZSTD_count_2segments, ZSTD_hash, ZSTD_hash32Ptr,
-    ZSTD_index_overlap_check, ZSTD_match_t, ZSTD_storeSeq, ZSTD_updateRep,
+    ZSTD_index_overlap_check, ZSTD_match_t, ZSTD_updateRep,
 };
 use crate::lib::compress::zstd_ldm::RawSeqCursor;
 use crate::lib::polyfill::PointerExt;
@@ -1499,14 +1499,7 @@ unsafe fn ZSTD_compressBlock_opt_generic<const OPT_LEVEL: u32>(
                             offBase,
                             mlen,
                         );
-                        ZSTD_storeSeq(
-                            seqStore,
-                            llen as usize,
-                            anchor,
-                            iend,
-                            offBase,
-                            mlen as usize,
-                        );
+                        seqStore.store_seq(llen as usize, anchor, iend, offBase, mlen as usize);
                         anchor = anchor.offset(advance as isize);
                         ip = anchor;
                     }

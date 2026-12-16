@@ -582,34 +582,39 @@ impl SeqStore {
         (*self.sequences).mlBase = mlBase as u16;
         self.sequences = self.sequences.add(1);
     }
-}
 
-#[inline(always)]
-pub(crate) unsafe fn ZSTD_storeSeq(
-    seqStorePtr: &mut SeqStore,
-    litLength: usize,
-    literals: *const u8,
-    litLimit: *const u8,
-    offBase: u32,
-    matchLength: usize,
-) {
-    let litLimit_w = litLimit.wrapping_sub(WILDCOPY_OVERLENGTH);
-    let litEnd = literals.add(litLength);
-    if litEnd <= litLimit_w {
-        ZSTD_copy16(seqStorePtr.lit, literals);
-        if litLength > 16 {
-            ZSTD_wildcopy(
-                seqStorePtr.lit.add(16),
-                literals.add(16),
-                litLength.wrapping_sub(16),
-                Overlap::NoOverlap,
-            );
+    /// Store a sequence (litlen, litPtr, offBase and matchLength) into SeqStore.
+    /// Allowed to over-read literals up to litLimit.
+    ///
+    /// - `offBase`: Users should employ macros REPCODE_TO_OFFBASE() and OFFSET_TO_OFFBASE().
+    /// - `matchLength`: must be >= [`MINMATCH`]
+    #[inline(always)]
+    pub(crate) unsafe fn store_seq(
+        &mut self,
+        litLength: usize,
+        literals: *const u8,
+        litLimit: *const u8,
+        offBase: u32,
+        matchLength: usize,
+    ) {
+        let litLimit_w = litLimit.wrapping_sub(WILDCOPY_OVERLENGTH);
+        let litEnd = literals.add(litLength);
+        if litEnd <= litLimit_w {
+            ZSTD_copy16(self.lit, literals);
+            if litLength > 16 {
+                ZSTD_wildcopy(
+                    self.lit.add(16),
+                    literals.add(16),
+                    litLength.wrapping_sub(16),
+                    Overlap::NoOverlap,
+                );
+            }
+        } else {
+            ZSTD_safecopyLiterals(self.lit, literals, litEnd, litLimit_w);
         }
-    } else {
-        ZSTD_safecopyLiterals(seqStorePtr.lit, literals, litEnd, litLimit_w);
+        self.lit = self.lit.add(litLength);
+        self.store_seq_only(litLength, offBase, matchLength);
     }
-    seqStorePtr.lit = seqStorePtr.lit.add(litLength);
-    seqStorePtr.store_seq_only(litLength, offBase, matchLength);
 }
 
 #[inline]
