@@ -4418,14 +4418,14 @@ unsafe fn ZSTD_buildSeqStore(zc: &mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqS
         }
     } else {
         // not long range mode and no external matchfinder
-        let blockCompressor_0 = ZSTD_selectBlockCompressor(
+        let blockCompressor = ZSTD_selectBlockCompressor(
             zc.appliedParams.cParams.strategy,
             zc.appliedParams.useRowMatchFinder,
             dictMode,
         );
         ms.ldmSeqStore = core::ptr::null();
 
-        blockCompressor_0(
+        blockCompressor(
             ms,
             &mut zc.seqStore,
             &mut (*zc.blockState.nextCBlock).rep,
