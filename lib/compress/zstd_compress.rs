@@ -737,10 +737,10 @@ use crate::lib::compress::zstd_compress_internal::{
     BufferedPolicy, CParamMode, CompressionStage, DictMode, DictTableLoadMethod, LongLengthType,
     OptState, SeqCollector, StreamStage, TableFillPurpose, ZSTD_BlockCompressor_f, ZSTD_LLcode,
     ZSTD_MLcode, ZSTD_blockSplitCtx, ZSTD_blockState_t, ZSTD_entropyCTables_t, ZSTD_fseCTables_t,
-    ZSTD_getSequenceLength, ZSTD_hufCTables_t, ZSTD_localDict, ZSTD_match_t, ZSTD_minGain,
-    ZSTD_noCompressBlock, ZSTD_prefixDict, ZSTD_updateRep, HASH_READ_SIZE, REPCODE1_TO_OFFBASE,
-    REPCODE3_TO_OFFBASE, ZSTD_CHUNKSIZE_MAX, ZSTD_CURRENT_MAX, ZSTD_DUBT_UNSORTED_MARK,
-    ZSTD_SHORT_CACHE_TAG_BITS, ZSTD_WINDOW_START_INDEX,
+    ZSTD_hufCTables_t, ZSTD_localDict, ZSTD_match_t, ZSTD_minGain, ZSTD_noCompressBlock,
+    ZSTD_prefixDict, ZSTD_updateRep, HASH_READ_SIZE, REPCODE1_TO_OFFBASE, REPCODE3_TO_OFFBASE,
+    ZSTD_CHUNKSIZE_MAX, ZSTD_CURRENT_MAX, ZSTD_DUBT_UNSORTED_MARK, ZSTD_SHORT_CACHE_TAG_BITS,
+    ZSTD_WINDOW_START_INDEX,
 };
 use crate::lib::compress::zstd_compress_literals::ZSTD_compressLiterals;
 use crate::lib::compress::zstd_compress_sequences::{
@@ -4283,7 +4283,7 @@ impl SeqStore {
 
         if cfg!(debug_assertions) {
             for seq in self.seqs() {
-                let seqLength = ZSTD_getSequenceLength(self, seq);
+                let seqLength = self.get_sequence_length(seq);
                 debug_assert!(seqLength.matchLength >= matchLenLowerBound);
             }
         }
