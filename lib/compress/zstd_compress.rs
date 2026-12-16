@@ -3130,28 +3130,25 @@ fn ZSTD_dictTooBig(loadedDictSize: usize) -> bool {
 ///
 /// Note: `params` are assumed fully validated at this stage.
 unsafe fn ZSTD_resetCCtx_internal(
-    zc: *mut ZSTD_CCtx,
+    zc: &mut ZSTD_CCtx,
     params: &ZSTD_CCtx_params,
     pledgedSrcSize: u64,
     loadedDictSize: usize,
     crp: CompResetPolicy,
     zbuff: BufferedPolicy,
 ) -> Result<(), Error> {
-    let ws = &mut (*zc).workspace;
+    let ws = &mut zc.workspace;
 
-    (*zc).isFirstBlock = 1;
+    zc.isFirstBlock = 1;
 
     // Set applied params early so we can modify them for LDM.
-    (*zc).appliedParams = *params;
+    zc.appliedParams = *params;
 
-    if (*zc).appliedParams.ldmParams.enableLdm == ParamSwitch::Enable {
+    let params = &mut zc.appliedParams;
+    if params.ldmParams.enableLdm == ParamSwitch::Enable {
         // Adjust long distance matching parameters
-        let cParams = (*zc).appliedParams.cParams;
-        (*zc).appliedParams.ldmParams.adjust_parameters(&cParams);
+        params.ldmParams.adjust_parameters(&params.cParams);
     }
-
-    // Point params at the applied params, now that LDM has modified them.
-    let params = &(*zc).appliedParams;
 
     let windowSize = (1usize << params.cParams.windowLog)
         .min(pledgedSrcSize as usize) // pledgedSrcSize can be 0, so .clamp() would panic
@@ -3176,9 +3173,9 @@ unsafe fn ZSTD_resetCCtx_internal(
     };
     let maxNbLdmSeq = params.ldmParams.get_max_nb_seq(blockSize);
 
-    let indexTooClose = ZSTD_indexTooCloseToMax((*zc).blockState.matchState.window);
+    let indexTooClose = ZSTD_indexTooCloseToMax(zc.blockState.matchState.window);
     let dictTooBig = ZSTD_dictTooBig(loadedDictSize);
-    let mut needsIndexReset = if indexTooClose || dictTooBig || (*zc).initialized == 0 {
+    let mut needsIndexReset = if indexTooClose || dictTooBig || zc.initialized == 0 {
         IndexResetPolicy::Reset
     } else {
         IndexResetPolicy::Continue
@@ -3187,7 +3184,7 @@ unsafe fn ZSTD_resetCCtx_internal(
     let neededSpace = ZSTD_estimateCCtxSize_usingCCtxParams_internal(
         &params.cParams,
         &params.ldmParams,
-        (*zc).staticSize != 0,
+        zc.staticSize != 0,
         params.useRowMatchFinder,
         buffInSize,
         buffOutSize,
@@ -3200,7 +3197,7 @@ unsafe fn ZSTD_resetCCtx_internal(
         return Err(err);
     }
 
-    if (*zc).staticSize == 0 {
+    if zc.staticSize == 0 {
         ZSTD_cwksp_bump_oversized_duration(ws, 0);
     }
 
@@ -3210,30 +3207,30 @@ unsafe fn ZSTD_resetCCtx_internal(
     let resizeWorkspace = workspaceTooSmall || workspaceWasteful;
 
     if resizeWorkspace {
-        if (*zc).staticSize != 0 {
+        if zc.staticSize != 0 {
             return Err(Error::memory_allocation);
         }
         needsIndexReset = IndexResetPolicy::Reset;
-        ZSTD_cwksp_free(ws, (*zc).customMem);
-        ZSTD_cwksp_create(ws, neededSpace, (*zc).customMem)?;
+        ZSTD_cwksp_free(ws, zc.customMem);
+        ZSTD_cwksp_create(ws, neededSpace, zc.customMem)?;
 
         // Statically sized space.
         // tmpWorkspace never moves,
         // though prev/next block swap places
-        (*zc).blockState.prevCBlock =
+        zc.blockState.prevCBlock =
             ZSTD_cwksp_reserve_object(ws, size_of::<ZSTD_compressedBlockState_t>())
                 as *mut ZSTD_compressedBlockState_t;
-        if ((*zc).blockState.prevCBlock).is_null() {
+        if zc.blockState.prevCBlock.is_null() {
             return Err(Error::memory_allocation);
         }
-        (*zc).blockState.nextCBlock =
+        zc.blockState.nextCBlock =
             ZSTD_cwksp_reserve_object(ws, size_of::<ZSTD_compressedBlockState_t>())
                 as *mut ZSTD_compressedBlockState_t;
-        if ((*zc).blockState.nextCBlock).is_null() {
+        if zc.blockState.nextCBlock.is_null() {
             return Err(Error::memory_allocation);
         }
-        (*zc).tmpWorkspace = ZSTD_cwksp_reserve_object(ws, TMP_WORKSPACE_SIZE);
-        if ((*zc).tmpWorkspace).is_null() {
+        zc.tmpWorkspace = ZSTD_cwksp_reserve_object(ws, TMP_WORKSPACE_SIZE);
+        if zc.tmpWorkspace.is_null() {
             return Err(Error::memory_allocation);
         }
     }
@@ -3241,26 +3238,26 @@ unsafe fn ZSTD_resetCCtx_internal(
     ZSTD_cwksp_clear(ws);
 
     // init params
-    (*zc).blockState.matchState.cParams = params.cParams;
-    (*zc).blockState.matchState.prefetchCDictTables =
+    zc.blockState.matchState.cParams = params.cParams;
+    zc.blockState.matchState.prefetchCDictTables =
         core::ffi::c_int::from(params.prefetchCDictTables == ParamSwitch::Enable);
-    (*zc).pledgedSrcSizePlusOne = pledgedSrcSize.wrapping_add(1) as core::ffi::c_ulonglong;
-    (*zc).consumedSrcSize = 0;
-    (*zc).producedCSize = 0;
+    zc.pledgedSrcSizePlusOne = pledgedSrcSize.wrapping_add(1) as core::ffi::c_ulonglong;
+    zc.consumedSrcSize = 0;
+    zc.producedCSize = 0;
     if pledgedSrcSize as core::ffi::c_ulonglong == ZSTD_CONTENTSIZE_UNKNOWN {
-        (*zc).appliedParams.fParams.contentSizeFlag = 0;
+        params.fParams.contentSizeFlag = 0;
     }
-    (*zc).blockSizeMax = blockSize;
+    zc.blockSizeMax = blockSize;
 
-    ZSTD_XXH64_reset(&mut (*zc).xxhState, 0);
-    (*zc).stage = CompressionStage::Init;
-    (*zc).dictID = 0;
-    (*zc).dictContentSize = 0;
+    ZSTD_XXH64_reset(&mut zc.xxhState, 0);
+    zc.stage = CompressionStage::Init;
+    zc.dictID = 0;
+    zc.dictContentSize = 0;
 
-    ZSTD_reset_compressedBlockState((*zc).blockState.prevCBlock);
+    ZSTD_reset_compressedBlockState(zc.blockState.prevCBlock);
 
     ZSTD_reset_matchState(
-        &mut (*zc).blockState.matchState,
+        &mut zc.blockState.matchState,
         ws,
         &params.cParams,
         params.useRowMatchFinder,
@@ -3269,35 +3266,35 @@ unsafe fn ZSTD_resetCCtx_internal(
         ResetTarget::CCtx,
     )?;
 
-    (*zc).seqStore.sequencesStart =
+    zc.seqStore.sequencesStart =
         ZSTD_cwksp_reserve_aligned64(ws, maxNbSeq.wrapping_mul(size_of::<SeqDef>())) as *mut SeqDef;
 
     // ldm hash table
     if params.ldmParams.enableLdm == ParamSwitch::Enable {
         // TODO: avoid memset?
         let ldmHSize = 1usize << params.ldmParams.hashLog;
-        (*zc).ldmState.hashTable =
+        zc.ldmState.hashTable =
             ZSTD_cwksp_reserve_aligned64(ws, ldmHSize.wrapping_mul(size_of::<LdmEntry>()))
                 as *mut LdmEntry;
         ptr::write_bytes(
-            (*zc).ldmState.hashTable as *mut u8,
+            zc.ldmState.hashTable as *mut u8,
             0,
             ldmHSize.wrapping_mul(size_of::<LdmEntry>()),
         );
-        (*zc).ldmSequences =
+        zc.ldmSequences =
             ZSTD_cwksp_reserve_aligned64(ws, maxNbLdmSeq.wrapping_mul(size_of::<rawSeq>()))
                 as *mut rawSeq;
-        (*zc).maxNbLdmSequences = maxNbLdmSeq;
+        zc.maxNbLdmSequences = maxNbLdmSeq;
 
-        (*zc).ldmState.window.init();
-        (*zc).ldmState.loadedDictEnd = 0;
+        zc.ldmState.window.init();
+        zc.ldmState.loadedDictEnd = 0;
     }
 
     // reserve space for block-level external sequences
-    if (*zc).appliedParams.has_ext_seq_prod() {
+    if params.has_ext_seq_prod() {
         let maxNbExternalSeq = ZSTD_sequenceBound(blockSize);
-        (*zc).extSeqBufCapacity = maxNbExternalSeq;
-        (*zc).extSeqBuf = ZSTD_cwksp_reserve_aligned64(
+        zc.extSeqBufCapacity = maxNbExternalSeq;
+        zc.extSeqBuf = ZSTD_cwksp_reserve_aligned64(
             ws,
             maxNbExternalSeq.wrapping_mul(size_of::<ZSTD_Sequence>()),
         ) as *mut ZSTD_Sequence;
@@ -3306,32 +3303,32 @@ unsafe fn ZSTD_resetCCtx_internal(
     // buffers
     // ZSTD_wildcopy() is used to copy into the literals buffer,
     // so we have to oversize the buffer by WILDCOPY_OVERLENGTH bytes.
-    (*zc).seqStore.litStart =
+    zc.seqStore.litStart =
         ZSTD_cwksp_reserve_buffer(ws, blockSize.wrapping_add(WILDCOPY_OVERLENGTH));
-    (*zc).seqStore.maxNbLit = blockSize;
+    zc.seqStore.maxNbLit = blockSize;
 
-    (*zc).bufferedPolicy = zbuff;
-    (*zc).inBuffSize = buffInSize;
-    (*zc).inBuff = ZSTD_cwksp_reserve_buffer(ws, buffInSize);
-    (*zc).outBuffSize = buffOutSize;
-    (*zc).outBuff = ZSTD_cwksp_reserve_buffer(ws, buffOutSize);
+    zc.bufferedPolicy = zbuff;
+    zc.inBuffSize = buffInSize;
+    zc.inBuff = ZSTD_cwksp_reserve_buffer(ws, buffInSize);
+    zc.outBuffSize = buffOutSize;
+    zc.outBuff = ZSTD_cwksp_reserve_buffer(ws, buffOutSize);
 
     // ldm bucketOffsets table
     if params.ldmParams.enableLdm == ParamSwitch::Enable {
         // TODO: avoid memset?
         let numBuckets =
             1 << (params.ldmParams.hashLog).wrapping_sub(params.ldmParams.bucketSizeLog);
-        (*zc).ldmState.bucketOffsets = ZSTD_cwksp_reserve_buffer(ws, numBuckets);
-        ptr::write_bytes((*zc).ldmState.bucketOffsets, 0, numBuckets);
+        zc.ldmState.bucketOffsets = ZSTD_cwksp_reserve_buffer(ws, numBuckets);
+        ptr::write_bytes(zc.ldmState.bucketOffsets, 0, numBuckets);
     }
 
     // sequences storage
-    ZSTD_referenceExternalSequences(&mut (*zc).externSeqStore, core::ptr::null_mut(), 0);
-    (*zc).seqStore.maxNbSeq = maxNbSeq;
-    (*zc).seqStore.llCode = ZSTD_cwksp_reserve_buffer(ws, maxNbSeq.wrapping_mul(size_of::<u8>()));
-    (*zc).seqStore.mlCode = ZSTD_cwksp_reserve_buffer(ws, maxNbSeq.wrapping_mul(size_of::<u8>()));
-    (*zc).seqStore.ofCode = ZSTD_cwksp_reserve_buffer(ws, maxNbSeq.wrapping_mul(size_of::<u8>()));
-    (*zc).initialized = 1;
+    ZSTD_referenceExternalSequences(&mut zc.externSeqStore, core::ptr::null_mut(), 0);
+    zc.seqStore.maxNbSeq = maxNbSeq;
+    zc.seqStore.llCode = ZSTD_cwksp_reserve_buffer(ws, maxNbSeq.wrapping_mul(size_of::<u8>()));
+    zc.seqStore.mlCode = ZSTD_cwksp_reserve_buffer(ws, maxNbSeq.wrapping_mul(size_of::<u8>()));
+    zc.seqStore.ofCode = ZSTD_cwksp_reserve_buffer(ws, maxNbSeq.wrapping_mul(size_of::<u8>()));
+    zc.initialized = 1;
 
     Ok(())
 }
@@ -3583,7 +3580,7 @@ unsafe fn ZSTD_copyCCtx_internal(
     params.fParams = fParams;
     params.maxBlockSize = (*srcCCtx).appliedParams.maxBlockSize;
     ZSTD_resetCCtx_internal(
-        dstCCtx,
+        &mut *dstCCtx,
         &params,
         pledgedSrcSize,
         0,
