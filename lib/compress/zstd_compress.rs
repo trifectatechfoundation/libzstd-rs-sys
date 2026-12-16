@@ -3766,7 +3766,7 @@ impl SeqStore {
 ///
 /// `entropyWorkspace` must be of size at least ENTROPY_WORKSPACE_SIZE - (MaxSeq + 1)*sizeof(U32)
 unsafe fn ZSTD_buildSequencesStatistics(
-    seqStorePtr: &SeqStore,
+    seqStore: &SeqStore,
     nbSeq: usize,
     prevEntropy: &ZSTD_fseCTables_t,
     nextEntropy: &mut ZSTD_fseCTables_t,
@@ -3778,7 +3778,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     let dstCapacity = dst.len();
     // convert length/distances into codes
     let mut stats = ZSTD_symbolEncodingTypeStats_t {
-        longOffsets: seqStorePtr.seq_to_codes(),
+        longOffsets: seqStore.seq_to_codes(),
         ..Default::default()
     };
 
@@ -3787,7 +3787,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     let (mostFrequent, count) = HIST_countFast_wksp(
         &mut countWorkspace[..usize::from(max) + 1],
         &mut max,
-        seqStorePtr.llCodes(),
+        seqStore.llCodes(),
         entropyWorkspace.first_chunk_mut().unwrap(),
     );
     let mostFrequent = mostFrequent as usize;
@@ -3812,7 +3812,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         stats.LLtype,
         count,
         max,
-        seqStorePtr.llCodes(),
+        seqStore.llCodes(),
         &LL_defaultNorm,
         LL_defaultNormLog,
         MaxLL,
@@ -3829,7 +3829,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     let (mostFrequent_0, count) = HIST_countFast_wksp(
         &mut countWorkspace[..usize::from(max_0) + 1],
         &mut max_0,
-        seqStorePtr.ofCodes(),
+        seqStore.ofCodes(),
         entropyWorkspace.first_chunk_mut().unwrap(),
     );
     let mostFrequent_0 = mostFrequent_0 as usize;
@@ -3860,7 +3860,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         stats.Offtype,
         count,
         max_0,
-        seqStorePtr.ofCodes(),
+        seqStore.ofCodes(),
         &OF_defaultNorm,
         OF_defaultNormLog,
         DefaultMaxOff,
@@ -3877,7 +3877,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     let (mostFrequent_1, count) = HIST_countFast_wksp(
         &mut countWorkspace[..usize::from(max_1) + 1],
         &mut max_1,
-        seqStorePtr.mlCodes(),
+        seqStore.mlCodes(),
         entropyWorkspace.first_chunk_mut().unwrap(),
     );
     let mostFrequent_1 = mostFrequent_1 as usize;
@@ -3902,7 +3902,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         stats.MLtype,
         count,
         max_1,
-        seqStorePtr.mlCodes(),
+        seqStore.mlCodes(),
         &ML_defaultNorm,
         ML_defaultNormLog,
         MaxML,
@@ -3931,7 +3931,7 @@ pub const SUSPECT_UNCOMPRESSIBLE_LITERAL_RATIO: usize = 20;
 unsafe fn ZSTD_entropyCompressSeqStore_internal(
     mut dst: &mut [MaybeUninit<u8>],
     literals: &[u8],
-    seqStorePtr: &SeqStore,
+    seqStore: &SeqStore,
     prevEntropy: &ZSTD_entropyCTables_t,
     nextEntropy: &mut ZSTD_entropyCTables_t,
     cctxParams: &ZSTD_CCtx_params,
@@ -3942,7 +3942,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
     let (count, entropyWorkspace) = entropyWorkspace
         .split_first_chunk_mut::<{ MaxSeq + 1 }>()
         .unwrap();
-    let sequences = seqStorePtr.seqs();
+    let sequences = seqStore.seqs();
     let nbSeq = sequences.len();
     let dstCapacity = dst.len();
 
@@ -3990,7 +3990,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
     let (seqHead, mut dst) = dst.split_first_mut().unwrap();
     // build stats for sequences
     let stats = ZSTD_buildSequencesStatistics(
-        seqStorePtr,
+        seqStore,
         nbSeq,
         &prevEntropy.fse,
         &mut nextEntropy.fse,
@@ -4011,11 +4011,11 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
     let bitstreamSize = ZSTD_encodeSequences(
         dst,
         &nextEntropy.fse.matchlengthCTable,
-        seqStorePtr.mlCodes(),
+        seqStore.mlCodes(),
         &nextEntropy.fse.offcodeCTable,
-        seqStorePtr.ofCodes(),
+        seqStore.ofCodes(),
         &nextEntropy.fse.litlengthCTable,
-        seqStorePtr.llCodes(),
+        seqStore.llCodes(),
         sequences,
         longOffsets,
         bmi2,
@@ -4040,7 +4040,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_wExtLitBuffer(
     dst: &mut [MaybeUninit<u8>],
     literals: &[u8],
     blockSize: usize,
-    seqStorePtr: &SeqStore,
+    seqStore: &SeqStore,
     prevEntropy: &ZSTD_entropyCTables_t,
     nextEntropy: &mut ZSTD_entropyCTables_t,
     cctxParams: &ZSTD_CCtx_params,
@@ -4051,7 +4051,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_wExtLitBuffer(
     let cSize = match ZSTD_entropyCompressSeqStore_internal(
         dst,
         literals,
-        seqStorePtr,
+        seqStore,
         prevEntropy,
         nextEntropy,
         cctxParams,
@@ -4075,7 +4075,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_wExtLitBuffer(
 }
 
 unsafe fn ZSTD_entropyCompressSeqStore(
-    seqStorePtr: &SeqStore,
+    seqStore: &SeqStore,
     prevEntropy: &ZSTD_entropyCTables_t,
     nextEntropy: &mut ZSTD_entropyCTables_t,
     cctxParams: &ZSTD_CCtx_params,
@@ -4086,9 +4086,9 @@ unsafe fn ZSTD_entropyCompressSeqStore(
 ) -> Result<usize, Error> {
     ZSTD_entropyCompressSeqStore_wExtLitBuffer(
         dst,
-        seqStorePtr.literals(),
+        seqStore.literals(),
         srcSize,
-        seqStorePtr,
+        seqStore,
         prevEntropy,
         nextEntropy,
         cctxParams,
@@ -4808,7 +4808,7 @@ fn ZSTD_buildDummySequencesStatistics(
 /// - The size of the fse tables
 /// - Or an error code
 unsafe fn ZSTD_buildBlockEntropyStats_sequences(
-    seqStorePtr: &SeqStore,
+    seqStore: &SeqStore,
     prevEntropy: &ZSTD_fseCTables_t,
     nextEntropy: &mut ZSTD_fseCTables_t,
     cctxParams: &ZSTD_CCtx_params,
@@ -4816,13 +4816,13 @@ unsafe fn ZSTD_buildBlockEntropyStats_sequences(
     workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
 ) -> Result<usize, Error> {
     let strategy = cctxParams.cParams.strategy;
-    let nbSeq = seqStorePtr.num_sequences();
+    let nbSeq = seqStore.num_sequences();
     let (countWorkspace, entropyWorkspace) =
         workspace.split_first_chunk_mut::<{ MaxSeq + 1 }>().unwrap();
 
     let stats = if nbSeq != 0 {
         ZSTD_buildSequencesStatistics(
-            seqStorePtr,
+            seqStore,
             nbSeq,
             prevEntropy,
             nextEntropy,
@@ -4849,7 +4849,7 @@ unsafe fn ZSTD_buildBlockEntropyStats_sequences(
 ///
 /// Note: also employed in superblock
 pub unsafe fn ZSTD_buildBlockEntropyStats(
-    seqStorePtr: &SeqStore,
+    seqStore: &SeqStore,
     prevEntropy: &ZSTD_entropyCTables_t,
     nextEntropy: &mut ZSTD_entropyCTables_t,
     cctxParams: &ZSTD_CCtx_params,
@@ -4860,7 +4860,7 @@ pub unsafe fn ZSTD_buildBlockEntropyStats(
     let hufFlags = HUF_flags::empty().with(HUF_flags::OPTIMAL_DEPTH, huf_useOptDepth);
 
     entropyMetadata.hufMetadata.hufDesSize = ZSTD_buildBlockEntropyStats_literals(
-        seqStorePtr.literals(),
+        seqStore.literals(),
         &prevEntropy.huf,
         &mut nextEntropy.huf,
         &mut entropyMetadata.hufMetadata,
@@ -4870,7 +4870,7 @@ pub unsafe fn ZSTD_buildBlockEntropyStats(
     )?;
 
     entropyMetadata.fseMetadata.fseTablesSize = ZSTD_buildBlockEntropyStats_sequences(
-        seqStorePtr,
+        seqStore,
         &prevEntropy.fse,
         &mut nextEntropy.fse,
         cctxParams,
