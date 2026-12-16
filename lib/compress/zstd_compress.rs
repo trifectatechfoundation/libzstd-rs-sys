@@ -4266,17 +4266,19 @@ fn ZSTD_fastSequenceLengthSum(seqBuf: &[ZSTD_Sequence]) -> usize {
     litLenSum.wrapping_add(matchLenSum)
 }
 
-/// Validate sequences produced by a block compressor.
-unsafe fn ZSTD_validateSeqStore(seqStore: &SeqStore, cParams: &ZSTD_compressionParameters) {
-    let matchLenLowerBound = match cParams.minMatch {
-        3 => 3,
-        _ => 4,
-    };
+impl SeqStore {
+    /// Validate sequences produced by a block compressor.
+    unsafe fn validate(&self, cParams: &ZSTD_compressionParameters) {
+        let matchLenLowerBound = match cParams.minMatch {
+            3 => 3,
+            _ => 4,
+        };
 
-    if cfg!(debug_assertions) {
-        for seq in seqStore.seqs() {
-            let seqLength = ZSTD_getSequenceLength(seqStore, seq);
-            debug_assert!(seqLength.matchLength >= matchLenLowerBound);
+        if cfg!(debug_assertions) {
+            for seq in self.seqs() {
+                let seqLength = ZSTD_getSequenceLength(self, seq);
+                debug_assert!(seqLength.matchLength >= matchLenLowerBound);
+            }
         }
     }
 }
@@ -4434,7 +4436,7 @@ unsafe fn ZSTD_buildSeqStore(zc: &mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqS
     let lastLiterals = &src[src.len() - lastLLSize..];
     zc.seqStore.store_last_literals(lastLiterals);
 
-    ZSTD_validateSeqStore(&zc.seqStore, &zc.appliedParams.cParams);
+    zc.seqStore.validate(&zc.appliedParams.cParams);
     Ok(BuildSeqStore::Compress)
 }
 
