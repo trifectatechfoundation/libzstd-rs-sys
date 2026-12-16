@@ -5105,18 +5105,18 @@ unsafe fn ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(
     ))
 }
 
-/// Returns literals bytes represented in a seqStore
-unsafe fn ZSTD_countSeqStoreLiteralsBytes(seqStore: &SeqStore) -> usize {
-    let mut literalsBytes = 0usize;
-    for (i, seq) in seqStore.seqs().iter().enumerate() {
-        literalsBytes = literalsBytes.wrapping_add(seq.litLength as usize);
-        if i == seqStore.longLengthPos as usize
-            && seqStore.longLengthType == LongLengthType::Literal
-        {
-            literalsBytes = literalsBytes.wrapping_add(0x10000);
+impl SeqStore {
+    /// Returns literals bytes represented in a seqStore
+    unsafe fn count_literals_bytes(&self) -> usize {
+        let mut literalsBytes = 0usize;
+        for (i, seq) in self.seqs().iter().enumerate() {
+            literalsBytes = literalsBytes.wrapping_add(seq.litLength as usize);
+            if i == self.longLengthPos as usize && self.longLengthType == LongLengthType::Literal {
+                literalsBytes = literalsBytes.wrapping_add(0x10000);
+            }
         }
+        literalsBytes
     }
-    literalsBytes
 }
 
 /// Returns match bytes represented in a seqStore
@@ -5144,7 +5144,7 @@ unsafe fn ZSTD_deriveSeqStoreChunk(
     if startIdx > 0 {
         resultSeqStore.sequences = originalSeqStore.sequencesStart.add(startIdx);
         resultSeqStore.litStart =
-            (resultSeqStore.litStart).add(ZSTD_countSeqStoreLiteralsBytes(resultSeqStore));
+            (resultSeqStore.litStart).add(resultSeqStore.count_literals_bytes());
     }
 
     // Move longLengthPos into the correct position if necessary
@@ -5165,7 +5165,7 @@ unsafe fn ZSTD_deriveSeqStoreChunk(
             .sequences
             .offset_from_unsigned(originalSeqStore.sequencesStart)
     {
-        let literalsBytes = ZSTD_countSeqStoreLiteralsBytes(resultSeqStore);
+        let literalsBytes = resultSeqStore.count_literals_bytes();
         resultSeqStore.lit = resultSeqStore.litStart.add(literalsBytes);
     }
     resultSeqStore.llCode = resultSeqStore.llCode.add(startIdx);
@@ -5432,7 +5432,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
         let currSeqStore = &zc.blockSplitCtx.currSeqStore;
         let lastPartition = i == numSplits;
         let mut lastBlockEntireSrc = false;
-        let mut srcBytes = ZSTD_countSeqStoreLiteralsBytes(currSeqStore)
+        let mut srcBytes = (currSeqStore.count_literals_bytes())
             .wrapping_add(ZSTD_countSeqStoreMatchBytes(currSeqStore));
         srcBytesTotal = srcBytesTotal.wrapping_add(srcBytes);
         if lastPartition {
