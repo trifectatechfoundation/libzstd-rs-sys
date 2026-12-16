@@ -5129,47 +5129,40 @@ impl SeqStore {
         }
         matchBytes
     }
-}
 
-/// Derives the seqStore that is a chunk of the originalSeqStore from [startIdx, endIdx).
-/// Stores the result in resultSeqStore.
-unsafe fn ZSTD_deriveSeqStoreChunk(
-    resultSeqStore: &mut SeqStore,
-    originalSeqStore: &SeqStore,
-    startIdx: usize,
-    endIdx: usize,
-) {
-    *resultSeqStore = *originalSeqStore;
-    if startIdx > 0 {
-        resultSeqStore.sequences = originalSeqStore.sequencesStart.add(startIdx);
-        resultSeqStore.litStart =
-            (resultSeqStore.litStart).add(resultSeqStore.count_literals_bytes());
-    }
-
-    // Move longLengthPos into the correct position if necessary
-    if originalSeqStore.longLengthType != LongLengthType::None {
-        if (originalSeqStore.longLengthPos as usize) < startIdx
-            || originalSeqStore.longLengthPos as usize > endIdx
-        {
-            resultSeqStore.longLengthType = LongLengthType::None;
-        } else {
-            resultSeqStore.longLengthPos =
-                resultSeqStore.longLengthPos.wrapping_sub(startIdx as u32);
+    /// Derives the seqStore that is a chunk of the originalSeqStore from [startIdx, endIdx).
+    /// Stores the result in self.
+    unsafe fn derive_chunk(&mut self, originalSeqStore: &SeqStore, startIdx: usize, endIdx: usize) {
+        *self = *originalSeqStore;
+        if startIdx > 0 {
+            self.sequences = originalSeqStore.sequencesStart.add(startIdx);
+            self.litStart = (self.litStart).add(self.count_literals_bytes());
         }
+
+        // Move longLengthPos into the correct position if necessary
+        if originalSeqStore.longLengthType != LongLengthType::None {
+            if (originalSeqStore.longLengthPos as usize) < startIdx
+                || originalSeqStore.longLengthPos as usize > endIdx
+            {
+                self.longLengthType = LongLengthType::None;
+            } else {
+                self.longLengthPos = self.longLengthPos.wrapping_sub(startIdx as u32);
+            }
+        }
+        self.sequencesStart = originalSeqStore.sequencesStart.add(startIdx);
+        self.sequences = originalSeqStore.sequencesStart.add(endIdx);
+        if endIdx
+            != originalSeqStore
+                .sequences
+                .offset_from_unsigned(originalSeqStore.sequencesStart)
+        {
+            let literalsBytes = self.count_literals_bytes();
+            self.lit = self.litStart.add(literalsBytes);
+        }
+        self.llCode = self.llCode.add(startIdx);
+        self.mlCode = self.mlCode.add(startIdx);
+        self.ofCode = self.ofCode.add(startIdx);
     }
-    resultSeqStore.sequencesStart = originalSeqStore.sequencesStart.add(startIdx);
-    resultSeqStore.sequences = originalSeqStore.sequencesStart.add(endIdx);
-    if endIdx
-        != originalSeqStore
-            .sequences
-            .offset_from_unsigned(originalSeqStore.sequencesStart)
-    {
-        let literalsBytes = resultSeqStore.count_literals_bytes();
-        resultSeqStore.lit = resultSeqStore.litStart.add(literalsBytes);
-    }
-    resultSeqStore.llCode = resultSeqStore.llCode.add(startIdx);
-    resultSeqStore.mlCode = resultSeqStore.mlCode.add(startIdx);
-    resultSeqStore.ofCode = resultSeqStore.ofCode.add(startIdx);
 }
 
 /// Returns the raw offset represented by the combination of offBase, ll0, and repcode history.
@@ -5340,9 +5333,9 @@ unsafe fn ZSTD_deriveBlockSplitsHelper(
     let fullSeqStoreChunk = &mut zc.blockSplitCtx.fullSeqStoreChunk;
     let firstHalfSeqStore = &mut zc.blockSplitCtx.firstHalfSeqStore;
     let secondHalfSeqStore = &mut zc.blockSplitCtx.secondHalfSeqStore;
-    ZSTD_deriveSeqStoreChunk(fullSeqStoreChunk, &zc.seqStore, startIdx, endIdx);
-    ZSTD_deriveSeqStoreChunk(firstHalfSeqStore, &zc.seqStore, startIdx, midIdx);
-    ZSTD_deriveSeqStoreChunk(secondHalfSeqStore, &zc.seqStore, midIdx, endIdx);
+    fullSeqStoreChunk.derive_chunk(&zc.seqStore, startIdx, endIdx);
+    firstHalfSeqStore.derive_chunk(&zc.seqStore, startIdx, midIdx);
+    secondHalfSeqStore.derive_chunk(&zc.seqStore, midIdx, endIdx);
 
     let prevEntropy = &(*zc.blockState.prevCBlock).entropy;
     let nextEntropy = &mut (*zc.blockState.nextCBlock).entropy;
@@ -5421,8 +5414,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
         );
     }
 
-    ZSTD_deriveSeqStoreChunk(
-        &mut zc.blockSplitCtx.currSeqStore,
+    zc.blockSplitCtx.currSeqStore.derive_chunk(
         &zc.seqStore,
         0,
         zc.blockSplitCtx.partitions[0] as usize,
@@ -5439,8 +5431,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
             lastBlockEntireSrc = lastBlock;
         } else {
             let partitions = &zc.blockSplitCtx.partitions;
-            ZSTD_deriveSeqStoreChunk(
-                &mut zc.blockSplitCtx.nextSeqStore,
+            zc.blockSplitCtx.nextSeqStore.derive_chunk(
                 &zc.seqStore,
                 partitions[i] as usize,
                 partitions[i + 1] as usize,
