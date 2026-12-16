@@ -5117,19 +5117,18 @@ impl SeqStore {
         }
         literalsBytes
     }
-}
 
-/// Returns match bytes represented in a seqStore
-unsafe fn ZSTD_countSeqStoreMatchBytes(seqStore: &SeqStore) -> usize {
-    let mut matchBytes = 0usize;
-    for (i, seq) in seqStore.seqs().iter().enumerate() {
-        matchBytes = matchBytes.wrapping_add(usize::from(seq.mlBase) + usize::from(MINMATCH));
-        if i == seqStore.longLengthPos as usize && seqStore.longLengthType == LongLengthType::Match
-        {
-            matchBytes = matchBytes.wrapping_add(0x10000);
+    /// Returns match bytes represented in a seqStore
+    unsafe fn count_match_bytes(&self) -> usize {
+        let mut matchBytes = 0usize;
+        for (i, seq) in self.seqs().iter().enumerate() {
+            matchBytes = matchBytes.wrapping_add(usize::from(seq.mlBase) + usize::from(MINMATCH));
+            if i == self.longLengthPos as usize && self.longLengthType == LongLengthType::Match {
+                matchBytes = matchBytes.wrapping_add(0x10000);
+            }
         }
+        matchBytes
     }
-    matchBytes
 }
 
 /// Derives the seqStore that is a chunk of the originalSeqStore from [startIdx, endIdx).
@@ -5432,8 +5431,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
         let currSeqStore = &zc.blockSplitCtx.currSeqStore;
         let lastPartition = i == numSplits;
         let mut lastBlockEntireSrc = false;
-        let mut srcBytes = (currSeqStore.count_literals_bytes())
-            .wrapping_add(ZSTD_countSeqStoreMatchBytes(currSeqStore));
+        let mut srcBytes = currSeqStore.count_literals_bytes() + currSeqStore.count_match_bytes();
         srcBytesTotal = srcBytesTotal.wrapping_add(srcBytes);
         if lastPartition {
             // This is the final partition, need to account for possible last literals
