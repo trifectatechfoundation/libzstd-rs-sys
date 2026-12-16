@@ -127,18 +127,19 @@ pub struct SeqStore {
 }
 
 impl SeqStore {
+    pub(crate) fn num_sequences(&self) -> usize {
+        self.sequences
+            .addr()
+            .wrapping_sub(self.sequencesStart.addr())
+            / size_of::<SeqDef>()
+    }
+
     pub(crate) unsafe fn seqs(&self) -> &[SeqDef] {
-        core::slice::from_raw_parts(
-            self.sequencesStart,
-            self.sequences.offset_from_unsigned(self.sequencesStart),
-        )
+        core::slice::from_raw_parts(self.sequencesStart, self.num_sequences())
     }
 
     pub(crate) unsafe fn seqs_mut(&mut self) -> &mut [SeqDef] {
-        core::slice::from_raw_parts_mut(
-            self.sequencesStart,
-            self.sequences.offset_from_unsigned(self.sequencesStart),
-        )
+        core::slice::from_raw_parts_mut(self.sequencesStart, self.num_sequences())
     }
 
     pub(crate) unsafe fn literals(&self) -> &[u8] {
@@ -147,24 +148,15 @@ impl SeqStore {
 
     /// The code tables are only filled in by `ZSTD_seqToCodes`.
     pub(crate) unsafe fn llCodes(&self) -> &[u8] {
-        core::slice::from_raw_parts(
-            self.llCode,
-            self.sequences.offset_from_unsigned(self.sequencesStart),
-        )
+        core::slice::from_raw_parts(self.llCode, self.num_sequences())
     }
 
     pub(crate) unsafe fn mlCodes(&self) -> &[u8] {
-        core::slice::from_raw_parts(
-            self.mlCode,
-            self.sequences.offset_from_unsigned(self.sequencesStart),
-        )
+        core::slice::from_raw_parts(self.mlCode, self.num_sequences())
     }
 
     pub(crate) unsafe fn ofCodes(&self) -> &[u8] {
-        core::slice::from_raw_parts(
-            self.ofCode,
-            self.sequences.offset_from_unsigned(self.sequencesStart),
-        )
+        core::slice::from_raw_parts(self.ofCode, self.num_sequences())
     }
 }
 
@@ -3955,12 +3947,9 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
     let dstCapacity = dst.len();
 
     // Compress literals
-    let numSequences = seqStorePtr
-        .sequences
-        .offset_from_unsigned(seqStorePtr.sequencesStart);
     // Base suspicion of uncompressibility on ratio of literals to sequences
     let suspectUncompressible =
-        numSequences == 0 || literals.len() / numSequences >= SUSPECT_UNCOMPRESSIBLE_LITERAL_RATIO;
+        nbSeq == 0 || literals.len() / nbSeq >= SUSPECT_UNCOMPRESSIBLE_LITERAL_RATIO;
 
     let cSize = ZSTD_compressLiterals(
         dst,
@@ -4642,11 +4631,9 @@ impl SeqStore {
     /// This is just a heuristic based on the compressibility.
     /// It may return both false positives and false negatives.
     fn maybe_rle(&self) -> bool {
-        let nbSeqs =
-            (self.sequences.addr()).wrapping_sub(self.sequencesStart.addr()) / size_of::<SeqDef>();
         let nbLits = self.lit.addr().wrapping_sub(self.litStart.addr());
 
-        nbSeqs < 4 && nbLits < 10
+        self.num_sequences() < 4 && nbLits < 10
     }
 }
 
@@ -4829,7 +4816,7 @@ unsafe fn ZSTD_buildBlockEntropyStats_sequences(
     workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
 ) -> Result<usize, Error> {
     let strategy = cctxParams.cParams.strategy;
-    let nbSeq = (seqStorePtr.sequences).offset_from_unsigned(seqStorePtr.sequencesStart);
+    let nbSeq = seqStorePtr.num_sequences();
     let (countWorkspace, entropyWorkspace) =
         workspace.split_first_chunk_mut::<{ MaxSeq + 1 }>().unwrap();
 
@@ -5155,11 +5142,7 @@ impl SeqStore {
         }
         self.sequencesStart = originalSeqStore.sequencesStart.add(startIdx);
         self.sequences = originalSeqStore.sequencesStart.add(endIdx);
-        if endIdx
-            != originalSeqStore
-                .sequences
-                .offset_from_unsigned(originalSeqStore.sequencesStart)
-        {
+        if endIdx != originalSeqStore.num_sequences() {
             let literalsBytes = self.count_literals_bytes();
             self.lit = self.litStart.add(literalsBytes);
         }
@@ -5474,7 +5457,7 @@ unsafe fn ZSTD_compressBlock_splitBlock(
         return ZSTD_noCompressBlock(dst, src, lastBlock);
     }
 
-    let nbSeq = (zc.seqStore.sequences).offset_from_unsigned(zc.seqStore.sequencesStart);
+    let nbSeq = zc.seqStore.num_sequences();
     ZSTD_compressBlock_splitBlock_internal(zc, dst, src, lastBlock, nbSeq)
 }
 
