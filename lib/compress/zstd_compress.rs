@@ -4629,18 +4629,17 @@ fn ZSTD_isRLE(src: &[u8]) -> bool {
     })
 }
 
-/// Returns true if the given block may be RLE.
-/// This is just a heuristic based on the compressibility.
-/// It may return both false positives and false negatives.
-fn ZSTD_maybeRLE(seqStore: &SeqStore) -> bool {
-    let nbSeqs = seqStore
-        .sequences
-        .addr()
-        .wrapping_sub(seqStore.sequencesStart.addr())
-        / size_of::<SeqDef>();
-    let nbLits = seqStore.lit.addr().wrapping_sub(seqStore.litStart.addr());
+impl SeqStore {
+    /// Returns true if the given block may be RLE.
+    /// This is just a heuristic based on the compressibility.
+    /// It may return both false positives and false negatives.
+    fn maybe_rle(&self) -> bool {
+        let nbSeqs =
+            (self.sequences.addr()).wrapping_sub(self.sequencesStart.addr()) / size_of::<SeqDef>();
+        let nbLits = self.lit.addr().wrapping_sub(self.litStart.addr());
 
-    nbSeqs < 4 && nbLits < 10
+        nbSeqs < 4 && nbLits < 10
+    }
 }
 
 impl ZSTD_blockState_t {
@@ -5570,7 +5569,7 @@ unsafe fn ZSTD_compressBlock_targetCBlockSize_body(
     lastBlock: bool,
 ) -> Result<usize, Error> {
     if bss == BuildSeqStore::Compress {
-        if zc.isFirstBlock == 0 && ZSTD_maybeRLE(&zc.seqStore) && ZSTD_isRLE(src) {
+        if zc.isFirstBlock == 0 && zc.seqStore.maybe_rle() && ZSTD_isRLE(src) {
             return ZSTD_rleCompressBlock(dst, src[0], src.len(), lastBlock);
         }
         match ZSTD_compressSuperBlock(zc, dst, src, lastBlock) {
@@ -8907,7 +8906,7 @@ unsafe fn ZSTD_compressSequences_internal(
                 cctx.bmi2 != 0,
             )?;
 
-            if cctx.isFirstBlock == 0 && ZSTD_maybeRLE(&cctx.seqStore) && ZSTD_isRLE(block) {
+            if cctx.isFirstBlock == 0 && cctx.seqStore.maybe_rle() && ZSTD_isRLE(block) {
                 // Note: don't emit the first block as RLE even if it qualifies because
                 // doing so will cause the decoder (cli <= v1.4.3 only) to throw an (invalid) error
                 // "should consume all input error."
