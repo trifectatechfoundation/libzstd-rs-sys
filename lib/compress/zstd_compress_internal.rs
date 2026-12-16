@@ -251,27 +251,31 @@ pub struct ZSTD_SequenceLength {
     pub matchLength: u32,
 }
 
-#[inline]
-pub(crate) fn ZSTD_getSequenceLength(seqStore: &SeqStore, seq: &SeqDef) -> ZSTD_SequenceLength {
-    let mut seqLen = ZSTD_SequenceLength {
-        litLength: u32::from(seq.litLength),
-        matchLength: u32::from(seq.mlBase) + u32::from(MINMATCH),
-    };
+impl SeqStore {
+    /// Returns the [`ZSTD_SequenceLength`] for the given sequences. It handles the decoding of long sequences
+    /// indicated by longLengthPos and longLengthType, and adds [`MINMATCH`] back to matchLength.
+    #[inline]
+    pub(crate) fn get_sequence_length(&self, seq: &SeqDef) -> ZSTD_SequenceLength {
+        let mut seqLen = ZSTD_SequenceLength {
+            litLength: u32::from(seq.litLength),
+            matchLength: u32::from(seq.mlBase) + u32::from(MINMATCH),
+        };
 
-    let seqIdx = (seq as *const SeqDef)
-        .addr()
-        .wrapping_sub(seqStore.sequencesStart.addr())
-        / size_of::<SeqDef>();
-    if seqStore.longLengthPos as usize == seqIdx {
-        if seqStore.longLengthType == LongLengthType::Literal {
-            seqLen.litLength += 0x10000;
+        let seqIdx = (seq as *const SeqDef)
+            .addr()
+            .wrapping_sub(self.sequencesStart.addr())
+            / size_of::<SeqDef>();
+        if self.longLengthPos as usize == seqIdx {
+            if self.longLengthType == LongLengthType::Literal {
+                seqLen.litLength += 0x10000;
+            }
+            if self.longLengthType == LongLengthType::Match {
+                seqLen.matchLength += 0x10000;
+            }
         }
-        if seqStore.longLengthType == LongLengthType::Match {
-            seqLen.matchLength += 0x10000;
-        }
+
+        seqLen
     }
-
-    seqLen
 }
 
 #[derive(Copy, Clone)]

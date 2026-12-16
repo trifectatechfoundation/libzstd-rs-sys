@@ -19,8 +19,8 @@ use crate::lib::compress::zstd_compress::{
     ZSTD_hufCTablesMetadata_t, TMP_WORKSPACE_SIZE_U32,
 };
 use crate::lib::compress::zstd_compress_internal::{
-    ZSTD_entropyCTables_t, ZSTD_fseCTables_t, ZSTD_getSequenceLength, ZSTD_hufCTables_t,
-    ZSTD_noCompressBlock, ZSTD_updateRep,
+    ZSTD_entropyCTables_t, ZSTD_fseCTables_t, ZSTD_hufCTables_t, ZSTD_noCompressBlock,
+    ZSTD_updateRep,
 };
 use crate::lib::compress::zstd_compress_literals::{
     ZSTD_compressRleLiteralsBlock, ZSTD_noCompressLiterals,
@@ -162,7 +162,7 @@ fn ZSTD_seqDecompressedSize(
     let mut matchLengthSum = 0usize;
     let mut litLengthSum = 0usize;
     for seq in sequences {
-        let seqLen = ZSTD_getSequenceLength(seqStore, seq);
+        let seqLen = seqStore.get_sequence_length(seq);
         litLengthSum = litLengthSum.wrapping_add(seqLen.litLength as usize);
         matchLengthSum = matchLengthSum.wrapping_add(seqLen.matchLength as usize);
     }
@@ -559,7 +559,7 @@ fn ZSTD_needSequenceEntropyTables(fseMetadata: &ZSTD_fseCTablesMetadata_t) -> bo
 fn countLiterals(seqStore: &SeqStore, sp: &[SeqDef]) -> usize {
     let mut total = 0usize;
     for seq in sp {
-        total = total.wrapping_add(ZSTD_getSequenceLength(seqStore, seq).litLength as usize);
+        total = total.wrapping_add(seqStore.get_sequence_length(seq).litLength as usize);
     }
     total
 }
@@ -803,7 +803,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
                 ZSTD_updateRep(
                     &mut rep,
                     seq.offBase,
-                    ZSTD_getSequenceLength(seqStorePtr, seq).litLength == 0,
+                    seqStorePtr.get_sequence_length(seq).litLength == 0,
                 );
             }
             (*nextCBlock).rep = rep;
