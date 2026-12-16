@@ -147,15 +147,15 @@ impl SeqStore {
     }
 
     /// The code tables are only filled in by `ZSTD_seqToCodes`.
-    pub(crate) unsafe fn llCodes(&self) -> &[u8] {
+    pub(crate) unsafe fn ll_codes(&self) -> &[u8] {
         core::slice::from_raw_parts(self.llCode, self.num_sequences())
     }
 
-    pub(crate) unsafe fn mlCodes(&self) -> &[u8] {
+    pub(crate) unsafe fn ml_codes(&self) -> &[u8] {
         core::slice::from_raw_parts(self.mlCode, self.num_sequences())
     }
 
-    pub(crate) unsafe fn ofCodes(&self) -> &[u8] {
+    pub(crate) unsafe fn of_codes(&self) -> &[u8] {
         core::slice::from_raw_parts(self.ofCode, self.num_sequences())
     }
 }
@@ -3787,7 +3787,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     let (mostFrequent, count) = HIST_countFast_wksp(
         &mut countWorkspace[..usize::from(max) + 1],
         &mut max,
-        seqStore.llCodes(),
+        seqStore.ll_codes(),
         entropyWorkspace.first_chunk_mut().unwrap(),
     );
     let mostFrequent = mostFrequent as usize;
@@ -3812,7 +3812,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         stats.LLtype,
         count,
         max,
-        seqStore.llCodes(),
+        seqStore.ll_codes(),
         &LL_defaultNorm,
         LL_defaultNormLog,
         MaxLL,
@@ -3829,7 +3829,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     let (mostFrequent_0, count) = HIST_countFast_wksp(
         &mut countWorkspace[..usize::from(max_0) + 1],
         &mut max_0,
-        seqStore.ofCodes(),
+        seqStore.of_codes(),
         entropyWorkspace.first_chunk_mut().unwrap(),
     );
     let mostFrequent_0 = mostFrequent_0 as usize;
@@ -3860,7 +3860,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         stats.Offtype,
         count,
         max_0,
-        seqStore.ofCodes(),
+        seqStore.of_codes(),
         &OF_defaultNorm,
         OF_defaultNormLog,
         DefaultMaxOff,
@@ -3877,7 +3877,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     let (mostFrequent_1, count) = HIST_countFast_wksp(
         &mut countWorkspace[..usize::from(max_1) + 1],
         &mut max_1,
-        seqStore.mlCodes(),
+        seqStore.ml_codes(),
         entropyWorkspace.first_chunk_mut().unwrap(),
     );
     let mostFrequent_1 = mostFrequent_1 as usize;
@@ -3902,7 +3902,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         stats.MLtype,
         count,
         max_1,
-        seqStore.mlCodes(),
+        seqStore.ml_codes(),
         &ML_defaultNorm,
         ML_defaultNormLog,
         MaxML,
@@ -4011,11 +4011,11 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
     let bitstreamSize = ZSTD_encodeSequences(
         dst,
         &nextEntropy.fse.matchlengthCTable,
-        seqStore.mlCodes(),
+        seqStore.ml_codes(),
         &nextEntropy.fse.offcodeCTable,
-        seqStore.ofCodes(),
+        seqStore.of_codes(),
         &nextEntropy.fse.litlengthCTable,
-        seqStore.llCodes(),
+        seqStore.ll_codes(),
         sequences,
         longOffsets,
         bmi2,
@@ -5085,9 +5085,9 @@ unsafe fn ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(
 
     Ok(ZSTD_estimateBlockSize(
         seqStore.literals(),
-        seqStore.ofCodes(),
-        seqStore.llCodes(),
-        seqStore.mlCodes(),
+        seqStore.of_codes(),
+        seqStore.ll_codes(),
+        seqStore.ml_codes(),
         nextEntropy,
         entropyMetadata,
         workspace,
