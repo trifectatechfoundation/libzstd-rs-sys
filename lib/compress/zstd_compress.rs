@@ -141,6 +141,10 @@ impl SeqStore {
         )
     }
 
+    pub(crate) unsafe fn literals(&self) -> &[u8] {
+        core::slice::from_raw_parts(self.litStart, self.lit.offset_from_unsigned(self.litStart))
+    }
+
     /// The code tables are only filled in by `ZSTD_seqToCodes`.
     pub(crate) unsafe fn llCodes(&self) -> &[u8] {
         core::slice::from_raw_parts(
@@ -4093,10 +4097,7 @@ unsafe fn ZSTD_entropyCompressSeqStore(
 ) -> Result<usize, Error> {
     ZSTD_entropyCompressSeqStore_wExtLitBuffer(
         dst,
-        core::slice::from_raw_parts(
-            seqStorePtr.litStart,
-            seqStorePtr.lit.offset_from_unsigned(seqStorePtr.litStart),
-        ),
+        seqStorePtr.literals(),
         srcSize,
         seqStorePtr,
         prevEntropy,
@@ -4454,7 +4455,7 @@ impl SeqCollector {
         prevRepcodes: &RepCodes,
     ) -> Result<(), Error> {
         let inSeqs = seqStore.seqs();
-        let nbInLiterals = seqStore.lit.offset_from_unsigned(seqStore.litStart);
+        let nbInLiterals = seqStore.literals().len();
 
         let nbOutSequences = inSeqs.len().wrapping_add(1);
         let mut nbOutLiterals = 0usize;
@@ -4868,12 +4869,11 @@ pub unsafe fn ZSTD_buildBlockEntropyStats(
     entropyMetadata: &mut ZSTD_entropyCTablesMetadata_t,
     workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
 ) -> Result<(), Error> {
-    let litSize = seqStorePtr.lit.offset_from_unsigned(seqStorePtr.litStart);
     let huf_useOptDepth = cctxParams.cParams.strategy >= HUF_OPTIMAL_DEPTH_THRESHOLD;
     let hufFlags = HUF_flags::empty().with(HUF_flags::OPTIMAL_DEPTH, huf_useOptDepth);
 
     entropyMetadata.hufMetadata.hufDesSize = ZSTD_buildBlockEntropyStats_literals(
-        core::slice::from_raw_parts(seqStorePtr.litStart, litSize),
+        seqStorePtr.literals(),
         &prevEntropy.huf,
         &mut nextEntropy.huf,
         &mut entropyMetadata.hufMetadata,
@@ -5097,10 +5097,7 @@ unsafe fn ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(
     )?;
 
     Ok(ZSTD_estimateBlockSize(
-        core::slice::from_raw_parts(
-            seqStore.litStart,
-            seqStore.lit.offset_from_unsigned(seqStore.litStart),
-        ),
+        seqStore.literals(),
         seqStore.ofCodes(),
         seqStore.llCodes(),
         seqStore.mlCodes(),

@@ -635,10 +635,8 @@ unsafe fn ZDICT_countEStats(
     let seqStore = &esr.zc.seqStore;
 
     // literals stats
-    let mut bytePtr = seqStore.litStart as *const u8;
-    while bytePtr < seqStore.lit as *const u8 {
-        countLit[usize::from(*bytePtr)] += 1;
-        bytePtr = bytePtr.add(1);
+    for &literal in seqStore.literals() {
+        countLit[usize::from(literal)] += 1;
     }
 
     // seqStats
