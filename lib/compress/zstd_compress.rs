@@ -3560,27 +3560,28 @@ unsafe fn ZSTD_resetCCtx_usingCDict(
 /// entropy tables, and dictionary references.
 /// `windowLog` value is enforced if != 0, otherwise value is copied from srcCCtx.
 unsafe fn ZSTD_copyCCtx_internal(
-    dstCCtx: *mut ZSTD_CCtx,
-    srcCCtx: *const ZSTD_CCtx,
+    dstCCtx: &mut ZSTD_CCtx,
+    srcCCtx: &ZSTD_CCtx,
     fParams: ZSTD_frameParameters,
     pledgedSrcSize: u64,
     zbuff: BufferedPolicy,
 ) -> Result<(), Error> {
-    if (*srcCCtx).stage != CompressionStage::Init {
+    if srcCCtx.stage != CompressionStage::Init {
         return Err(Error::stage_wrong);
     }
-    (*dstCCtx).customMem = (*srcCCtx).customMem;
+    dstCCtx.customMem = srcCCtx.customMem;
 
-    let mut params = (*dstCCtx).requestedParams;
+    let srcParams = &srcCCtx.appliedParams;
+    let mut params = dstCCtx.requestedParams;
     // Copy only compression parameters related to tables.
-    params.cParams = (*srcCCtx).appliedParams.cParams;
-    params.useRowMatchFinder = (*srcCCtx).appliedParams.useRowMatchFinder;
-    params.postBlockSplitter = (*srcCCtx).appliedParams.postBlockSplitter;
-    params.ldmParams = (*srcCCtx).appliedParams.ldmParams;
+    params.cParams = srcParams.cParams;
+    params.useRowMatchFinder = srcParams.useRowMatchFinder;
+    params.postBlockSplitter = srcParams.postBlockSplitter;
+    params.ldmParams = srcParams.ldmParams;
     params.fParams = fParams;
-    params.maxBlockSize = (*srcCCtx).appliedParams.maxBlockSize;
+    params.maxBlockSize = srcParams.maxBlockSize;
     ZSTD_resetCCtx_internal(
-        &mut *dstCCtx,
+        dstCCtx,
         &params,
         pledgedSrcSize,
         0,
@@ -3588,53 +3589,45 @@ unsafe fn ZSTD_copyCCtx_internal(
         zbuff,
     )?;
 
-    ZSTD_cwksp_mark_tables_dirty(&mut (*dstCCtx).workspace);
+    ZSTD_cwksp_mark_tables_dirty(&mut dstCCtx.workspace);
 
     // copy tables
+    let srcMatchState = &srcCCtx.blockState.matchState;
+    let dstMatchState = &mut dstCCtx.blockState.matchState;
     let chainSize = if ZSTD_allocateChainTable(
-        (*srcCCtx).appliedParams.cParams.strategy,
-        (*srcCCtx).appliedParams.useRowMatchFinder,
+        srcParams.cParams.strategy,
+        srcParams.useRowMatchFinder,
         false,
     ) {
-        1usize << (*srcCCtx).appliedParams.cParams.chainLog
+        1usize << srcParams.cParams.chainLog
     } else {
         0
     };
-    let hSize = 1usize << (*srcCCtx).appliedParams.cParams.hashLog;
-    let h3log = (*srcCCtx).blockState.matchState.hashLog3;
+    let hSize = 1usize << srcParams.cParams.hashLog;
+    let h3log = srcMatchState.hashLog3;
     let h3Size = if h3log != 0 { 1usize << h3log } else { 0 };
+    core::ptr::copy_nonoverlapping(srcMatchState.hashTable, dstMatchState.hashTable, hSize);
     core::ptr::copy_nonoverlapping(
-        (*srcCCtx).blockState.matchState.hashTable,
-        (*dstCCtx).blockState.matchState.hashTable,
-        hSize,
-    );
-    core::ptr::copy_nonoverlapping(
-        (*srcCCtx).blockState.matchState.chainTable,
-        (*dstCCtx).blockState.matchState.chainTable,
+        srcMatchState.chainTable,
+        dstMatchState.chainTable,
         chainSize,
     );
-    core::ptr::copy_nonoverlapping(
-        (*srcCCtx).blockState.matchState.hashTable3,
-        (*dstCCtx).blockState.matchState.hashTable3,
-        h3Size,
-    );
+    core::ptr::copy_nonoverlapping(srcMatchState.hashTable3, dstMatchState.hashTable3, h3Size);
 
-    ZSTD_cwksp_mark_tables_clean(&mut (*dstCCtx).workspace);
+    ZSTD_cwksp_mark_tables_clean(&mut dstCCtx.workspace);
 
     // copy dictionary offsets
-    let srcMatchState = &(*srcCCtx).blockState.matchState;
-    let dstMatchState: &mut ZSTD_MatchState_t = &mut (*dstCCtx).blockState.matchState;
     dstMatchState.window = srcMatchState.window;
     dstMatchState.nextToUpdate = srcMatchState.nextToUpdate;
     dstMatchState.loadedDictEnd = srcMatchState.loadedDictEnd;
 
-    (*dstCCtx).dictID = (*srcCCtx).dictID;
-    (*dstCCtx).dictContentSize = (*srcCCtx).dictContentSize;
+    dstCCtx.dictID = srcCCtx.dictID;
+    dstCCtx.dictContentSize = srcCCtx.dictContentSize;
 
     // copy block state
     core::ptr::copy_nonoverlapping(
-        (*srcCCtx).blockState.prevCBlock,
-        (*dstCCtx).blockState.prevCBlock,
+        srcCCtx.blockState.prevCBlock,
+        dstCCtx.blockState.prevCBlock,
         1,
     );
 
@@ -3657,13 +3650,14 @@ pub unsafe extern "C" fn ZSTD_copyCCtx(
             noDictIDFlag: 0,
         }
     };
-    let zbuff = (*srcCCtx).bufferedPolicy;
+    let srcCCtx = &*srcCCtx;
+    let zbuff = srcCCtx.bufferedPolicy;
     if pledgedSrcSize == 0 {
         pledgedSrcSize = ZSTD_CONTENTSIZE_UNKNOWN;
     }
     fParams.contentSizeFlag = core::ffi::c_int::from(pledgedSrcSize != ZSTD_CONTENTSIZE_UNKNOWN);
 
-    match ZSTD_copyCCtx_internal(dstCCtx, srcCCtx, fParams, pledgedSrcSize, zbuff) {
+    match ZSTD_copyCCtx_internal(&mut *dstCCtx, srcCCtx, fParams, pledgedSrcSize, zbuff) {
         Ok(()) => 0,
         Err(err) => err.to_error_code(),
     }
