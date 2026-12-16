@@ -6,8 +6,8 @@ use crate::lib::common::zstd_internal::{RepCodes, ZSTD_REP_NUM};
 use crate::lib::compress::zstd_compress::{SeqStore, ZSTD_MatchState_t};
 use crate::lib::compress::zstd_compress_internal::{
     kSearchStrength, DictTableLoadMethod, TableFillPurpose, ZSTD_comparePackedTags, ZSTD_count,
-    ZSTD_count_2segments, ZSTD_hash, ZSTD_index_overlap_check, ZSTD_storeSeq,
-    ZSTD_writeTaggedIndex, HASH_READ_SIZE, REPCODE1_TO_OFFBASE, ZSTD_SHORT_CACHE_TAG_BITS,
+    ZSTD_count_2segments, ZSTD_hash, ZSTD_index_overlap_check, ZSTD_writeTaggedIndex,
+    HASH_READ_SIZE, REPCODE1_TO_OFFBASE, ZSTD_SHORT_CACHE_TAG_BITS,
 };
 
 unsafe fn ZSTD_fillDoubleHashTableForCDict(
@@ -193,8 +193,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_noDict_generic<const MLS: u32>(
                 ))
                 .wrapping_add(4);
                 ip = ip.add(1);
-                ZSTD_storeSeq(
-                    seqStore,
+                seqStore.store_seq(
                     ip.offset_from_unsigned(anchor),
                     anchor,
                     iend,
@@ -308,8 +307,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_noDict_generic<const MLS: u32>(
                 *hashLong.add(hl1) = ip1.wrapping_offset_from(base) as u32;
             }
 
-            ZSTD_storeSeq(
-                seqStore,
+            seqStore.store_seq(
                 ip.offset_from_unsigned(anchor),
                 anchor,
                 iend,
@@ -355,7 +353,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_noDict_generic<const MLS: u32>(
                     ip.wrapping_offset_from(base) as u32;
                 *hashLong.add(ZSTD_hash(&*ip.cast(), hBitsL, 8)) =
                     ip.wrapping_offset_from(base) as u32;
-                ZSTD_storeSeq(seqStore, 0, anchor, iend, REPCODE1_TO_OFFBASE, rLength);
+                seqStore.store_seq(0, anchor, iend, REPCODE1_TO_OFFBASE, rLength);
                 ip = ip.add(rLength);
                 anchor = ip;
             }
@@ -483,8 +481,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_dictMatchState_generic<const MLS: u32>(
                 ))
                 .wrapping_add(4);
                 ip = ip.add(1);
-                ZSTD_storeSeq(
-                    seqStore,
+                seqStore.store_seq(
                     ip.offset_from_unsigned(anchor),
                     anchor,
                     iend,
@@ -640,8 +637,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_dictMatchState_generic<const MLS: u32>(
         if let Some(offset) = new_offset {
             offset_2 = offset_1;
             offset_1 = offset;
-            ZSTD_storeSeq(
-                seqStore,
+            seqStore.store_seq(
                 ip.offset_from_unsigned(anchor),
                 anchor,
                 iend,
@@ -703,7 +699,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_dictMatchState_generic<const MLS: u32>(
                 ))
                 .wrapping_add(4);
                 core::mem::swap(&mut offset_2, &mut offset_1);
-                ZSTD_storeSeq(seqStore, 0, anchor, iend, REPCODE1_TO_OFFBASE, repLength2);
+                seqStore.store_seq(0, anchor, iend, REPCODE1_TO_OFFBASE, repLength2);
                 *hashSmall.add(ZSTD_hash(&*ip.cast(), hBitsS, MLS)) = current2;
                 *hashLong.add(ZSTD_hash(&*ip.cast(), hBitsL, 8)) = current2;
                 ip = ip.add(repLength2);
@@ -837,8 +833,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_extDict_generic<const MLS: u32>(
             ))
             .wrapping_add(4);
             ip = ip.add(1);
-            ZSTD_storeSeq(
-                seqStore,
+            seqStore.store_seq(
                 ip.offset_from_unsigned(anchor),
                 anchor,
                 iend,
@@ -869,8 +864,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_extDict_generic<const MLS: u32>(
             }
             offset_2 = offset_1;
             offset_1 = offset;
-            ZSTD_storeSeq(
-                seqStore,
+            seqStore.store_seq(
                 ip.offset_from_unsigned(anchor),
                 anchor,
                 iend,
@@ -941,8 +935,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_extDict_generic<const MLS: u32>(
             }
             offset_2 = offset_1;
             offset_1 = offset_0;
-            ZSTD_storeSeq(
-                seqStore,
+            seqStore.store_seq(
                 ip.offset_from_unsigned(anchor),
                 anchor,
                 iend,
@@ -1001,7 +994,7 @@ unsafe fn ZSTD_compressBlock_doubleFast_extDict_generic<const MLS: u32>(
                     (ZSTD_count_2segments(ip.add(4), repMatch2.add(4), iend, repEnd2, prefixStart))
                         .wrapping_add(4);
                 core::mem::swap(&mut offset_2, &mut offset_1);
-                ZSTD_storeSeq(seqStore, 0, anchor, iend, REPCODE1_TO_OFFBASE, repLength2);
+                seqStore.store_seq(0, anchor, iend, REPCODE1_TO_OFFBASE, repLength2);
                 *hashSmall.add(ZSTD_hash(&*ip.cast(), hBitsS, MLS)) = current2;
                 *hashLong.add(ZSTD_hash(&*ip.cast(), hBitsL, 8)) = current2;
                 ip = ip.add(repLength2);
