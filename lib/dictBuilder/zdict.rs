@@ -640,23 +640,19 @@ unsafe fn ZDICT_countEStats(
     }
 
     // seqStats
-    let nbSeq = (seqStore.sequences).offset_from_unsigned(seqStore.sequencesStart);
     seqStore.seq_to_codes();
 
-    let codePtr: *const u8 = seqStore.ofCode;
-    for u in 0..nbSeq {
-        offsetcodeCount[*codePtr.add(u) as usize] += 1;
+    for &code in seqStore.ofCodes() {
+        offsetcodeCount[usize::from(code)] += 1;
     }
-    let codePtr: *const u8 = seqStore.mlCode;
-    for u in 0..nbSeq {
-        matchlengthCount[*codePtr.add(u) as usize] += 1;
+    for &code in seqStore.mlCodes() {
+        matchlengthCount[usize::from(code)] += 1;
     }
-    let codePtr: *const u8 = seqStore.llCode;
-    for u in 0..nbSeq {
-        litlengthCount[*codePtr.add(u) as usize] += 1;
+    for &code in seqStore.llCodes() {
+        litlengthCount[usize::from(code)] += 1;
     }
 
-    if nbSeq >= 2 {
+    if seqStore.num_sequences() >= 2 {
         // rep offsets
         let seq: *const SeqDef = seqStore.sequencesStart;
         let mut offset1 = (*seq).offBase.wrapping_sub(ZSTD_REP_NUM) as usize;
