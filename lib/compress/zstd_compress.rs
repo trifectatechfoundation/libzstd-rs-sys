@@ -7602,46 +7602,6 @@ pub unsafe extern "C" fn ZSTD_resetCStream(
     0
 }
 
-/// For lib/compress only. Used by zstdmt_compress.c.
-/// Assumption 1: params are valid.
-/// Assumption 2: either dict, or cdict, is defined, not both.
-pub unsafe fn ZSTD_initCStream_internal(
-    zcs: *mut ZSTD_CStream,
-    dict: *const core::ffi::c_void,
-    dictSize: usize,
-    cdict: *const ZSTD_CDict,
-    params: *const ZSTD_CCtx_params,
-    pledgedSrcSize: core::ffi::c_ulonglong,
-) -> usize {
-    #[cfg(not(feature = "multithread"))]
-    if let Err(err) = (*params).check_multithread_params() {
-        return err.to_error_code();
-    }
-    let err_code = ZSTD_CCtx_reset(zcs, ZSTD_ResetDirective::ZSTD_reset_session_only);
-    if ERR_isError(err_code) {
-        return err_code;
-    }
-    let err_code_0 = ZSTD_CCtx_setPledgedSrcSize(zcs, pledgedSrcSize);
-    if ERR_isError(err_code_0) {
-        return err_code_0;
-    }
-    (*zcs).requestedParams = *params;
-
-    if !dict.is_null() {
-        let err_code_1 = ZSTD_CCtx_loadDictionary(zcs, dict, dictSize);
-        if ERR_isError(err_code_1) {
-            return err_code_1;
-        }
-    } else {
-        let err_code_2 = ZSTD_CCtx_refCDict(zcs, cdict);
-        if ERR_isError(err_code_2) {
-            return err_code_2;
-        }
-    }
-
-    0
-}
-
 /// same as ZSTD_initCStream_usingCDict(), with control over frame parameters
 #[deprecated(
     since = "0.0.0+zstd.1.5.0",
