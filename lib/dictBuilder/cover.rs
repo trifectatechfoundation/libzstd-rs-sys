@@ -883,7 +883,7 @@ pub(super) fn COVER_checkTotalCompressedSize(
             Ok(totalCompressedSize.wrapping_add(size))
         })
     };
-    unsafe { ZSTD_freeCCtxContent(&mut *cctx) };
+    unsafe { ZSTD_freeCCtxContent(&mut cctx) };
     unsafe { ZSTD_freeCDict(cdict) };
     drop(dst);
     totalCompressedSize
