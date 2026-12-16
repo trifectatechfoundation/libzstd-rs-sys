@@ -1284,24 +1284,16 @@ pub unsafe extern "C" fn ZSTD_initStaticCCtx(
 }
 
 /// Clears and frees all of the dictionaries in the CCtx.
-unsafe fn ZSTD_clearAllDicts(cctx: *mut ZSTD_CCtx) {
+unsafe fn ZSTD_clearAllDicts(cctx: &mut ZSTD_CCtx) {
     ZSTD_customFree(
-        (*cctx).localDict.dictBuffer,
-        (*cctx).localDict.dictSize,
-        (*cctx).customMem,
+        cctx.localDict.dictBuffer,
+        cctx.localDict.dictSize,
+        cctx.customMem,
     );
-    ZSTD_freeCDict((*cctx).localDict.cdict);
-    ptr::write_bytes(
-        &raw mut (*cctx).localDict as *mut u8,
-        0,
-        size_of::<ZSTD_localDict>(),
-    );
-    ptr::write_bytes(
-        &raw mut (*cctx).prefixDict as *mut u8,
-        0,
-        size_of::<ZSTD_prefixDict>(),
-    );
-    (*cctx).cdict = core::ptr::null();
+    ZSTD_freeCDict(cctx.localDict.cdict);
+    cctx.localDict = ZSTD_localDict::default();
+    cctx.prefixDict = ZSTD_prefixDict::default();
+    cctx.cdict = core::ptr::null();
 }
 
 unsafe fn ZSTD_sizeof_localDict(dict: ZSTD_localDict) -> usize {
@@ -1315,7 +1307,7 @@ unsafe fn ZSTD_sizeof_localDict(dict: ZSTD_localDict) -> usize {
 }
 
 pub(crate) unsafe fn ZSTD_freeCCtxContent(cctx: *mut ZSTD_CCtx) {
-    ZSTD_clearAllDicts(cctx);
+    ZSTD_clearAllDicts(&mut *cctx);
     #[cfg(feature = "multithread")]
     {
         ZSTDMT_freeCCtx((*cctx).mtctx);
@@ -2229,7 +2221,7 @@ pub unsafe extern "C" fn ZSTD_CCtx_loadDictionary_advanced(
     if (*cctx).streamStage != StreamStage::Init {
         return Error::stage_wrong.to_error_code();
     }
-    ZSTD_clearAllDicts(cctx); // erase any previously set dictionary
+    ZSTD_clearAllDicts(&mut *cctx); // erase any previously set dictionary
     if dict.is_null() || dictSize == 0 {
         return 0; // no dictionary
     }
@@ -2281,7 +2273,7 @@ pub unsafe extern "C" fn ZSTD_CCtx_refCDict(
     }
 
     // Free the existing local cdict (if any) to save memory.
-    ZSTD_clearAllDicts(cctx);
+    ZSTD_clearAllDicts(&mut *cctx);
 
     (*cctx).cdict = cdict;
 
@@ -2322,7 +2314,7 @@ pub unsafe extern "C" fn ZSTD_CCtx_refPrefix_advanced(
         return Error::stage_wrong.to_error_code();
     }
 
-    ZSTD_clearAllDicts(cctx);
+    ZSTD_clearAllDicts(&mut *cctx);
 
     if !prefix.is_null() && prefixSize > 0 {
         (*cctx).prefixDict.dict = prefix;
@@ -2356,7 +2348,7 @@ pub unsafe extern "C" fn ZSTD_CCtx_reset(
         if (*cctx).streamStage != StreamStage::Init {
             return Error::stage_wrong.to_error_code();
         }
-        ZSTD_clearAllDicts(cctx);
+        ZSTD_clearAllDicts(&mut *cctx);
         return ZSTD_CCtxParams_reset(&mut (*cctx).requestedParams);
     }
 
