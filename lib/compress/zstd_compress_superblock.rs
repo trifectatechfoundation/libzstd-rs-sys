@@ -558,12 +558,14 @@ fn ZSTD_needSequenceEntropyTables(fseMetadata: &ZSTD_fseCTablesMetadata_t) -> bo
     false
 }
 
-fn countLiterals(seqStore: &SeqStore, sp: &[SeqDef]) -> usize {
-    let mut total = 0usize;
-    for seq in sp {
-        total = total.wrapping_add(seqStore.get_sequence_length(seq).litLength as usize);
+impl SeqStore {
+    fn count_literals(&self, sp: &[SeqDef]) -> usize {
+        let mut total = 0usize;
+        for seq in sp {
+            total = total.wrapping_add(self.get_sequence_length(seq).litLength as usize);
+        }
+        total
     }
-    total
 }
 
 pub const BYTESCALE: usize = 256;
@@ -698,7 +700,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
             // compress sub-block
             let mut litEntropyWritten = false;
             let mut seqEntropyWritten = false;
-            let litSize = countLiterals(seqStorePtr, &sp[..seqCount]);
+            let litSize = seqStorePtr.count_literals(&sp[..seqCount]);
             let decompressedSize =
                 seqStorePtr.seq_decompressed_size(&sp[..seqCount], litSize, false);
             let cSize = ZSTD_compressSubBlock(
