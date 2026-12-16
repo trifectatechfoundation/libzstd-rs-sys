@@ -134,6 +134,13 @@ impl SeqStore {
         )
     }
 
+    pub(crate) unsafe fn seqs_mut(&mut self) -> &mut [SeqDef] {
+        core::slice::from_raw_parts_mut(
+            self.sequencesStart,
+            self.sequences.offset_from_unsigned(self.sequencesStart),
+        )
+    }
+
     /// The code tables are only filled in by `ZSTD_seqToCodes`.
     pub(crate) unsafe fn llCodes(&self) -> &[u8] {
         core::slice::from_raw_parts(
@@ -5185,21 +5192,15 @@ impl SeqStore {
     ///
     /// Note: this function assumes seq->offBase respects the following numbering scheme:
     /// 0: invalid, 1-3: repcode 1-3, 4+: real_offset+3
-    unsafe fn resolve_off_codes(
-        &self,
-        dRepcodes: &mut RepCodes,
-        cRepcodes: &mut RepCodes,
-        nbSeq: usize,
-    ) {
+    unsafe fn resolve_off_codes(&mut self, dRepcodes: &mut RepCodes, cRepcodes: &mut RepCodes) {
         let longLitLenIdx = match self.longLengthType {
             LongLengthType::Literal => self.longLengthPos as usize,
-            LongLengthType::None | LongLengthType::Match => nbSeq,
+            LongLengthType::None | LongLengthType::Match => usize::MAX,
         };
 
-        for idx in 0..nbSeq {
-            let seq = self.sequencesStart.add(idx);
-            let ll0 = (*seq).litLength == 0 && idx != longLitLenIdx;
-            let offBase = (*seq).offBase;
+        for (idx, seq) in self.seqs_mut().iter_mut().enumerate() {
+            let ll0 = seq.litLength == 0 && idx != longLitLenIdx;
+            let offBase = seq.offBase;
             if (1..=ZSTD_REP_NUM).contains(&offBase) {
                 let dRawOffset = ZSTD_resolveRepcodeToRawOffset(dRepcodes, offBase, ll0);
                 let cRawOffset = ZSTD_resolveRepcodeToRawOffset(cRepcodes, offBase, ll0);
@@ -5207,12 +5208,12 @@ impl SeqStore {
                 // the repcode with the offset it actually references, determined by the compression
                 // repcode history.
                 if dRawOffset != cRawOffset {
-                    (*seq).offBase = cRawOffset.wrapping_add(ZSTD_REP_NUM);
+                    seq.offBase = cRawOffset.wrapping_add(ZSTD_REP_NUM);
                 }
             }
             // Compression repcode history is always updated with values directly from the unmodified seqStore.
             // Decompression repcode history may use modified seq->offset value taken from compression repcode history.
-            ZSTD_updateRep(dRepcodes, (*seq).offBase, ll0);
+            ZSTD_updateRep(dRepcodes, seq.offBase, ll0);
             ZSTD_updateRep(cRepcodes, offBase, ll0);
         }
     }
@@ -5235,21 +5236,15 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
 ) -> Result<usize, Error> {
     let rleMaxLength = 25;
     let seqStore = if isPartition {
-        &zc.blockSplitCtx.currSeqStore
+        &mut zc.blockSplitCtx.currSeqStore
     } else {
-        &zc.seqStore
+        &mut zc.seqStore
     };
 
     // In case of an RLE or raw block, the simulated decompression repcode history must be reset
     let dRepOriginal = *dRep;
     if isPartition {
-        seqStore.resolve_off_codes(
-            dRep,
-            cRep,
-            seqStore
-                .sequences
-                .offset_from_unsigned(seqStore.sequencesStart),
-        );
+        seqStore.resolve_off_codes(dRep, cRep);
     }
 
     let Some((header, body)) = dst.split_first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>() else {
