@@ -1334,27 +1334,27 @@ pub unsafe extern "C" fn ZSTD_freeCCtx(cctx: *mut ZSTD_CCtx) -> usize {
     0
 }
 
-unsafe fn ZSTD_sizeof_mtctx(_cctx: *const ZSTD_CCtx) -> usize {
+unsafe fn ZSTD_sizeof_mtctx(_cctx: &ZSTD_CCtx) -> usize {
     cfg_select! {
-        feature = "multithread" => ZSTDMT_sizeof_CCtx((*_cctx).mtctx),
+        feature = "multithread" => ZSTDMT_sizeof_CCtx(_cctx.mtctx),
         _ => 0,
     }
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_sizeof_CCtx))]
 pub unsafe extern "C" fn ZSTD_sizeof_CCtx(cctx: *const ZSTD_CCtx) -> usize {
-    if cctx.is_null() {
+    let Some(cctx) = cctx.as_ref() else {
         return 0;
-    }
+    };
 
     // cctx may be in the workspace
-    (if (*cctx).workspace.workspace == cctx as *mut core::ffi::c_void {
+    (if ptr::eq(cctx, cctx.workspace.workspace.cast()) {
         0
     } else {
         size_of::<ZSTD_CCtx>()
     })
-    .wrapping_add(ZSTD_cwksp_sizeof(&(*cctx).workspace))
-    .wrapping_add(ZSTD_sizeof_localDict((*cctx).localDict))
+    .wrapping_add(ZSTD_cwksp_sizeof(&cctx.workspace))
+    .wrapping_add(ZSTD_sizeof_localDict(cctx.localDict))
     .wrapping_add(ZSTD_sizeof_mtctx(cctx))
 }
 
