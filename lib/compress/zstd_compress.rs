@@ -3721,36 +3721,40 @@ unsafe fn ZSTD_reduceIndex(
     }
 }
 
-/// See doc/zstd_compression_format.md for detailed format description
-#[inline(never)]
-pub unsafe fn ZSTD_seqToCodes(seqStorePtr: &SeqStore) -> bool {
-    let sequences = seqStorePtr.seqs();
-    let llCodeTable = seqStorePtr.llCode;
-    let ofCodeTable = seqStorePtr.ofCode;
-    let mlCodeTable = seqStorePtr.mlCode;
+impl SeqStore {
+    /// Convert length/distances into codes
+    ///
+    /// See doc/zstd_compression_format.md for detailed format description
+    #[inline(never)]
+    pub unsafe fn seq_to_codes(&self) -> bool {
+        let sequences = self.seqs();
+        let llCodeTable = self.llCode;
+        let ofCodeTable = self.ofCode;
+        let mlCodeTable = self.mlCode;
 
-    let mut longOffsets = false;
-    for (u, def) in sequences.iter().enumerate() {
-        *llCodeTable.add(u) = ZSTD_LLcode(u32::from(def.litLength));
-        *mlCodeTable.add(u) = ZSTD_MLcode(u32::from(def.mlBase));
-        let ofCode = ZSTD_highbit32(def.offBase);
-        *ofCodeTable.add(u) = ofCode as u8;
-        if MEM_32bits() && ofCode >= STREAM_ACCUMULATOR_MIN {
-            longOffsets = true;
+        let mut longOffsets = false;
+        for (u, def) in sequences.iter().enumerate() {
+            *llCodeTable.add(u) = ZSTD_LLcode(u32::from(def.litLength));
+            *mlCodeTable.add(u) = ZSTD_MLcode(u32::from(def.mlBase));
+            let ofCode = ZSTD_highbit32(def.offBase);
+            *ofCodeTable.add(u) = ofCode as u8;
+            if MEM_32bits() && ofCode >= STREAM_ACCUMULATOR_MIN {
+                longOffsets = true;
+            }
         }
+
+        match self.longLengthType {
+            LongLengthType::Literal => {
+                *llCodeTable.offset(self.longLengthPos as isize) = MaxLL;
+            }
+            LongLengthType::Match => {
+                *mlCodeTable.offset(self.longLengthPos as isize) = MaxML;
+            }
+            LongLengthType::None => { /* do nothing */ }
+        }
+
+        longOffsets
     }
-
-    match seqStorePtr.longLengthType {
-        LongLengthType::Literal => {
-            *llCodeTable.offset(seqStorePtr.longLengthPos as isize) = MaxLL;
-        }
-        LongLengthType::Match => {
-            *mlCodeTable.offset(seqStorePtr.longLengthPos as isize) = MaxML;
-        }
-        LongLengthType::None => { /* do nothing */ }
-    }
-
-    longOffsets
 }
 
 /// Returns a ZSTD_symbolEncodingTypeStats_t, or a zstd error.
@@ -3771,7 +3775,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     let dstCapacity = dst.len();
     // convert length/distances into codes
     let mut stats = ZSTD_symbolEncodingTypeStats_t {
-        longOffsets: ZSTD_seqToCodes(seqStorePtr),
+        longOffsets: seqStorePtr.seq_to_codes(),
         ..Default::default()
     };
 

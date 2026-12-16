@@ -21,7 +21,7 @@ use crate::lib::compress::zstd_compress::{
     SeqDef, ZSTD_CCtx, ZSTD_CDict, ZSTD_compressBegin_usingCDict_deprecated,
     ZSTD_compressBlock_deprecated, ZSTD_compressedBlockState_t, ZSTD_createCDict_advanced,
     ZSTD_freeCCtxContent, ZSTD_freeCDict, ZSTD_getParams, ZSTD_initCCtx, ZSTD_loadCEntropy,
-    ZSTD_reset_compressedBlockState, ZSTD_seqToCodes,
+    ZSTD_reset_compressedBlockState,
 };
 use crate::lib::dictBuilder::display::{Display, DisplayLevel};
 use crate::lib::dictBuilder::divsufsort::divsufsort;
@@ -642,10 +642,8 @@ unsafe fn ZDICT_countEStats(
     }
 
     // seqStats
-    let nbSeq = seqStore
-        .sequences
-        .offset_from_unsigned(seqStore.sequencesStart);
-    ZSTD_seqToCodes(seqStore);
+    let nbSeq = (seqStore.sequences).offset_from_unsigned(seqStore.sequencesStart);
+    seqStore.seq_to_codes();
 
     let codePtr: *const u8 = seqStore.ofCode;
     for u in 0..nbSeq {
