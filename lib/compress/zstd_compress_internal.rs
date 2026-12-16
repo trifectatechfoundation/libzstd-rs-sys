@@ -574,14 +574,14 @@ impl SeqStore {
     ) {
         if litLength > 0xffff {
             self.longLengthType = LongLengthType::Literal;
-            self.longLengthPos = (self.sequences).offset_from_unsigned(self.sequencesStart) as u32;
+            self.longLengthPos = self.num_sequences() as u32;
         }
         (*self.sequences).litLength = litLength as u16;
         (*self.sequences).offBase = offBase;
         let mlBase = matchLength - usize::from(MINMATCH);
         if mlBase > 0xffff {
             self.longLengthType = LongLengthType::Match;
-            self.longLengthPos = (self.sequences).offset_from_unsigned(self.sequencesStart) as u32;
+            self.longLengthPos = self.num_sequences() as u32;
         }
         (*self.sequences).mlBase = mlBase as u16;
         self.sequences = self.sequences.add(1);
