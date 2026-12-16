@@ -1306,14 +1306,14 @@ unsafe fn ZSTD_sizeof_localDict(dict: ZSTD_localDict) -> usize {
     bufferSize.wrapping_add(cdictSize)
 }
 
-pub(crate) unsafe fn ZSTD_freeCCtxContent(cctx: *mut ZSTD_CCtx) {
-    ZSTD_clearAllDicts(&mut *cctx);
+pub(crate) unsafe fn ZSTD_freeCCtxContent(cctx: &mut ZSTD_CCtx) {
+    ZSTD_clearAllDicts(cctx);
     #[cfg(feature = "multithread")]
     {
-        ZSTDMT_freeCCtx((*cctx).mtctx);
-        (*cctx).mtctx = core::ptr::null_mut();
+        ZSTDMT_freeCCtx(cctx.mtctx);
+        cctx.mtctx = core::ptr::null_mut();
     }
-    ZSTD_cwksp_free(&mut (*cctx).workspace, (*cctx).customMem);
+    ZSTD_cwksp_free(&mut cctx.workspace, cctx.customMem);
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_freeCCtx))]
@@ -1325,7 +1325,7 @@ pub unsafe extern "C" fn ZSTD_freeCCtx(cctx: *mut ZSTD_CCtx) -> usize {
         return Error::memory_allocation.to_error_code();
     }
 
-    ZSTD_freeCCtxContent(cctx);
+    ZSTD_freeCCtxContent(&mut *cctx);
     drop(Box::from_raw_in(
         cctx,
         ZstdAllocator::new((*cctx).customMem),
