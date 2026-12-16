@@ -3450,13 +3450,14 @@ fn ZSTD_copyCDictTableIntoCCtx(
 }
 
 unsafe fn ZSTD_resetCCtx_byCopyingCDict(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     cdict: *const ZSTD_CDict,
     mut params: ZSTD_CCtx_params,
     pledgedSrcSize: u64,
     zbuff: BufferedPolicy,
 ) -> Result<(), Error> {
-    let cdict_cParams = &(*cdict).matchState.cParams;
+    let srcMatchState = &(*cdict).matchState;
+    let cdict_cParams = &srcMatchState.cParams;
 
     let windowLog = params.cParams.windowLog;
     params.cParams = *cdict_cParams;
@@ -3471,7 +3472,7 @@ unsafe fn ZSTD_resetCCtx_byCopyingCDict(
         zbuff,
     )?;
 
-    ZSTD_cwksp_mark_tables_dirty(&mut (*cctx).workspace);
+    ZSTD_cwksp_mark_tables_dirty(&mut cctx.workspace);
 
     // copy tables
     let chainSize =
@@ -3481,23 +3482,21 @@ unsafe fn ZSTD_resetCCtx_byCopyingCDict(
             0
         };
     let hSize = 1 << cdict_cParams.hashLog;
+    let dstMatchState = &mut cctx.blockState.matchState;
     ZSTD_copyCDictTableIntoCCtx(
-        core::slice::from_raw_parts_mut((*cctx).blockState.matchState.hashTable.cast(), hSize),
-        core::slice::from_raw_parts((*cdict).matchState.hashTable, hSize),
+        core::slice::from_raw_parts_mut(dstMatchState.hashTable.cast(), hSize),
+        core::slice::from_raw_parts(srcMatchState.hashTable, hSize),
         cdict_cParams,
     );
     // Do not copy cdict's chainTable if cctx has parameters such that it would not use chainTable
     if ZSTD_allocateChainTable(
-        (*cctx).appliedParams.cParams.strategy,
-        (*cctx).appliedParams.useRowMatchFinder,
+        cctx.appliedParams.cParams.strategy,
+        cctx.appliedParams.useRowMatchFinder,
         false,
     ) {
         ZSTD_copyCDictTableIntoCCtx(
-            core::slice::from_raw_parts_mut(
-                (*cctx).blockState.matchState.chainTable.cast(),
-                chainSize,
-            ),
-            core::slice::from_raw_parts((*cdict).matchState.chainTable, chainSize),
+            core::slice::from_raw_parts_mut(dstMatchState.chainTable.cast(), chainSize),
+            core::slice::from_raw_parts(srcMatchState.chainTable, chainSize),
             cdict_cParams,
         );
     }
@@ -3505,37 +3504,35 @@ unsafe fn ZSTD_resetCCtx_byCopyingCDict(
     if ZSTD_rowMatchFinderUsed(cdict_cParams.strategy, (*cdict).useRowMatchFinder) {
         let tagTableSize = hSize;
         core::ptr::copy_nonoverlapping(
-            (*cdict).matchState.tagTable,
-            (*cctx).blockState.matchState.tagTable,
+            srcMatchState.tagTable,
+            dstMatchState.tagTable,
             tagTableSize,
         );
-        (*cctx).blockState.matchState.hashSalt = (*cdict).matchState.hashSalt;
+        dstMatchState.hashSalt = srcMatchState.hashSalt;
     }
 
-    let h3log = (*cctx).blockState.matchState.hashLog3;
+    let h3log = dstMatchState.hashLog3;
     let h3Size = if h3log != 0 { 1usize << h3log } else { 0 };
     ptr::write_bytes(
-        (*cctx).blockState.matchState.hashTable3 as *mut u8,
+        dstMatchState.hashTable3 as *mut u8,
         0,
         h3Size.wrapping_mul(size_of::<u32>()),
     );
 
-    ZSTD_cwksp_mark_tables_clean(&mut (*cctx).workspace);
+    ZSTD_cwksp_mark_tables_clean(&mut cctx.workspace);
 
     // copy dictionary offsets
-    let srcMatchState = &(*cdict).matchState;
-    let dstMatchState: &mut ZSTD_MatchState_t = &mut (*cctx).blockState.matchState;
     dstMatchState.window = srcMatchState.window;
     dstMatchState.nextToUpdate = srcMatchState.nextToUpdate;
     dstMatchState.loadedDictEnd = srcMatchState.loadedDictEnd;
 
-    (*cctx).dictID = (*cdict).dictID;
-    (*cctx).dictContentSize = (*cdict).dictContentSize;
+    cctx.dictID = (*cdict).dictID;
+    cctx.dictContentSize = (*cdict).dictContentSize;
 
     // copy block state
     core::ptr::copy_nonoverlapping(
         &raw const (*cdict).cBlockState,
-        (*cctx).blockState.prevCBlock,
+        cctx.blockState.prevCBlock,
         1,
     );
 
