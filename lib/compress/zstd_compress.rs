@@ -4183,12 +4183,12 @@ pub fn ZSTD_selectBlockCompressor(
     }
 }
 
-unsafe fn ZSTD_storeLastLiterals(seqStorePtr: &mut SeqStore, anchor: &[u8]) {
-    core::ptr::copy_nonoverlapping(anchor.as_ptr(), seqStorePtr.lit, anchor.len());
-    seqStorePtr.lit = seqStorePtr.lit.add(anchor.len());
-}
-
 impl SeqStore {
+    unsafe fn store_last_literals(&mut self, anchor: &[u8]) {
+        core::ptr::copy_nonoverlapping(anchor.as_ptr(), self.lit, anchor.len());
+        self.lit = self.lit.add(anchor.len());
+    }
+
     pub fn reset(&mut self) {
         self.lit = self.litStart;
         self.sequences = self.sequencesStart;
@@ -4428,7 +4428,7 @@ unsafe fn ZSTD_buildSeqStore(zc: &mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqS
     };
 
     let lastLiterals = &src[src.len() - lastLLSize..];
-    ZSTD_storeLastLiterals(&mut zc.seqStore, lastLiterals);
+    zc.seqStore.store_last_literals(lastLiterals);
 
     ZSTD_validateSeqStore(&zc.seqStore, &zc.appliedParams.cParams);
     Ok(BuildSeqStore::Compress)
@@ -8590,10 +8590,8 @@ unsafe fn ZSTD_transferSequences_wBlockDelim(
     (*cctx.blockState.nextCBlock).rep = updatedRepcodes;
 
     if inSeqs[idx as usize].litLength != 0 {
-        ZSTD_storeLastLiterals(
-            &mut cctx.seqStore,
-            &src[pos..][..inSeqs[idx as usize].litLength as usize],
-        );
+        cctx.seqStore
+            .store_last_literals(&src[pos..][..inSeqs[idx as usize].litLength as usize]);
         pos = pos.wrapping_add(inSeqs[idx as usize].litLength as usize);
         seqPos.posInSrc = seqPos
             .posInSrc
@@ -8754,7 +8752,7 @@ unsafe fn ZSTD_transferSequences_noDelim(
     if pos != end {
         // Store any last literals
         let lastLLSize = end - pos;
-        ZSTD_storeLastLiterals(&mut cctx.seqStore, &src[pos..end]);
+        cctx.seqStore.store_last_literals(&src[pos..end]);
         seqPos.posInSrc = seqPos.posInSrc.wrapping_add(lastLLSize);
     }
 
