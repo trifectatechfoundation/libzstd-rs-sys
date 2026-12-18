@@ -14,13 +14,13 @@ use crate::lib::compress::huf_compress::{
     HUF_compress1X_usingCTable, HUF_compress4X_usingCTable, HUF_estimateCompressedSize,
 };
 use crate::lib::compress::zstd_compress::{
-    SeqDef, SeqStore_t, ZSTD_CCtx, ZSTD_CCtx_params, ZSTD_buildBlockEntropyStats,
+    SeqDef, SeqStore, ZSTD_CCtx, ZSTD_CCtx_params, ZSTD_buildBlockEntropyStats,
     ZSTD_compressedBlockState_t, ZSTD_entropyCTablesMetadata_t, ZSTD_fseCTablesMetadata_t,
     ZSTD_hufCTablesMetadata_t, TMP_WORKSPACE_SIZE_U32,
 };
 use crate::lib::compress::zstd_compress_internal::{
-    ZSTD_entropyCTables_t, ZSTD_fseCTables_t, ZSTD_getSequenceLength, ZSTD_hufCTables_t,
-    ZSTD_noCompressBlock, ZSTD_updateRep,
+    ZSTD_entropyCTables_t, ZSTD_fseCTables_t, ZSTD_hufCTables_t, ZSTD_noCompressBlock,
+    ZSTD_updateRep,
 };
 use crate::lib::compress::zstd_compress_literals::{
     ZSTD_compressRleLiteralsBlock, ZSTD_noCompressLiterals,
@@ -153,27 +153,29 @@ unsafe fn ZSTD_compressSubBlock_literal(
     Ok(lhSize + cLitSize)
 }
 
-fn ZSTD_seqDecompressedSize(
-    seqStore: &SeqStore_t,
-    sequences: &[SeqDef],
-    litSize: usize,
-    lastSubBlock: bool,
-) -> usize {
-    let mut matchLengthSum = 0usize;
-    let mut litLengthSum = 0usize;
-    for seq in sequences {
-        let seqLen = ZSTD_getSequenceLength(seqStore, seq);
-        litLengthSum = litLengthSum.wrapping_add(seqLen.litLength as usize);
-        matchLengthSum = matchLengthSum.wrapping_add(seqLen.matchLength as usize);
-    }
+impl SeqStore {
+    fn seq_decompressed_size(
+        &self,
+        sequences: &[SeqDef],
+        litSize: usize,
+        lastSubBlock: bool,
+    ) -> usize {
+        let mut matchLengthSum = 0usize;
+        let mut litLengthSum = 0usize;
+        for seq in sequences {
+            let seqLen = self.get_sequence_length(seq);
+            litLengthSum = litLengthSum.wrapping_add(seqLen.litLength as usize);
+            matchLengthSum = matchLengthSum.wrapping_add(seqLen.matchLength as usize);
+        }
 
-    if !lastSubBlock {
-        assert_eq!(litLengthSum, litSize);
-    } else {
-        assert!(litLengthSum <= litSize);
-    }
+        if !lastSubBlock {
+            assert_eq!(litLengthSum, litSize);
+        } else {
+            assert!(litLengthSum <= litSize);
+        }
 
-    matchLengthSum.wrapping_add(litSize)
+        matchLengthSum.wrapping_add(litSize)
+    }
 }
 
 /// Compresses sequences section for a sub-block.
@@ -556,12 +558,14 @@ fn ZSTD_needSequenceEntropyTables(fseMetadata: &ZSTD_fseCTablesMetadata_t) -> bo
     false
 }
 
-fn countLiterals(seqStore: &SeqStore_t, sp: &[SeqDef]) -> usize {
-    let mut total = 0usize;
-    for seq in sp {
-        total = total.wrapping_add(ZSTD_getSequenceLength(seqStore, seq).litLength as usize);
+impl SeqStore {
+    fn count_literals(&self, sp: &[SeqDef]) -> usize {
+        let mut total = 0usize;
+        for seq in sp {
+            total = total.wrapping_add(self.get_sequence_length(seq).litLength as usize);
+        }
+        total
     }
-    total
 }
 
 pub const BYTESCALE: usize = 256;
@@ -618,7 +622,7 @@ fn sizeBlockSequences(
 /// - The compressed size of the super block (which features multiple ZSTD blocks)
 /// - or 0 if it failed to compress.
 unsafe fn ZSTD_compressSubBlock_multi(
-    seqStorePtr: &SeqStore_t,
+    seqStore: &SeqStore,
     prevCBlock: *const ZSTD_compressedBlockState_t,
     nextCBlock: *mut ZSTD_compressedBlockState_t,
     entropyMetadata: &ZSTD_entropyCTablesMetadata_t,
@@ -629,18 +633,15 @@ unsafe fn ZSTD_compressSubBlock_multi(
     lastBlock: bool,
     workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
 ) -> Result<usize, Error> {
-    let sequences = seqStorePtr.seqs();
+    let sequences = seqStore.seqs();
     let nbSeqs = sequences.len();
     let mut sp = sequences; // tracks progresses within seqStorePtr->sequences
-    let lstart: *const u8 = seqStorePtr.litStart;
-    let lend: *const u8 = seqStorePtr.lit;
-    let nbLiterals = lend.offset_from_unsigned(lstart);
-    let mut literals = core::slice::from_raw_parts(lstart, nbLiterals);
+    let mut literals = seqStore.literals();
     let mut remaining = src;
     let dstCapacity = dst.len();
-    let mut llCodes = core::slice::from_raw_parts(seqStorePtr.llCode, nbSeqs);
-    let mut mlCodes = core::slice::from_raw_parts(seqStorePtr.mlCode, nbSeqs);
-    let mut ofCodes = core::slice::from_raw_parts(seqStorePtr.ofCode, nbSeqs);
+    let mut llCodes = core::slice::from_raw_parts(seqStore.llCode, nbSeqs);
+    let mut mlCodes = core::slice::from_raw_parts(seqStore.mlCode, nbSeqs);
+    let mut ofCodes = core::slice::from_raw_parts(seqStore.ofCode, nbSeqs);
     let minTarget = ZSTD_TARGETCBLOCKSIZE_MIN as usize; // enforce minimum size, to reduce undesirable side effects
     let targetCBlockSize = minTarget.max(cctxParams.targetCBlockSize);
     let mut writeLitEntropy = entropyMetadata.hufMetadata.hType == SymbolEncodingType::Compressed;
@@ -663,7 +664,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
 
         // quick estimation
         let avgLitCost = (ebs.estLitSize * BYTESCALE)
-            .checked_div(nbLiterals)
+            .checked_div(literals.len())
             .unwrap_or(BYTESCALE);
 
         let avgSeqCost = ebs.estBlockSize.wrapping_sub(ebs.estLitSize) * BYTESCALE / nbSeqs;
@@ -696,9 +697,8 @@ unsafe fn ZSTD_compressSubBlock_multi(
             // compress sub-block
             let mut litEntropyWritten = false;
             let mut seqEntropyWritten = false;
-            let litSize = countLiterals(seqStorePtr, &sp[..seqCount]);
-            let decompressedSize =
-                ZSTD_seqDecompressedSize(seqStorePtr, &sp[..seqCount], litSize, false);
+            let litSize = seqStore.count_literals(&sp[..seqCount]);
+            let decompressedSize = seqStore.seq_decompressed_size(&sp[..seqCount], litSize, false);
             let cSize = ZSTD_compressSubBlock(
                 &(*nextCBlock).entropy,
                 entropyMetadata,
@@ -744,7 +744,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
     let mut seqEntropyWritten = false;
     let litSize_0 = literals.len();
     let seqCount_0 = sp.len();
-    let decompressedSize_0 = ZSTD_seqDecompressedSize(seqStorePtr, sp, litSize_0, true);
+    let decompressedSize_0 = seqStore.seq_decompressed_size(sp, litSize_0, true);
     let cSize_0 = ZSTD_compressSubBlock(
         &(*nextCBlock).entropy,
         entropyMetadata,
@@ -803,7 +803,7 @@ unsafe fn ZSTD_compressSubBlock_multi(
                 ZSTD_updateRep(
                     &mut rep,
                     seq.offBase,
-                    ZSTD_getSequenceLength(seqStorePtr, seq).litLength == 0,
+                    seqStore.get_sequence_length(seq).litLength == 0,
                 );
             }
             (*nextCBlock).rep = rep;

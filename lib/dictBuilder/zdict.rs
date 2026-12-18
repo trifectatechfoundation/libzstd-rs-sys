@@ -21,7 +21,7 @@ use crate::lib::compress::zstd_compress::{
     SeqDef, ZSTD_CCtx, ZSTD_CDict, ZSTD_compressBegin_usingCDict_deprecated,
     ZSTD_compressBlock_deprecated, ZSTD_compressedBlockState_t, ZSTD_createCDict_advanced,
     ZSTD_freeCCtxContent, ZSTD_freeCDict, ZSTD_getParams, ZSTD_initCCtx, ZSTD_loadCEntropy,
-    ZSTD_reset_compressedBlockState, ZSTD_seqToCodes,
+    ZSTD_reset_compressedBlockState,
 };
 use crate::lib::dictBuilder::display::{Display, DisplayLevel};
 use crate::lib::dictBuilder::divsufsort::divsufsort;
@@ -635,32 +635,24 @@ unsafe fn ZDICT_countEStats(
     let seqStore = &esr.zc.seqStore;
 
     // literals stats
-    let mut bytePtr = seqStore.litStart as *const u8;
-    while bytePtr < seqStore.lit as *const u8 {
-        countLit[usize::from(*bytePtr)] += 1;
-        bytePtr = bytePtr.add(1);
+    for &literal in seqStore.literals() {
+        countLit[usize::from(literal)] += 1;
     }
 
     // seqStats
-    let nbSeq = seqStore
-        .sequences
-        .offset_from_unsigned(seqStore.sequencesStart);
-    ZSTD_seqToCodes(seqStore);
+    seqStore.seq_to_codes();
 
-    let codePtr: *const u8 = seqStore.ofCode;
-    for u in 0..nbSeq {
-        offsetcodeCount[*codePtr.add(u) as usize] += 1;
+    for &code in seqStore.of_codes() {
+        offsetcodeCount[usize::from(code)] += 1;
     }
-    let codePtr: *const u8 = seqStore.mlCode;
-    for u in 0..nbSeq {
-        matchlengthCount[*codePtr.add(u) as usize] += 1;
+    for &code in seqStore.ml_codes() {
+        matchlengthCount[usize::from(code)] += 1;
     }
-    let codePtr: *const u8 = seqStore.llCode;
-    for u in 0..nbSeq {
-        litlengthCount[*codePtr.add(u) as usize] += 1;
+    for &code in seqStore.ll_codes() {
+        litlengthCount[usize::from(code)] += 1;
     }
 
-    if nbSeq >= 2 {
+    if seqStore.num_sequences() >= 2 {
         // rep offsets
         let seq: *const SeqDef = seqStore.sequencesStart;
         let mut offset1 = (*seq).offBase.wrapping_sub(ZSTD_REP_NUM) as usize;

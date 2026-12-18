@@ -9,7 +9,7 @@ use crate::lib::common::zstd_internal::{
     MINMATCH, WILDCOPY_OVERLENGTH, ZSTD_BLOCKHEADERSIZE, ZSTD_REP_NUM,
 };
 use crate::lib::compress::zstd_compress::{
-    SeqDef, SeqStore_t, ZSTD_CDict, ZSTD_MatchState_t, ZSTD_compressedBlockState_t,
+    SeqDef, SeqStore, ZSTD_CDict, ZSTD_MatchState_t, ZSTD_compressedBlockState_t,
     ZSTD_entropyCTablesMetadata_t, ZSTD_optimal_t, ZSTD_window_t, ZSTD_MAX_NB_BLOCK_SPLITS,
     ZSTD_OPT_SIZE,
 };
@@ -251,27 +251,31 @@ pub struct ZSTD_SequenceLength {
     pub matchLength: u32,
 }
 
-#[inline]
-pub(crate) fn ZSTD_getSequenceLength(seqStore: &SeqStore_t, seq: &SeqDef) -> ZSTD_SequenceLength {
-    let mut seqLen = ZSTD_SequenceLength {
-        litLength: u32::from(seq.litLength),
-        matchLength: u32::from(seq.mlBase) + u32::from(MINMATCH),
-    };
+impl SeqStore {
+    /// Returns the [`ZSTD_SequenceLength`] for the given sequences. It handles the decoding of long sequences
+    /// indicated by longLengthPos and longLengthType, and adds [`MINMATCH`] back to matchLength.
+    #[inline]
+    pub(crate) fn get_sequence_length(&self, seq: &SeqDef) -> ZSTD_SequenceLength {
+        let mut seqLen = ZSTD_SequenceLength {
+            litLength: u32::from(seq.litLength),
+            matchLength: u32::from(seq.mlBase) + u32::from(MINMATCH),
+        };
 
-    let seqIdx = (seq as *const SeqDef)
-        .addr()
-        .wrapping_sub(seqStore.sequencesStart.addr())
-        / size_of::<SeqDef>();
-    if seqStore.longLengthPos as usize == seqIdx {
-        if seqStore.longLengthType == LongLengthType::Literal {
-            seqLen.litLength += 0x10000;
+        let seqIdx = (seq as *const SeqDef)
+            .addr()
+            .wrapping_sub(self.sequencesStart.addr())
+            / size_of::<SeqDef>();
+        if self.longLengthPos as usize == seqIdx {
+            if self.longLengthType == LongLengthType::Literal {
+                seqLen.litLength += 0x10000;
+            }
+            if self.longLengthType == LongLengthType::Match {
+                seqLen.matchLength += 0x10000;
+            }
         }
-        if seqStore.longLengthType == LongLengthType::Match {
-            seqLen.matchLength += 0x10000;
-        }
+
+        seqLen
     }
-
-    seqLen
 }
 
 #[derive(Copy, Clone)]
@@ -403,11 +407,11 @@ pub enum BufferedPolicy {
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct ZSTD_blockSplitCtx {
-    pub fullSeqStoreChunk: SeqStore_t,
-    pub firstHalfSeqStore: SeqStore_t,
-    pub secondHalfSeqStore: SeqStore_t,
-    pub currSeqStore: SeqStore_t,
-    pub nextSeqStore: SeqStore_t,
+    pub fullSeqStoreChunk: SeqStore,
+    pub firstHalfSeqStore: SeqStore,
+    pub secondHalfSeqStore: SeqStore,
+    pub currSeqStore: SeqStore,
+    pub nextSeqStore: SeqStore,
     pub partitions: [u32; ZSTD_MAX_NB_BLOCK_SPLITS],
     pub entropyMetadata: ZSTD_entropyCTablesMetadata_t,
 }
@@ -512,7 +516,7 @@ impl From<i32> for CParamMode {
 }
 
 pub type ZSTD_BlockCompressor_f =
-    unsafe fn(&mut ZSTD_MatchState_t, &mut SeqStore_t, &mut RepCodes, &[u8]) -> usize;
+    unsafe fn(&mut ZSTD_MatchState_t, &mut SeqStore, &mut RepCodes, &[u8]) -> usize;
 
 /// Writes uncompressed block to dst buffer from given src.
 /// Returns the size of the block
@@ -555,55 +559,66 @@ pub(crate) const ZSTD_CHUNKSIZE_MAX: usize = u32::MAX as usize - ZSTD_CURRENT_MA
 pub const REPCODE1_TO_OFFBASE: u32 = 1;
 pub const REPCODE3_TO_OFFBASE: u32 = 3;
 
-#[inline(always)]
-pub(crate) unsafe fn ZSTD_storeSeqOnly(
-    seqStorePtr: &mut SeqStore_t,
-    litLength: usize,
-    offBase: u32,
-    matchLength: usize,
-) {
-    if litLength > 0xffff {
-        seqStorePtr.longLengthType = LongLengthType::Literal;
-        seqStorePtr.longLengthPos =
-            (seqStorePtr.sequences).offset_from_unsigned(seqStorePtr.sequencesStart) as u32;
-    }
-    (*seqStorePtr.sequences).litLength = litLength as u16;
-    (*seqStorePtr.sequences).offBase = offBase;
-    let mlBase = matchLength.wrapping_sub(usize::from(MINMATCH));
-    if mlBase > 0xffff {
-        seqStorePtr.longLengthType = LongLengthType::Match;
-        seqStorePtr.longLengthPos =
-            (seqStorePtr.sequences).offset_from_unsigned(seqStorePtr.sequencesStart) as u32;
-    }
-    (*seqStorePtr.sequences).mlBase = mlBase as u16;
-    seqStorePtr.sequences = seqStorePtr.sequences.add(1);
-}
-#[inline(always)]
-pub(crate) unsafe fn ZSTD_storeSeq(
-    seqStorePtr: &mut SeqStore_t,
-    litLength: usize,
-    literals: *const u8,
-    litLimit: *const u8,
-    offBase: u32,
-    matchLength: usize,
-) {
-    let litLimit_w = litLimit.wrapping_sub(WILDCOPY_OVERLENGTH);
-    let litEnd = literals.add(litLength);
-    if litEnd <= litLimit_w {
-        ZSTD_copy16(seqStorePtr.lit, literals);
-        if litLength > 16 {
-            ZSTD_wildcopy(
-                seqStorePtr.lit.add(16),
-                literals.add(16),
-                litLength.wrapping_sub(16),
-                Overlap::NoOverlap,
-            );
+impl SeqStore {
+    /// Store a sequence (litlen, litPtr, offBase and matchLength) into SeqStore.
+    /// Literals themselves are not copied, but litPtr is updated.
+    ///
+    /// - `offBase`: users should employ macros REPCODE_TO_OFFBASE() and OFFSET_TO_OFFBASE().
+    /// - `matchLength`: must be >= [`MINMATCH`]`
+    #[inline(always)]
+    pub(crate) unsafe fn store_seq_only(
+        &mut self,
+        litLength: usize,
+        offBase: u32,
+        matchLength: usize,
+    ) {
+        if litLength > 0xffff {
+            self.longLengthType = LongLengthType::Literal;
+            self.longLengthPos = self.num_sequences() as u32;
         }
-    } else {
-        ZSTD_safecopyLiterals(seqStorePtr.lit, literals, litEnd, litLimit_w);
+        (*self.sequences).litLength = litLength as u16;
+        (*self.sequences).offBase = offBase;
+        let mlBase = matchLength - usize::from(MINMATCH);
+        if mlBase > 0xffff {
+            self.longLengthType = LongLengthType::Match;
+            self.longLengthPos = self.num_sequences() as u32;
+        }
+        (*self.sequences).mlBase = mlBase as u16;
+        self.sequences = self.sequences.add(1);
     }
-    seqStorePtr.lit = seqStorePtr.lit.add(litLength);
-    ZSTD_storeSeqOnly(seqStorePtr, litLength, offBase, matchLength);
+
+    /// Store a sequence (litlen, litPtr, offBase and matchLength) into SeqStore.
+    /// Allowed to over-read literals up to litLimit.
+    ///
+    /// - `offBase`: Users should employ macros REPCODE_TO_OFFBASE() and OFFSET_TO_OFFBASE().
+    /// - `matchLength`: must be >= [`MINMATCH`]
+    #[inline(always)]
+    pub(crate) unsafe fn store_seq(
+        &mut self,
+        litLength: usize,
+        literals: *const u8,
+        litLimit: *const u8,
+        offBase: u32,
+        matchLength: usize,
+    ) {
+        let litLimit_w = litLimit.wrapping_sub(WILDCOPY_OVERLENGTH);
+        let litEnd = literals.add(litLength);
+        if litEnd <= litLimit_w {
+            ZSTD_copy16(self.lit, literals);
+            if litLength > 16 {
+                ZSTD_wildcopy(
+                    self.lit.add(16),
+                    literals.add(16),
+                    litLength.wrapping_sub(16),
+                    Overlap::NoOverlap,
+                );
+            }
+        } else {
+            ZSTD_safecopyLiterals(self.lit, literals, litEnd, litLimit_w);
+        }
+        self.lit = self.lit.add(litLength);
+        self.store_seq_only(litLength, offBase, matchLength);
+    }
 }
 
 #[inline]

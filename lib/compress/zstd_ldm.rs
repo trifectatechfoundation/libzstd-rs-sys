@@ -2,12 +2,12 @@ use crate::lib::common::error_private::Error;
 use crate::lib::common::xxhash::ZSTD_XXH64_slice;
 use crate::lib::common::zstd_internal::{RepCodes, ZSTD_REP_NUM};
 use crate::lib::compress::zstd_compress::{
-    rawSeq, RawSeqStore, SeqStore_t, ZSTD_MatchState_t, ZSTD_cwksp_alloc_size,
+    rawSeq, RawSeqStore, SeqStore, ZSTD_MatchState_t, ZSTD_cwksp_alloc_size,
     ZSTD_selectBlockCompressor, ZSTD_window_t,
 };
 use crate::lib::compress::zstd_compress_internal::{
     DictTableLoadMethod, TableFillPurpose, ZSTD_count_2segments_safe, ZSTD_count_safe,
-    ZSTD_storeSeq, HASH_READ_SIZE,
+    HASH_READ_SIZE,
 };
 use crate::lib::compress::zstd_double_fast::ZSTD_fillDoubleHashTable;
 use crate::lib::compress::zstd_fast::ZSTD_fillHashTable;
@@ -910,7 +910,7 @@ pub unsafe fn ZSTD_ldm_skipRawSeqStoreBytes(rawSeqStore: &mut RawSeqStore, nbByt
 pub unsafe fn ZSTD_ldm_blockCompress(
     rawSeqStore: &mut RawSeqStore,
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     useRowMatchFinder: ParamSwitch,
     src: &[u8],
@@ -959,8 +959,7 @@ pub unsafe fn ZSTD_ldm_blockCompress(
         }
         rep[0] = sequence.offset;
         // Store the sequence
-        ZSTD_storeSeq(
-            seqStore,
+        seqStore.store_seq(
             newLitLength,
             rest.as_ptr().sub(newLitLength),
             iend,

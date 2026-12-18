@@ -3,11 +3,11 @@ pub type ZSTD_match4Found = unsafe fn(*const u8, *const u8, u32, u32) -> bool;
 use crate::lib::common::compiler::prefetch_area;
 use crate::lib::common::mem::MEM_read32;
 use crate::lib::common::zstd_internal::{RepCodes, ZSTD_REP_NUM};
-use crate::lib::compress::zstd_compress::{SeqStore_t, ZSTD_MatchState_t};
+use crate::lib::compress::zstd_compress::{SeqStore, ZSTD_MatchState_t};
 use crate::lib::compress::zstd_compress_internal::{
     kSearchStrength, DictTableLoadMethod, TableFillPurpose, ZSTD_comparePackedTags, ZSTD_count,
-    ZSTD_count_2segments, ZSTD_hash, ZSTD_index_overlap_check, ZSTD_storeSeq,
-    ZSTD_writeTaggedIndex, HASH_READ_SIZE, REPCODE1_TO_OFFBASE, ZSTD_SHORT_CACHE_TAG_BITS,
+    ZSTD_count_2segments, ZSTD_hash, ZSTD_index_overlap_check, ZSTD_writeTaggedIndex,
+    HASH_READ_SIZE, REPCODE1_TO_OFFBASE, ZSTD_SHORT_CACHE_TAG_BITS,
 };
 use crate::lib::polyfill::{branch_barrier, PointerExt};
 
@@ -185,7 +185,7 @@ unsafe fn ZSTD_match4Found_branch(
 /// This is also the work we do at the beginning to enter the loop initially.
 unsafe fn ZSTD_compressBlock_fast_noDict_generic<const MLS: u32, const USE_CMOV: bool>(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -381,8 +381,7 @@ unsafe fn ZSTD_compressBlock_fast_noDict_generic<const MLS: u32, const USE_CMOV:
         // Count the forward length.
         mLength = mLength.wrapping_add(ZSTD_count(ip0.add(mLength), match0.add(mLength), iend));
 
-        ZSTD_storeSeq(
-            seqStore,
+        seqStore.store_seq(
             ip0.offset_from_unsigned(anchor),
             anchor,
             iend,
@@ -417,7 +416,7 @@ unsafe fn ZSTD_compressBlock_fast_noDict_generic<const MLS: u32, const USE_CMOV:
                     *hashTable.add(ZSTD_hash(&*ip0.cast(), hlog, MLS)) =
                         ip0.wrapping_offset_from(base) as u32;
                     ip0 = ip0.add(rLength);
-                    ZSTD_storeSeq(seqStore, 0, anchor, iend, REPCODE1_TO_OFFBASE, rLength);
+                    seqStore.store_seq(0, anchor, iend, REPCODE1_TO_OFFBASE, rLength);
                     anchor = ip0;
                 }
             }
@@ -462,7 +461,7 @@ unsafe fn ZSTD_compressBlock_fast_noDict_generic<const MLS: u32, const USE_CMOV:
 
 pub unsafe fn ZSTD_compressBlock_fast(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -489,7 +488,7 @@ pub unsafe fn ZSTD_compressBlock_fast(
 
 unsafe fn ZSTD_compressBlock_fast_dictMatchState_generic<const MLS: u32>(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
     hasStep: bool,
@@ -592,8 +591,7 @@ unsafe fn ZSTD_compressBlock_fast_dictMatchState_generic<const MLS: u32>(
                 ))
                 .wrapping_add(4);
                 ip0 = ip0.add(1);
-                ZSTD_storeSeq(
-                    seqStore,
+                seqStore.store_seq(
                     ip0.offset_from_unsigned(anchor),
                     anchor,
                     iend,
@@ -631,8 +629,7 @@ unsafe fn ZSTD_compressBlock_fast_dictMatchState_generic<const MLS: u32>(
                         } // catch up
                         offset_2 = offset_1;
                         offset_1 = offset;
-                        ZSTD_storeSeq(
-                            seqStore,
+                        seqStore.store_seq(
                             ip0.offset_from_unsigned(anchor),
                             anchor,
                             iend,
@@ -655,8 +652,7 @@ unsafe fn ZSTD_compressBlock_fast_dictMatchState_generic<const MLS: u32>(
                     } // catch up
                     offset_2 = offset_1;
                     offset_1 = offset_0;
-                    ZSTD_storeSeq(
-                        seqStore,
+                    seqStore.store_seq(
                         ip0.offset_from_unsigned(anchor),
                         anchor,
                         iend,
@@ -732,7 +728,7 @@ unsafe fn ZSTD_compressBlock_fast_dictMatchState_generic<const MLS: u32>(
                 ))
                 .wrapping_add(4);
                 core::mem::swap(&mut offset_2, &mut offset_1);
-                ZSTD_storeSeq(seqStore, 0, anchor, iend, REPCODE1_TO_OFFBASE, repLength2);
+                seqStore.store_seq(0, anchor, iend, REPCODE1_TO_OFFBASE, repLength2);
                 *hashTable.add(ZSTD_hash(&*ip0.cast(), hlog, MLS)) = current2;
                 ip0 = ip0.add(repLength2);
                 anchor = ip0;
@@ -753,7 +749,7 @@ unsafe fn ZSTD_compressBlock_fast_dictMatchState_generic<const MLS: u32>(
 
 pub unsafe fn ZSTD_compressBlock_fast_dictMatchState(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -768,7 +764,7 @@ pub unsafe fn ZSTD_compressBlock_fast_dictMatchState(
 
 unsafe fn ZSTD_compressBlock_fast_extDict_generic<const MLS: u32>(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
     hasStep: bool,
@@ -1011,8 +1007,7 @@ unsafe fn ZSTD_compressBlock_fast_extDict_generic<const MLS: u32>(
             prefixStart,
         ));
 
-        ZSTD_storeSeq(
-            seqStore,
+        seqStore.store_seq(
             ip0.offset_from_unsigned(anchor),
             anchor,
             iend,
@@ -1065,7 +1060,7 @@ unsafe fn ZSTD_compressBlock_fast_extDict_generic<const MLS: u32>(
                 ))
                 .wrapping_add(4);
                 core::mem::swap(&mut offset_2, &mut offset_1);
-                ZSTD_storeSeq(seqStore, 0, anchor, iend, REPCODE1_TO_OFFBASE, repLength2);
+                seqStore.store_seq(0, anchor, iend, REPCODE1_TO_OFFBASE, repLength2);
                 *hashTable.add(ZSTD_hash(&*ip0.cast(), hlog, MLS)) =
                     ip0.wrapping_offset_from(base) as u32;
                 ip0 = ip0.add(repLength2);
@@ -1102,7 +1097,7 @@ unsafe fn ZSTD_compressBlock_fast_extDict_generic<const MLS: u32>(
 
 pub unsafe fn ZSTD_compressBlock_fast_extDict(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {

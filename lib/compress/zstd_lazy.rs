@@ -35,11 +35,11 @@ use crate::lib::common::bits::ZSTD_highbit32;
 use crate::lib::common::compiler::{prefetch_read_data, Locality};
 use crate::lib::common::mem::MEM_read32;
 use crate::lib::common::zstd_internal::{RepCodes, ZSTD_REP_NUM};
-use crate::lib::compress::zstd_compress::{SeqStore_t, ZSTD_MatchState_t};
+use crate::lib::compress::zstd_compress::{SeqStore, ZSTD_MatchState_t};
 use crate::lib::compress::zstd_compress_internal::{
     kSearchStrength, DedicatedDictSearch, DictMatchState, DictMode, DictModeMarker, ExtDict,
     NoDict, ZSTD_count, ZSTD_count_2segments, ZSTD_hash, ZSTD_hashSalted, ZSTD_index_overlap_check,
-    ZSTD_storeSeq, REPCODE1_TO_OFFBASE, ZSTD_DUBT_UNSORTED_MARK,
+    REPCODE1_TO_OFFBASE, ZSTD_DUBT_UNSORTED_MARK,
 };
 use crate::lib::polyfill::PointerExt;
 
@@ -1591,7 +1591,7 @@ unsafe fn ZSTD_compressBlock_lazy_generic<
     const DEPTH: u32,
 >(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -1981,7 +1981,7 @@ unsafe fn ZSTD_compressBlock_lazy_generic<
 
         // store sequence
         let litLength = start.offset_from_unsigned(anchor);
-        ZSTD_storeSeq(seqStore, litLength, anchor, iend, offBase, matchLength);
+        seqStore.store_seq(litLength, anchor, iend, offBase, matchLength);
         ip = start.add(matchLength);
         anchor = ip;
 
@@ -2026,7 +2026,7 @@ unsafe fn ZSTD_compressBlock_lazy_generic<
                 offBase = offset_2;
                 offset_2 = offset_1;
                 offset_1 = offBase; // swap offset_2 <=> offset_1
-                ZSTD_storeSeq(seqStore, 0, anchor, iend, REPCODE1_TO_OFFBASE, matchLength);
+                seqStore.store_seq(0, anchor, iend, REPCODE1_TO_OFFBASE, matchLength);
                 ip = ip.add(matchLength);
                 anchor = ip;
             }
@@ -2042,7 +2042,7 @@ unsafe fn ZSTD_compressBlock_lazy_generic<
                 offBase = offset_2;
                 offset_2 = offset_1;
                 offset_1 = offBase; // swap repcodes
-                ZSTD_storeSeq(seqStore, 0, anchor, iend, REPCODE1_TO_OFFBASE, matchLength);
+                seqStore.store_seq(0, anchor, iend, REPCODE1_TO_OFFBASE, matchLength);
                 ip = ip.add(matchLength);
                 anchor = ip;
             }
@@ -2073,7 +2073,7 @@ unsafe fn ZSTD_compressBlock_lazy_generic<
 
 pub unsafe fn ZSTD_compressBlock_greedy(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2082,7 +2082,7 @@ pub unsafe fn ZSTD_compressBlock_greedy(
 
 pub unsafe fn ZSTD_compressBlock_greedy_dictMatchState(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2091,7 +2091,7 @@ pub unsafe fn ZSTD_compressBlock_greedy_dictMatchState(
 
 pub unsafe fn ZSTD_compressBlock_greedy_dedicatedDictSearch(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2100,7 +2100,7 @@ pub unsafe fn ZSTD_compressBlock_greedy_dedicatedDictSearch(
 
 pub unsafe fn ZSTD_compressBlock_greedy_row(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2109,7 +2109,7 @@ pub unsafe fn ZSTD_compressBlock_greedy_row(
 
 pub unsafe fn ZSTD_compressBlock_greedy_dictMatchState_row(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2118,7 +2118,7 @@ pub unsafe fn ZSTD_compressBlock_greedy_dictMatchState_row(
 
 pub unsafe fn ZSTD_compressBlock_greedy_dedicatedDictSearch_row(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2127,7 +2127,7 @@ pub unsafe fn ZSTD_compressBlock_greedy_dedicatedDictSearch_row(
 
 pub unsafe fn ZSTD_compressBlock_lazy(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2136,7 +2136,7 @@ pub unsafe fn ZSTD_compressBlock_lazy(
 
 pub unsafe fn ZSTD_compressBlock_lazy_dictMatchState(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2145,7 +2145,7 @@ pub unsafe fn ZSTD_compressBlock_lazy_dictMatchState(
 
 pub unsafe fn ZSTD_compressBlock_lazy_dedicatedDictSearch(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2154,7 +2154,7 @@ pub unsafe fn ZSTD_compressBlock_lazy_dedicatedDictSearch(
 
 pub unsafe fn ZSTD_compressBlock_lazy_row(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2163,7 +2163,7 @@ pub unsafe fn ZSTD_compressBlock_lazy_row(
 
 pub unsafe fn ZSTD_compressBlock_lazy_dictMatchState_row(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2172,7 +2172,7 @@ pub unsafe fn ZSTD_compressBlock_lazy_dictMatchState_row(
 
 pub unsafe fn ZSTD_compressBlock_lazy_dedicatedDictSearch_row(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2181,7 +2181,7 @@ pub unsafe fn ZSTD_compressBlock_lazy_dedicatedDictSearch_row(
 
 pub unsafe fn ZSTD_compressBlock_lazy2(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2190,7 +2190,7 @@ pub unsafe fn ZSTD_compressBlock_lazy2(
 
 pub unsafe fn ZSTD_compressBlock_lazy2_dictMatchState(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2199,7 +2199,7 @@ pub unsafe fn ZSTD_compressBlock_lazy2_dictMatchState(
 
 pub unsafe fn ZSTD_compressBlock_lazy2_dedicatedDictSearch(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2208,7 +2208,7 @@ pub unsafe fn ZSTD_compressBlock_lazy2_dedicatedDictSearch(
 
 pub unsafe fn ZSTD_compressBlock_lazy2_row(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2217,7 +2217,7 @@ pub unsafe fn ZSTD_compressBlock_lazy2_row(
 
 pub unsafe fn ZSTD_compressBlock_lazy2_dictMatchState_row(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2226,7 +2226,7 @@ pub unsafe fn ZSTD_compressBlock_lazy2_dictMatchState_row(
 
 pub unsafe fn ZSTD_compressBlock_lazy2_dedicatedDictSearch_row(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2235,7 +2235,7 @@ pub unsafe fn ZSTD_compressBlock_lazy2_dedicatedDictSearch_row(
 
 pub unsafe fn ZSTD_compressBlock_btlazy2(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2244,7 +2244,7 @@ pub unsafe fn ZSTD_compressBlock_btlazy2(
 
 pub unsafe fn ZSTD_compressBlock_btlazy2_dictMatchState(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2257,7 +2257,7 @@ unsafe fn ZSTD_compressBlock_lazy_extDict_generic<
     const DEPTH: u32,
 >(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2527,7 +2527,7 @@ unsafe fn ZSTD_compressBlock_lazy_extDict_generic<
 
         // store sequence
         let litLength = start.offset_from_unsigned(anchor);
-        ZSTD_storeSeq(seqStore, litLength, anchor, iend, offBase, matchLength);
+        seqStore.store_seq(litLength, anchor, iend, offBase, matchLength);
         ip = start.add(matchLength);
         anchor = ip;
 
@@ -2570,7 +2570,7 @@ unsafe fn ZSTD_compressBlock_lazy_extDict_generic<
             offBase = offset_2;
             offset_2 = offset_1;
             offset_1 = offBase; // swap offset history
-            ZSTD_storeSeq(seqStore, 0, anchor, iend, REPCODE1_TO_OFFBASE, matchLength);
+            seqStore.store_seq(0, anchor, iend, REPCODE1_TO_OFFBASE, matchLength);
             ip = ip.add(matchLength);
             anchor = ip;
         }
@@ -2586,7 +2586,7 @@ unsafe fn ZSTD_compressBlock_lazy_extDict_generic<
 
 pub unsafe fn ZSTD_compressBlock_greedy_extDict(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2595,7 +2595,7 @@ pub unsafe fn ZSTD_compressBlock_greedy_extDict(
 
 pub unsafe fn ZSTD_compressBlock_greedy_extDict_row(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2604,7 +2604,7 @@ pub unsafe fn ZSTD_compressBlock_greedy_extDict_row(
 
 pub unsafe fn ZSTD_compressBlock_lazy_extDict(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2613,7 +2613,7 @@ pub unsafe fn ZSTD_compressBlock_lazy_extDict(
 
 pub unsafe fn ZSTD_compressBlock_lazy_extDict_row(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2622,7 +2622,7 @@ pub unsafe fn ZSTD_compressBlock_lazy_extDict_row(
 
 pub unsafe fn ZSTD_compressBlock_lazy2_extDict(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2630,7 +2630,7 @@ pub unsafe fn ZSTD_compressBlock_lazy2_extDict(
 }
 pub unsafe fn ZSTD_compressBlock_lazy2_extDict_row(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {
@@ -2639,7 +2639,7 @@ pub unsafe fn ZSTD_compressBlock_lazy2_extDict_row(
 
 pub unsafe fn ZSTD_compressBlock_btlazy2_extDict(
     ms: &mut ZSTD_MatchState_t,
-    seqStore: &mut SeqStore_t,
+    seqStore: &mut SeqStore,
     rep: &mut RepCodes,
     src: &[u8],
 ) -> usize {

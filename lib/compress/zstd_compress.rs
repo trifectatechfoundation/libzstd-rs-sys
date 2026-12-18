@@ -28,7 +28,7 @@ pub struct ZSTD_CCtx {
     pub(super) seqCollector: SeqCollector,
     pub(super) isFirstBlock: core::ffi::c_int,
     pub(super) initialized: core::ffi::c_int,
-    pub(crate) seqStore: SeqStore_t,
+    pub(crate) seqStore: SeqStore,
     pub(super) ldmState: LdmState,
     pub(super) ldmSequences: *mut rawSeq,
     pub(super) maxNbLdmSequences: usize,
@@ -112,7 +112,7 @@ impl Default for ZSTD_hufCTablesMetadata_t {
 
 #[derive(Copy, Clone, Default)]
 #[repr(C)]
-pub struct SeqStore_t {
+pub struct SeqStore {
     pub sequencesStart: *mut SeqDef,
     pub sequences: *mut SeqDef,
     pub litStart: *mut u8,
@@ -126,34 +126,37 @@ pub struct SeqStore_t {
     pub longLengthPos: u32,
 }
 
-impl SeqStore_t {
+impl SeqStore {
+    pub(crate) fn num_sequences(&self) -> usize {
+        self.sequences
+            .addr()
+            .wrapping_sub(self.sequencesStart.addr())
+            / size_of::<SeqDef>()
+    }
+
     pub(crate) unsafe fn seqs(&self) -> &[SeqDef] {
-        core::slice::from_raw_parts(
-            self.sequencesStart,
-            self.sequences.offset_from_unsigned(self.sequencesStart),
-        )
+        core::slice::from_raw_parts(self.sequencesStart, self.num_sequences())
+    }
+
+    pub(crate) unsafe fn seqs_mut(&mut self) -> &mut [SeqDef] {
+        core::slice::from_raw_parts_mut(self.sequencesStart, self.num_sequences())
+    }
+
+    pub(crate) unsafe fn literals(&self) -> &[u8] {
+        core::slice::from_raw_parts(self.litStart, self.lit.offset_from_unsigned(self.litStart))
     }
 
     /// The code tables are only filled in by `ZSTD_seqToCodes`.
-    pub(crate) unsafe fn llCodes(&self) -> &[u8] {
-        core::slice::from_raw_parts(
-            self.llCode,
-            self.sequences.offset_from_unsigned(self.sequencesStart),
-        )
+    pub(crate) unsafe fn ll_codes(&self) -> &[u8] {
+        core::slice::from_raw_parts(self.llCode, self.num_sequences())
     }
 
-    pub(crate) unsafe fn mlCodes(&self) -> &[u8] {
-        core::slice::from_raw_parts(
-            self.mlCode,
-            self.sequences.offset_from_unsigned(self.sequencesStart),
-        )
+    pub(crate) unsafe fn ml_codes(&self) -> &[u8] {
+        core::slice::from_raw_parts(self.mlCode, self.num_sequences())
     }
 
-    pub(crate) unsafe fn ofCodes(&self) -> &[u8] {
-        core::slice::from_raw_parts(
-            self.ofCode,
-            self.sequences.offset_from_unsigned(self.sequencesStart),
-        )
+    pub(crate) unsafe fn of_codes(&self) -> &[u8] {
+        core::slice::from_raw_parts(self.ofCode, self.num_sequences())
     }
 }
 
@@ -730,10 +733,10 @@ use crate::lib::compress::zstd_compress_internal::{
     BufferedPolicy, CParamMode, CompressionStage, DictMode, DictTableLoadMethod, LongLengthType,
     OptState, SeqCollector, StreamStage, TableFillPurpose, ZSTD_BlockCompressor_f, ZSTD_LLcode,
     ZSTD_MLcode, ZSTD_blockSplitCtx, ZSTD_blockState_t, ZSTD_entropyCTables_t, ZSTD_fseCTables_t,
-    ZSTD_getSequenceLength, ZSTD_hufCTables_t, ZSTD_localDict, ZSTD_match_t, ZSTD_minGain,
-    ZSTD_noCompressBlock, ZSTD_prefixDict, ZSTD_storeSeq, ZSTD_storeSeqOnly, ZSTD_updateRep,
-    HASH_READ_SIZE, REPCODE1_TO_OFFBASE, REPCODE3_TO_OFFBASE, ZSTD_CHUNKSIZE_MAX, ZSTD_CURRENT_MAX,
-    ZSTD_DUBT_UNSORTED_MARK, ZSTD_SHORT_CACHE_TAG_BITS, ZSTD_WINDOW_START_INDEX,
+    ZSTD_hufCTables_t, ZSTD_localDict, ZSTD_match_t, ZSTD_minGain, ZSTD_noCompressBlock,
+    ZSTD_prefixDict, ZSTD_updateRep, HASH_READ_SIZE, REPCODE1_TO_OFFBASE, REPCODE3_TO_OFFBASE,
+    ZSTD_CHUNKSIZE_MAX, ZSTD_CURRENT_MAX, ZSTD_DUBT_UNSORTED_MARK, ZSTD_SHORT_CACHE_TAG_BITS,
+    ZSTD_WINDOW_START_INDEX,
 };
 use crate::lib::compress::zstd_compress_literals::ZSTD_compressLiterals;
 use crate::lib::compress::zstd_compress_sequences::{
@@ -3721,36 +3724,40 @@ unsafe fn ZSTD_reduceIndex(
     }
 }
 
-/// See doc/zstd_compression_format.md for detailed format description
-#[inline(never)]
-pub unsafe fn ZSTD_seqToCodes(seqStorePtr: &SeqStore_t) -> bool {
-    let sequences = seqStorePtr.seqs();
-    let llCodeTable = seqStorePtr.llCode;
-    let ofCodeTable = seqStorePtr.ofCode;
-    let mlCodeTable = seqStorePtr.mlCode;
+impl SeqStore {
+    /// Convert length/distances into codes
+    ///
+    /// See doc/zstd_compression_format.md for detailed format description
+    #[inline(never)]
+    pub unsafe fn seq_to_codes(&self) -> bool {
+        let sequences = self.seqs();
+        let llCodeTable = self.llCode;
+        let ofCodeTable = self.ofCode;
+        let mlCodeTable = self.mlCode;
 
-    let mut longOffsets = false;
-    for (u, def) in sequences.iter().enumerate() {
-        *llCodeTable.add(u) = ZSTD_LLcode(u32::from(def.litLength));
-        *mlCodeTable.add(u) = ZSTD_MLcode(u32::from(def.mlBase));
-        let ofCode = ZSTD_highbit32(def.offBase);
-        *ofCodeTable.add(u) = ofCode as u8;
-        if MEM_32bits() && ofCode >= STREAM_ACCUMULATOR_MIN {
-            longOffsets = true;
+        let mut longOffsets = false;
+        for (u, def) in sequences.iter().enumerate() {
+            *llCodeTable.add(u) = ZSTD_LLcode(u32::from(def.litLength));
+            *mlCodeTable.add(u) = ZSTD_MLcode(u32::from(def.mlBase));
+            let ofCode = ZSTD_highbit32(def.offBase);
+            *ofCodeTable.add(u) = ofCode as u8;
+            if MEM_32bits() && ofCode >= STREAM_ACCUMULATOR_MIN {
+                longOffsets = true;
+            }
         }
+
+        match self.longLengthType {
+            LongLengthType::Literal => {
+                *llCodeTable.offset(self.longLengthPos as isize) = MaxLL;
+            }
+            LongLengthType::Match => {
+                *mlCodeTable.offset(self.longLengthPos as isize) = MaxML;
+            }
+            LongLengthType::None => { /* do nothing */ }
+        }
+
+        longOffsets
     }
-
-    match seqStorePtr.longLengthType {
-        LongLengthType::Literal => {
-            *llCodeTable.offset(seqStorePtr.longLengthPos as isize) = MaxLL;
-        }
-        LongLengthType::Match => {
-            *mlCodeTable.offset(seqStorePtr.longLengthPos as isize) = MaxML;
-        }
-        LongLengthType::None => { /* do nothing */ }
-    }
-
-    longOffsets
 }
 
 /// Returns a ZSTD_symbolEncodingTypeStats_t, or a zstd error.
@@ -3759,7 +3766,7 @@ pub unsafe fn ZSTD_seqToCodes(seqStorePtr: &SeqStore_t) -> bool {
 ///
 /// `entropyWorkspace` must be of size at least ENTROPY_WORKSPACE_SIZE - (MaxSeq + 1)*sizeof(U32)
 unsafe fn ZSTD_buildSequencesStatistics(
-    seqStorePtr: &SeqStore_t,
+    seqStore: &SeqStore,
     nbSeq: usize,
     prevEntropy: &ZSTD_fseCTables_t,
     nextEntropy: &mut ZSTD_fseCTables_t,
@@ -3771,7 +3778,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     let dstCapacity = dst.len();
     // convert length/distances into codes
     let mut stats = ZSTD_symbolEncodingTypeStats_t {
-        longOffsets: ZSTD_seqToCodes(seqStorePtr),
+        longOffsets: seqStore.seq_to_codes(),
         ..Default::default()
     };
 
@@ -3780,7 +3787,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     let (mostFrequent, count) = HIST_countFast_wksp(
         &mut countWorkspace[..usize::from(max) + 1],
         &mut max,
-        seqStorePtr.llCodes(),
+        seqStore.ll_codes(),
         entropyWorkspace.first_chunk_mut().unwrap(),
     );
     let mostFrequent = mostFrequent as usize;
@@ -3805,7 +3812,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         stats.LLtype,
         count,
         max,
-        seqStorePtr.llCodes(),
+        seqStore.ll_codes(),
         &LL_defaultNorm,
         LL_defaultNormLog,
         MaxLL,
@@ -3822,7 +3829,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     let (mostFrequent_0, count) = HIST_countFast_wksp(
         &mut countWorkspace[..usize::from(max_0) + 1],
         &mut max_0,
-        seqStorePtr.ofCodes(),
+        seqStore.of_codes(),
         entropyWorkspace.first_chunk_mut().unwrap(),
     );
     let mostFrequent_0 = mostFrequent_0 as usize;
@@ -3853,7 +3860,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         stats.Offtype,
         count,
         max_0,
-        seqStorePtr.ofCodes(),
+        seqStore.of_codes(),
         &OF_defaultNorm,
         OF_defaultNormLog,
         DefaultMaxOff,
@@ -3870,7 +3877,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
     let (mostFrequent_1, count) = HIST_countFast_wksp(
         &mut countWorkspace[..usize::from(max_1) + 1],
         &mut max_1,
-        seqStorePtr.mlCodes(),
+        seqStore.ml_codes(),
         entropyWorkspace.first_chunk_mut().unwrap(),
     );
     let mostFrequent_1 = mostFrequent_1 as usize;
@@ -3895,7 +3902,7 @@ unsafe fn ZSTD_buildSequencesStatistics(
         stats.MLtype,
         count,
         max_1,
-        seqStorePtr.mlCodes(),
+        seqStore.ml_codes(),
         &ML_defaultNorm,
         ML_defaultNormLog,
         MaxML,
@@ -3924,7 +3931,7 @@ pub const SUSPECT_UNCOMPRESSIBLE_LITERAL_RATIO: usize = 20;
 unsafe fn ZSTD_entropyCompressSeqStore_internal(
     mut dst: &mut [MaybeUninit<u8>],
     literals: &[u8],
-    seqStorePtr: &SeqStore_t,
+    seqStore: &SeqStore,
     prevEntropy: &ZSTD_entropyCTables_t,
     nextEntropy: &mut ZSTD_entropyCTables_t,
     cctxParams: &ZSTD_CCtx_params,
@@ -3935,17 +3942,14 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
     let (count, entropyWorkspace) = entropyWorkspace
         .split_first_chunk_mut::<{ MaxSeq + 1 }>()
         .unwrap();
-    let sequences = seqStorePtr.seqs();
+    let sequences = seqStore.seqs();
     let nbSeq = sequences.len();
     let dstCapacity = dst.len();
 
     // Compress literals
-    let numSequences = seqStorePtr
-        .sequences
-        .offset_from_unsigned(seqStorePtr.sequencesStart);
     // Base suspicion of uncompressibility on ratio of literals to sequences
     let suspectUncompressible =
-        numSequences == 0 || literals.len() / numSequences >= SUSPECT_UNCOMPRESSIBLE_LITERAL_RATIO;
+        nbSeq == 0 || literals.len() / nbSeq >= SUSPECT_UNCOMPRESSIBLE_LITERAL_RATIO;
 
     let cSize = ZSTD_compressLiterals(
         dst,
@@ -3986,7 +3990,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
     let (seqHead, mut dst) = dst.split_first_mut().unwrap();
     // build stats for sequences
     let stats = ZSTD_buildSequencesStatistics(
-        seqStorePtr,
+        seqStore,
         nbSeq,
         &prevEntropy.fse,
         &mut nextEntropy.fse,
@@ -4007,11 +4011,11 @@ unsafe fn ZSTD_entropyCompressSeqStore_internal(
     let bitstreamSize = ZSTD_encodeSequences(
         dst,
         &nextEntropy.fse.matchlengthCTable,
-        seqStorePtr.mlCodes(),
+        seqStore.ml_codes(),
         &nextEntropy.fse.offcodeCTable,
-        seqStorePtr.ofCodes(),
+        seqStore.of_codes(),
         &nextEntropy.fse.litlengthCTable,
-        seqStorePtr.llCodes(),
+        seqStore.ll_codes(),
         sequences,
         longOffsets,
         bmi2,
@@ -4036,7 +4040,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_wExtLitBuffer(
     dst: &mut [MaybeUninit<u8>],
     literals: &[u8],
     blockSize: usize,
-    seqStorePtr: &SeqStore_t,
+    seqStore: &SeqStore,
     prevEntropy: &ZSTD_entropyCTables_t,
     nextEntropy: &mut ZSTD_entropyCTables_t,
     cctxParams: &ZSTD_CCtx_params,
@@ -4047,7 +4051,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_wExtLitBuffer(
     let cSize = match ZSTD_entropyCompressSeqStore_internal(
         dst,
         literals,
-        seqStorePtr,
+        seqStore,
         prevEntropy,
         nextEntropy,
         cctxParams,
@@ -4071,7 +4075,7 @@ unsafe fn ZSTD_entropyCompressSeqStore_wExtLitBuffer(
 }
 
 unsafe fn ZSTD_entropyCompressSeqStore(
-    seqStorePtr: &SeqStore_t,
+    seqStore: &SeqStore,
     prevEntropy: &ZSTD_entropyCTables_t,
     nextEntropy: &mut ZSTD_entropyCTables_t,
     cctxParams: &ZSTD_CCtx_params,
@@ -4082,12 +4086,9 @@ unsafe fn ZSTD_entropyCompressSeqStore(
 ) -> Result<usize, Error> {
     ZSTD_entropyCompressSeqStore_wExtLitBuffer(
         dst,
-        core::slice::from_raw_parts(
-            seqStorePtr.litStart,
-            seqStorePtr.lit.offset_from_unsigned(seqStorePtr.litStart),
-        ),
+        seqStore.literals(),
         srcSize,
-        seqStorePtr,
+        seqStore,
         prevEntropy,
         nextEntropy,
         cctxParams,
@@ -4183,15 +4184,17 @@ pub fn ZSTD_selectBlockCompressor(
     }
 }
 
-unsafe fn ZSTD_storeLastLiterals(seqStorePtr: &mut SeqStore_t, anchor: &[u8]) {
-    core::ptr::copy_nonoverlapping(anchor.as_ptr(), seqStorePtr.lit, anchor.len());
-    seqStorePtr.lit = seqStorePtr.lit.add(anchor.len());
-}
+impl SeqStore {
+    unsafe fn store_last_literals(&mut self, anchor: &[u8]) {
+        core::ptr::copy_nonoverlapping(anchor.as_ptr(), self.lit, anchor.len());
+        self.lit = self.lit.add(anchor.len());
+    }
 
-pub fn ZSTD_resetSeqStore(ssPtr: &mut SeqStore_t) {
-    ssPtr.lit = ssPtr.litStart;
-    ssPtr.sequences = ssPtr.sequencesStart;
-    ssPtr.longLengthType = LongLengthType::None;
+    pub fn reset(&mut self) {
+        self.lit = self.litStart;
+        self.sequences = self.sequencesStart;
+        self.longLengthType = LongLengthType::None;
+    }
 }
 
 /// Validates and post-processes sequences obtained through the external matchfinder API:
@@ -4260,17 +4263,19 @@ fn ZSTD_fastSequenceLengthSum(seqBuf: &[ZSTD_Sequence]) -> usize {
     litLenSum.wrapping_add(matchLenSum)
 }
 
-/// Validate sequences produced by a block compressor.
-unsafe fn ZSTD_validateSeqStore(seqStore: &SeqStore_t, cParams: &ZSTD_compressionParameters) {
-    let matchLenLowerBound = match cParams.minMatch {
-        3 => 3,
-        _ => 4,
-    };
+impl SeqStore {
+    /// Validate sequences produced by a block compressor.
+    unsafe fn validate(&self, cParams: &ZSTD_compressionParameters) {
+        let matchLenLowerBound = match cParams.minMatch {
+            3 => 3,
+            _ => 4,
+        };
 
-    if cfg!(debug_assertions) {
-        for seq in seqStore.seqs() {
-            let seqLength = ZSTD_getSequenceLength(seqStore, seq);
-            debug_assert!(seqLength.matchLength >= matchLenLowerBound);
+        if cfg!(debug_assertions) {
+            for seq in self.seqs() {
+                let seqLength = self.get_sequence_length(seq);
+                debug_assert!(seqLength.matchLength >= matchLenLowerBound);
+            }
         }
     }
 }
@@ -4288,7 +4293,7 @@ unsafe fn ZSTD_buildSeqStore(zc: &mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqS
         // don't even attempt compression below a certain `src` length
         return Ok(BuildSeqStore::NoCompress);
     }
-    ZSTD_resetSeqStore(&mut zc.seqStore);
+    zc.seqStore.reset();
     // required for optimal parser to read stats from dictionary
     ms.opt.symbolCosts = &mut (*zc.blockState.prevCBlock).entropy;
     // tell the optimal parser how we expect to compress literals
@@ -4410,14 +4415,14 @@ unsafe fn ZSTD_buildSeqStore(zc: &mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqS
         }
     } else {
         // not long range mode and no external matchfinder
-        let blockCompressor_0 = ZSTD_selectBlockCompressor(
+        let blockCompressor = ZSTD_selectBlockCompressor(
             zc.appliedParams.cParams.strategy,
             zc.appliedParams.useRowMatchFinder,
             dictMode,
         );
         ms.ldmSeqStore = core::ptr::null();
 
-        blockCompressor_0(
+        blockCompressor(
             ms,
             &mut zc.seqStore,
             &mut (*zc.blockState.nextCBlock).rep,
@@ -4426,86 +4431,88 @@ unsafe fn ZSTD_buildSeqStore(zc: &mut ZSTD_CCtx, src: &[u8]) -> Result<BuildSeqS
     };
 
     let lastLiterals = &src[src.len() - lastLLSize..];
-    ZSTD_storeLastLiterals(&mut zc.seqStore, lastLiterals);
+    zc.seqStore.store_last_literals(lastLiterals);
 
-    ZSTD_validateSeqStore(&zc.seqStore, &zc.appliedParams.cParams);
+    zc.seqStore.validate(&zc.appliedParams.cParams);
     Ok(BuildSeqStore::Compress)
 }
 
-unsafe fn ZSTD_copyBlockSequences(
-    seqCollector: &mut SeqCollector,
-    seqStore: &SeqStore_t,
-    prevRepcodes: &RepCodes,
-) -> Result<(), Error> {
-    let inSeqs = seqStore.seqs();
-    let nbInLiterals = seqStore.lit.offset_from_unsigned(seqStore.litStart);
+impl SeqCollector {
+    unsafe fn copy_block_sequences(
+        &mut self,
+        seqStore: &SeqStore,
+        prevRepcodes: &RepCodes,
+    ) -> Result<(), Error> {
+        let inSeqs = seqStore.seqs();
+        let nbInLiterals = seqStore.literals().len();
 
-    let nbOutSequences = inSeqs.len().wrapping_add(1);
-    let mut nbOutLiterals = 0usize;
+        let nbOutSequences = inSeqs.len().wrapping_add(1);
+        let mut nbOutLiterals = 0usize;
 
-    if nbOutSequences > (seqCollector.seqStart.len()).wrapping_sub(seqCollector.seqIndex) {
-        return Err(Error::dstSize_tooSmall);
-    }
-
-    let outSeqs = &mut (&mut *seqCollector.seqStart)[seqCollector.seqIndex..][..nbOutSequences];
-    let (lastSeq, outSeqs) = outSeqs.split_last_mut().unwrap();
-
-    let mut repcodes = *prevRepcodes;
-    for (i, (inSeq, outSeq)) in inSeqs.iter().zip(outSeqs).enumerate() {
-        let mut litLength = u32::from(inSeq.litLength);
-        let mut matchLength = u32::from(inSeq.mlBase) + u32::from(MINMATCH);
-
-        // Handle the possible single length >= 64K
-        // There can only be one because we add MINMATCH to every match length,
-        // and blocks are at most 128K.
-        if i == seqStore.longLengthPos as usize {
-            if seqStore.longLengthType == LongLengthType::Literal {
-                litLength = litLength.wrapping_add(0x10000);
-            } else if seqStore.longLengthType == LongLengthType::Match {
-                matchLength = matchLength.wrapping_add(0x10000);
-            }
+        if nbOutSequences > (self.seqStart.len()).wrapping_sub(self.seqIndex) {
+            return Err(Error::dstSize_tooSmall);
         }
 
-        // Determine the raw offset given the offBase, which may be a repcode.
-        let (rep, rawOffset) = if 1 <= inSeq.offBase && inSeq.offBase <= ZSTD_REP_NUM {
-            let repcode = inSeq.offBase;
-            let rawOffset = if litLength != 0 {
-                repcodes[repcode.wrapping_sub(1) as usize]
-            } else if repcode == 3 {
-                repcodes[0].wrapping_sub(1)
+        let outSeqs = &mut (&mut *self.seqStart)[self.seqIndex..][..nbOutSequences];
+        let (lastSeq, outSeqs) = outSeqs.split_last_mut().unwrap();
+
+        let mut repcodes = *prevRepcodes;
+        for (i, (inSeq, outSeq)) in inSeqs.iter().zip(outSeqs).enumerate() {
+            let mut litLength = u32::from(inSeq.litLength);
+            let mut matchLength = u32::from(inSeq.mlBase) + u32::from(MINMATCH);
+
+            // Handle the possible single length >= 64K
+            // There can only be one because we add MINMATCH to every match length,
+            // and blocks are at most 128K.
+            if i == seqStore.longLengthPos as usize {
+                if seqStore.longLengthType == LongLengthType::Literal {
+                    litLength = litLength.wrapping_add(0x10000);
+                } else if seqStore.longLengthType == LongLengthType::Match {
+                    matchLength = matchLength.wrapping_add(0x10000);
+                }
+            }
+
+            // Determine the raw offset given the offBase, which may be a repcode.
+            let (rep, rawOffset) = if 1 <= inSeq.offBase && inSeq.offBase <= ZSTD_REP_NUM {
+                let repcode = inSeq.offBase;
+                let rawOffset = if litLength != 0 {
+                    repcodes[repcode.wrapping_sub(1) as usize]
+                } else if repcode == 3 {
+                    repcodes[0].wrapping_sub(1)
+                } else {
+                    repcodes[repcode as usize]
+                };
+                (repcode, rawOffset)
             } else {
-                repcodes[repcode as usize]
+                (0, inSeq.offBase.wrapping_sub(ZSTD_REP_NUM))
             };
-            (repcode, rawOffset)
-        } else {
-            (0, inSeq.offBase.wrapping_sub(ZSTD_REP_NUM))
-        };
-        outSeq.write(ZSTD_Sequence {
-            offset: rawOffset,
-            litLength,
-            matchLength,
-            rep,
+            outSeq.write(ZSTD_Sequence {
+                offset: rawOffset,
+                litLength,
+                matchLength,
+                rep,
+            });
+
+            // Update repcode history for the sequence
+            ZSTD_updateRep(&mut repcodes, inSeq.offBase, inSeq.litLength == 0);
+            nbOutLiterals = nbOutLiterals.wrapping_add(litLength as usize);
+        }
+
+        // Insert last literals (if any exist) in the block as a sequence with ml == off == 0.
+        // If there are no last literals, then we'll emit (of: 0, ml: 0, ll: 0), which is a marker
+        // for the block boundary, according to the API.
+        let lastLLSize = nbInLiterals.wrapping_sub(nbOutLiterals);
+        lastSeq.write(ZSTD_Sequence {
+            offset: 0,
+            litLength: lastLLSize as u32,
+            matchLength: 0,
+            rep: 0,
         });
 
-        // Update repcode history for the sequence
-        ZSTD_updateRep(&mut repcodes, inSeq.offBase, inSeq.litLength == 0);
-        nbOutLiterals = nbOutLiterals.wrapping_add(litLength as usize);
+        self.seqIndex = self.seqIndex.wrapping_add(nbOutSequences);
+
+        Ok(())
     }
-
-    // Insert last literals (if any exist) in the block as a sequence with ml == off == 0.
-    // If there are no last literals, then we'll emit (of: 0, ml: 0, ll: 0), which is a marker
-    // for the block boundary, according to the API.
-    let lastLLSize = nbInLiterals.wrapping_sub(nbOutLiterals);
-    lastSeq.write(ZSTD_Sequence {
-        offset: 0,
-        litLength: lastLLSize as u32,
-        matchLength: 0,
-        rep: 0,
-    });
-
-    seqCollector.seqIndex = seqCollector.seqIndex.wrapping_add(nbOutSequences);
-
-    Ok(())
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_sequenceBound))]
@@ -4619,18 +4626,15 @@ fn ZSTD_isRLE(src: &[u8]) -> bool {
     })
 }
 
-/// Returns true if the given block may be RLE.
-/// This is just a heuristic based on the compressibility.
-/// It may return both false positives and false negatives.
-fn ZSTD_maybeRLE(seqStore: &SeqStore_t) -> bool {
-    let nbSeqs = seqStore
-        .sequences
-        .addr()
-        .wrapping_sub(seqStore.sequencesStart.addr())
-        / size_of::<SeqDef>();
-    let nbLits = seqStore.lit.addr().wrapping_sub(seqStore.litStart.addr());
+impl SeqStore {
+    /// Returns true if the given block may be RLE.
+    /// This is just a heuristic based on the compressibility.
+    /// It may return both false positives and false negatives.
+    fn maybe_rle(&self) -> bool {
+        let nbLits = self.lit.addr().wrapping_sub(self.litStart.addr());
 
-    nbSeqs < 4 && nbLits < 10
+        self.num_sequences() < 4 && nbLits < 10
+    }
 }
 
 impl ZSTD_blockState_t {
@@ -4804,7 +4808,7 @@ fn ZSTD_buildDummySequencesStatistics(
 /// - The size of the fse tables
 /// - Or an error code
 unsafe fn ZSTD_buildBlockEntropyStats_sequences(
-    seqStorePtr: &SeqStore_t,
+    seqStore: &SeqStore,
     prevEntropy: &ZSTD_fseCTables_t,
     nextEntropy: &mut ZSTD_fseCTables_t,
     cctxParams: &ZSTD_CCtx_params,
@@ -4812,13 +4816,13 @@ unsafe fn ZSTD_buildBlockEntropyStats_sequences(
     workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
 ) -> Result<usize, Error> {
     let strategy = cctxParams.cParams.strategy;
-    let nbSeq = (seqStorePtr.sequences).offset_from_unsigned(seqStorePtr.sequencesStart);
+    let nbSeq = seqStore.num_sequences();
     let (countWorkspace, entropyWorkspace) =
         workspace.split_first_chunk_mut::<{ MaxSeq + 1 }>().unwrap();
 
     let stats = if nbSeq != 0 {
         ZSTD_buildSequencesStatistics(
-            seqStorePtr,
+            seqStore,
             nbSeq,
             prevEntropy,
             nextEntropy,
@@ -4845,19 +4849,18 @@ unsafe fn ZSTD_buildBlockEntropyStats_sequences(
 ///
 /// Note: also employed in superblock
 pub unsafe fn ZSTD_buildBlockEntropyStats(
-    seqStorePtr: &SeqStore_t,
+    seqStore: &SeqStore,
     prevEntropy: &ZSTD_entropyCTables_t,
     nextEntropy: &mut ZSTD_entropyCTables_t,
     cctxParams: &ZSTD_CCtx_params,
     entropyMetadata: &mut ZSTD_entropyCTablesMetadata_t,
     workspace: &mut [MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32],
 ) -> Result<(), Error> {
-    let litSize = seqStorePtr.lit.offset_from_unsigned(seqStorePtr.litStart);
     let huf_useOptDepth = cctxParams.cParams.strategy >= HUF_OPTIMAL_DEPTH_THRESHOLD;
     let hufFlags = HUF_flags::empty().with(HUF_flags::OPTIMAL_DEPTH, huf_useOptDepth);
 
     entropyMetadata.hufMetadata.hufDesSize = ZSTD_buildBlockEntropyStats_literals(
-        core::slice::from_raw_parts(seqStorePtr.litStart, litSize),
+        seqStore.literals(),
         &prevEntropy.huf,
         &mut nextEntropy.huf,
         &mut entropyMetadata.hufMetadata,
@@ -4867,7 +4870,7 @@ pub unsafe fn ZSTD_buildBlockEntropyStats(
     )?;
 
     entropyMetadata.fseMetadata.fseTablesSize = ZSTD_buildBlockEntropyStats_sequences(
-        seqStorePtr,
+        seqStore,
         &prevEntropy.fse,
         &mut nextEntropy.fse,
         cctxParams,
@@ -5064,7 +5067,7 @@ fn ZSTD_estimateBlockSize(
 ///
 /// The estimated compressed size of the seqStore, or a zstd error.
 unsafe fn ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(
-    seqStore: &SeqStore_t,
+    seqStore: &SeqStore,
     prevEntropy: &ZSTD_entropyCTables_t,
     nextEntropy: &mut ZSTD_entropyCTables_t,
     cctxParams: &ZSTD_CCtx_params,
@@ -5081,13 +5084,10 @@ unsafe fn ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(
     )?;
 
     Ok(ZSTD_estimateBlockSize(
-        core::slice::from_raw_parts(
-            seqStore.litStart,
-            seqStore.lit.offset_from_unsigned(seqStore.litStart),
-        ),
-        seqStore.ofCodes(),
-        seqStore.llCodes(),
-        seqStore.mlCodes(),
+        seqStore.literals(),
+        seqStore.of_codes(),
+        seqStore.ll_codes(),
+        seqStore.ml_codes(),
         nextEntropy,
         entropyMetadata,
         workspace,
@@ -5096,72 +5096,60 @@ unsafe fn ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(
     ))
 }
 
-/// Returns literals bytes represented in a seqStore
-unsafe fn ZSTD_countSeqStoreLiteralsBytes(seqStore: &SeqStore_t) -> usize {
-    let mut literalsBytes = 0usize;
-    for (i, seq) in seqStore.seqs().iter().enumerate() {
-        literalsBytes = literalsBytes.wrapping_add(seq.litLength as usize);
-        if i == seqStore.longLengthPos as usize
-            && seqStore.longLengthType == LongLengthType::Literal
-        {
-            literalsBytes = literalsBytes.wrapping_add(0x10000);
+impl SeqStore {
+    /// Returns literals bytes represented in a seqStore
+    unsafe fn count_literals_bytes(&self) -> usize {
+        let mut literalsBytes = 0usize;
+        for (i, seq) in self.seqs().iter().enumerate() {
+            literalsBytes = literalsBytes.wrapping_add(seq.litLength as usize);
+            if i == self.longLengthPos as usize && self.longLengthType == LongLengthType::Literal {
+                literalsBytes = literalsBytes.wrapping_add(0x10000);
+            }
         }
-    }
-    literalsBytes
-}
-
-/// Returns match bytes represented in a seqStore
-unsafe fn ZSTD_countSeqStoreMatchBytes(seqStore: &SeqStore_t) -> usize {
-    let mut matchBytes = 0usize;
-    for (i, seq) in seqStore.seqs().iter().enumerate() {
-        matchBytes = matchBytes.wrapping_add(usize::from(seq.mlBase) + usize::from(MINMATCH));
-        if i == seqStore.longLengthPos as usize && seqStore.longLengthType == LongLengthType::Match
-        {
-            matchBytes = matchBytes.wrapping_add(0x10000);
-        }
-    }
-    matchBytes
-}
-
-/// Derives the seqStore that is a chunk of the originalSeqStore from [startIdx, endIdx).
-/// Stores the result in resultSeqStore.
-unsafe fn ZSTD_deriveSeqStoreChunk(
-    resultSeqStore: &mut SeqStore_t,
-    originalSeqStore: &SeqStore_t,
-    startIdx: usize,
-    endIdx: usize,
-) {
-    *resultSeqStore = *originalSeqStore;
-    if startIdx > 0 {
-        resultSeqStore.sequences = originalSeqStore.sequencesStart.add(startIdx);
-        resultSeqStore.litStart =
-            (resultSeqStore.litStart).add(ZSTD_countSeqStoreLiteralsBytes(resultSeqStore));
+        literalsBytes
     }
 
-    // Move longLengthPos into the correct position if necessary
-    if originalSeqStore.longLengthType != LongLengthType::None {
-        if (originalSeqStore.longLengthPos as usize) < startIdx
-            || originalSeqStore.longLengthPos as usize > endIdx
-        {
-            resultSeqStore.longLengthType = LongLengthType::None;
-        } else {
-            resultSeqStore.longLengthPos =
-                resultSeqStore.longLengthPos.wrapping_sub(startIdx as u32);
+    /// Returns match bytes represented in a seqStore
+    unsafe fn count_match_bytes(&self) -> usize {
+        let mut matchBytes = 0usize;
+        for (i, seq) in self.seqs().iter().enumerate() {
+            matchBytes = matchBytes.wrapping_add(usize::from(seq.mlBase) + usize::from(MINMATCH));
+            if i == self.longLengthPos as usize && self.longLengthType == LongLengthType::Match {
+                matchBytes = matchBytes.wrapping_add(0x10000);
+            }
         }
+        matchBytes
     }
-    resultSeqStore.sequencesStart = originalSeqStore.sequencesStart.add(startIdx);
-    resultSeqStore.sequences = originalSeqStore.sequencesStart.add(endIdx);
-    if endIdx
-        != originalSeqStore
-            .sequences
-            .offset_from_unsigned(originalSeqStore.sequencesStart)
-    {
-        let literalsBytes = ZSTD_countSeqStoreLiteralsBytes(resultSeqStore);
-        resultSeqStore.lit = resultSeqStore.litStart.add(literalsBytes);
+
+    /// Derives the seqStore that is a chunk of the originalSeqStore from [startIdx, endIdx).
+    /// Stores the result in self.
+    unsafe fn derive_chunk(&mut self, originalSeqStore: &SeqStore, startIdx: usize, endIdx: usize) {
+        *self = *originalSeqStore;
+        if startIdx > 0 {
+            self.sequences = originalSeqStore.sequencesStart.add(startIdx);
+            self.litStart = (self.litStart).add(self.count_literals_bytes());
+        }
+
+        // Move longLengthPos into the correct position if necessary
+        if originalSeqStore.longLengthType != LongLengthType::None {
+            if (originalSeqStore.longLengthPos as usize) < startIdx
+                || originalSeqStore.longLengthPos as usize > endIdx
+            {
+                self.longLengthType = LongLengthType::None;
+            } else {
+                self.longLengthPos = self.longLengthPos.wrapping_sub(startIdx as u32);
+            }
+        }
+        self.sequencesStart = originalSeqStore.sequencesStart.add(startIdx);
+        self.sequences = originalSeqStore.sequencesStart.add(endIdx);
+        if endIdx != originalSeqStore.num_sequences() {
+            let literalsBytes = self.count_literals_bytes();
+            self.lit = self.litStart.add(literalsBytes);
+        }
+        self.llCode = self.llCode.add(startIdx);
+        self.mlCode = self.mlCode.add(startIdx);
+        self.ofCode = self.ofCode.add(startIdx);
     }
-    resultSeqStore.llCode = resultSeqStore.llCode.add(startIdx);
-    resultSeqStore.mlCode = resultSeqStore.mlCode.add(startIdx);
-    resultSeqStore.ofCode = resultSeqStore.ofCode.add(startIdx);
 }
 
 /// Returns the raw offset represented by the combination of offBase, ll0, and repcode history.
@@ -5174,44 +5162,40 @@ fn ZSTD_resolveRepcodeToRawOffset(rep: &RepCodes, offBase: u32, ll0: bool) -> u3
     rep[adjustedRepCode as usize]
 }
 
-/// ZSTD_seqStore_resolveOffCodes() reconciles any possible divergences in offset history that
-/// may arise due to emission of RLE/raw blocks that disturb the offset history, and replaces any
-/// repcodes within the seqStore that may be invalid.
-///
-/// dRepcodes are updated as would be on the decompression side.
-/// cRepcodes are updated exactly in accordance with the seqStore.
-///
-/// Note: this function assumes seq->offBase respects the following numbering scheme:
-/// 0: invalid, 1-3: repcode 1-3, 4+: real_offset+3
-unsafe fn ZSTD_seqStore_resolveOffCodes(
-    dRepcodes: &mut RepCodes,
-    cRepcodes: &mut RepCodes,
-    seqStore: &SeqStore_t,
-    nbSeq: usize,
-) {
-    let longLitLenIdx = match seqStore.longLengthType {
-        LongLengthType::Literal => seqStore.longLengthPos as usize,
-        LongLengthType::None | LongLengthType::Match => nbSeq,
-    };
+impl SeqStore {
+    /// Reconcile any possible divergences in offset history that may arise due to
+    /// emission of RLE/raw blocks that disturb the offset history, and replaces any
+    /// repcodes within the seqStore that may be invalid.
+    ///
+    /// dRepcodes are updated as would be on the decompression side.
+    /// cRepcodes are updated exactly in accordance with the seqStore.
+    ///
+    /// Note: this function assumes seq->offBase respects the following numbering scheme:
+    /// 0: invalid, 1-3: repcode 1-3, 4+: real_offset+3
+    unsafe fn resolve_off_codes(&mut self, dRepcodes: &mut RepCodes, cRepcodes: &mut RepCodes) {
+        let longLitLenIdx = match self.longLengthType {
+            LongLengthType::Literal => self.longLengthPos as usize,
+            LongLengthType::None | LongLengthType::Match => usize::MAX,
+        };
 
-    for idx in 0..nbSeq {
-        let seq = seqStore.sequencesStart.add(idx);
-        let ll0 = (*seq).litLength == 0 && idx != longLitLenIdx;
-        let offBase = (*seq).offBase;
-        if (1..=ZSTD_REP_NUM).contains(&offBase) {
-            let dRawOffset = ZSTD_resolveRepcodeToRawOffset(dRepcodes, offBase, ll0);
-            let cRawOffset = ZSTD_resolveRepcodeToRawOffset(cRepcodes, offBase, ll0);
-            // Adjust simulated decompression repcode history if we come across a mismatch. Replace
-            // the repcode with the offset it actually references, determined by the compression
-            // repcode history.
-            if dRawOffset != cRawOffset {
-                (*seq).offBase = cRawOffset.wrapping_add(ZSTD_REP_NUM);
+        for (idx, seq) in self.seqs_mut().iter_mut().enumerate() {
+            let ll0 = seq.litLength == 0 && idx != longLitLenIdx;
+            let offBase = seq.offBase;
+            if (1..=ZSTD_REP_NUM).contains(&offBase) {
+                let dRawOffset = ZSTD_resolveRepcodeToRawOffset(dRepcodes, offBase, ll0);
+                let cRawOffset = ZSTD_resolveRepcodeToRawOffset(cRepcodes, offBase, ll0);
+                // Adjust simulated decompression repcode history if we come across a mismatch. Replace
+                // the repcode with the offset it actually references, determined by the compression
+                // repcode history.
+                if dRawOffset != cRawOffset {
+                    seq.offBase = cRawOffset.wrapping_add(ZSTD_REP_NUM);
+                }
             }
+            // Compression repcode history is always updated with values directly from the unmodified seqStore.
+            // Decompression repcode history may use modified seq->offset value taken from compression repcode history.
+            ZSTD_updateRep(dRepcodes, seq.offBase, ll0);
+            ZSTD_updateRep(cRepcodes, offBase, ll0);
         }
-        // Compression repcode history is always updated with values directly from the unmodified seqStore.
-        // Decompression repcode history may use modified seq->offset value taken from compression repcode history.
-        ZSTD_updateRep(dRepcodes, (*seq).offBase, ll0);
-        ZSTD_updateRep(cRepcodes, offBase, ll0);
     }
 }
 
@@ -5232,22 +5216,15 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
 ) -> Result<usize, Error> {
     let rleMaxLength = 25;
     let seqStore = if isPartition {
-        &zc.blockSplitCtx.currSeqStore
+        &mut zc.blockSplitCtx.currSeqStore
     } else {
-        &zc.seqStore
+        &mut zc.seqStore
     };
 
     // In case of an RLE or raw block, the simulated decompression repcode history must be reset
     let dRepOriginal = *dRep;
     if isPartition {
-        ZSTD_seqStore_resolveOffCodes(
-            dRep,
-            cRep,
-            seqStore,
-            seqStore
-                .sequences
-                .offset_from_unsigned(seqStore.sequencesStart),
-        );
+        seqStore.resolve_off_codes(dRep, cRep);
     }
 
     let Some((header, body)) = dst.split_first_chunk_mut::<ZSTD_BLOCKHEADERSIZE>() else {
@@ -5275,7 +5252,8 @@ unsafe fn ZSTD_compressSeqStore_singleBlock(
 
     // Sequence collection not supported when block splitting */
     if zc.seqCollector.collectSequences != 0 {
-        ZSTD_copyBlockSequences(&mut zc.seqCollector, seqStore, &dRepOriginal)?;
+        zc.seqCollector
+            .copy_block_sequences(seqStore, &dRepOriginal)?;
         zc.blockState.confirm_repcodes_and_entropy_tables();
         return Ok(0);
     }
@@ -5331,9 +5309,9 @@ unsafe fn ZSTD_deriveBlockSplitsHelper(
     let fullSeqStoreChunk = &mut zc.blockSplitCtx.fullSeqStoreChunk;
     let firstHalfSeqStore = &mut zc.blockSplitCtx.firstHalfSeqStore;
     let secondHalfSeqStore = &mut zc.blockSplitCtx.secondHalfSeqStore;
-    ZSTD_deriveSeqStoreChunk(fullSeqStoreChunk, &zc.seqStore, startIdx, endIdx);
-    ZSTD_deriveSeqStoreChunk(firstHalfSeqStore, &zc.seqStore, startIdx, midIdx);
-    ZSTD_deriveSeqStoreChunk(secondHalfSeqStore, &zc.seqStore, midIdx, endIdx);
+    fullSeqStoreChunk.derive_chunk(&zc.seqStore, startIdx, endIdx);
+    firstHalfSeqStore.derive_chunk(&zc.seqStore, startIdx, midIdx);
+    secondHalfSeqStore.derive_chunk(&zc.seqStore, midIdx, endIdx);
 
     let prevEntropy = &(*zc.blockState.prevCBlock).entropy;
     let nextEntropy = &mut (*zc.blockState.nextCBlock).entropy;
@@ -5342,7 +5320,7 @@ unsafe fn ZSTD_deriveBlockSplitsHelper(
     let workspace = &mut *zc
         .tmpWorkspace
         .cast::<[MaybeUninit<u32>; TMP_WORKSPACE_SIZE_U32]>();
-    let mut estimate = |seqStore: &SeqStore_t| {
+    let mut estimate = |seqStore: &SeqStore| {
         ZSTD_buildEntropyStatisticsAndEstimateSubBlockSize(
             seqStore,
             prevEntropy,
@@ -5404,7 +5382,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
 
     let mut dRep = (*zc.blockState.prevCBlock).rep;
     let mut cRep = dRep;
-    zc.blockSplitCtx.nextSeqStore = SeqStore_t::default();
+    zc.blockSplitCtx.nextSeqStore = SeqStore::default();
 
     if numSplits == 0 {
         return ZSTD_compressSeqStore_singleBlock(
@@ -5412,8 +5390,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
         );
     }
 
-    ZSTD_deriveSeqStoreChunk(
-        &mut zc.blockSplitCtx.currSeqStore,
+    zc.blockSplitCtx.currSeqStore.derive_chunk(
         &zc.seqStore,
         0,
         zc.blockSplitCtx.partitions[0] as usize,
@@ -5422,8 +5399,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
         let currSeqStore = &zc.blockSplitCtx.currSeqStore;
         let lastPartition = i == numSplits;
         let mut lastBlockEntireSrc = false;
-        let mut srcBytes = ZSTD_countSeqStoreLiteralsBytes(currSeqStore)
-            .wrapping_add(ZSTD_countSeqStoreMatchBytes(currSeqStore));
+        let mut srcBytes = currSeqStore.count_literals_bytes() + currSeqStore.count_match_bytes();
         srcBytesTotal = srcBytesTotal.wrapping_add(srcBytes);
         if lastPartition {
             // This is the final partition, need to account for possible last literals
@@ -5431,8 +5407,7 @@ unsafe fn ZSTD_compressBlock_splitBlock_internal(
             lastBlockEntireSrc = lastBlock;
         } else {
             let partitions = &zc.blockSplitCtx.partitions;
-            ZSTD_deriveSeqStoreChunk(
-                &mut zc.blockSplitCtx.nextSeqStore,
+            zc.blockSplitCtx.nextSeqStore.derive_chunk(
                 &zc.seqStore,
                 partitions[i] as usize,
                 partitions[i + 1] as usize,
@@ -5482,7 +5457,7 @@ unsafe fn ZSTD_compressBlock_splitBlock(
         return ZSTD_noCompressBlock(dst, src, lastBlock);
     }
 
-    let nbSeq = (zc.seqStore.sequences).offset_from_unsigned(zc.seqStore.sequencesStart);
+    let nbSeq = zc.seqStore.num_sequences();
     ZSTD_compressBlock_splitBlock_internal(zc, dst, src, lastBlock, nbSeq)
 }
 
@@ -5507,11 +5482,8 @@ unsafe fn ZSTD_compressBlock_internal(
         cSize = 0;
     } else {
         if zc.seqCollector.collectSequences != 0 {
-            ZSTD_copyBlockSequences(
-                &mut zc.seqCollector,
-                &zc.seqStore,
-                &(*zc.blockState.prevCBlock).rep,
-            )?;
+            zc.seqCollector
+                .copy_block_sequences(&zc.seqStore, &(*zc.blockState.prevCBlock).rep)?;
             zc.blockState.confirm_repcodes_and_entropy_tables();
             return Ok(0);
         }
@@ -5562,7 +5534,7 @@ unsafe fn ZSTD_compressBlock_targetCBlockSize_body(
     lastBlock: bool,
 ) -> Result<usize, Error> {
     if bss == BuildSeqStore::Compress {
-        if zc.isFirstBlock == 0 && ZSTD_maybeRLE(&zc.seqStore) && ZSTD_isRLE(src) {
+        if zc.isFirstBlock == 0 && zc.seqStore.maybe_rle() && ZSTD_isRLE(src) {
             return ZSTD_rleCompressBlock(dst, src[0], src.len(), lastBlock);
         }
         match ZSTD_compressSuperBlock(zc, dst, src, lastBlock) {
@@ -8549,8 +8521,7 @@ unsafe fn ZSTD_transferSequences_wBlockDelim(
         if idx.wrapping_sub(seqPos.idx) as usize >= cctx.seqStore.maxNbSeq {
             return Err(Error::externalSequences_invalid);
         }
-        ZSTD_storeSeq(
-            &mut cctx.seqStore,
+        cctx.seqStore.store_seq(
             litLength as usize,
             src[pos..].as_ptr(),
             src.as_ptr_range().end,
@@ -8588,10 +8559,8 @@ unsafe fn ZSTD_transferSequences_wBlockDelim(
     (*cctx.blockState.nextCBlock).rep = updatedRepcodes;
 
     if inSeqs[idx as usize].litLength != 0 {
-        ZSTD_storeLastLiterals(
-            &mut cctx.seqStore,
-            &src[pos..][..inSeqs[idx as usize].litLength as usize],
-        );
+        cctx.seqStore
+            .store_last_literals(&src[pos..][..inSeqs[idx as usize].litLength as usize]);
         pos = pos.wrapping_add(inSeqs[idx as usize].litLength as usize);
         seqPos.posInSrc = seqPos
             .posInSrc
@@ -8729,8 +8698,7 @@ unsafe fn ZSTD_transferSequences_noDelim(
             return Err(Error::externalSequences_invalid);
         }
 
-        ZSTD_storeSeq(
-            &mut cctx.seqStore,
+        cctx.seqStore.store_seq(
             litLength as usize,
             src[pos..].as_ptr(),
             src.as_ptr_range().end,
@@ -8752,7 +8720,7 @@ unsafe fn ZSTD_transferSequences_noDelim(
     if pos != end {
         // Store any last literals
         let lastLLSize = end - pos;
-        ZSTD_storeLastLiterals(&mut cctx.seqStore, &src[pos..end]);
+        cctx.seqStore.store_last_literals(&src[pos..end]);
         seqPos.posInSrc = seqPos.posInSrc.wrapping_add(lastLLSize);
     }
 
@@ -8868,7 +8836,7 @@ unsafe fn ZSTD_compressSequences_internal(
             seqPos,
         )?;
         let lastBlock = blockSize == remaining.len();
-        ZSTD_resetSeqStore(&mut cctx.seqStore);
+        cctx.seqStore.reset();
 
         blockSize = sequenceCopier(
             cctx,
@@ -8903,7 +8871,7 @@ unsafe fn ZSTD_compressSequences_internal(
                 cctx.bmi2 != 0,
             )?;
 
-            if cctx.isFirstBlock == 0 && ZSTD_maybeRLE(&cctx.seqStore) && ZSTD_isRLE(block) {
+            if cctx.isFirstBlock == 0 && cctx.seqStore.maybe_rle() && ZSTD_isRLE(block) {
                 // Note: don't emit the first block as RLE even if it qualifies because
                 // doing so will cause the decoder (cli <= v1.4.3 only) to throw an (invalid) error
                 // "should consume all input error."
@@ -9092,7 +9060,7 @@ pub unsafe fn ZSTD_convertBlockSequences(
             let matchLength = seq.matchLength;
             let ll0 = litLength == 0;
             let offBase = ZSTD_finalizeOffBase(seq.offset, &updatedRepcodes, ll0);
-            ZSTD_storeSeqOnly(seqStore, litLength as usize, offBase, matchLength as usize);
+            seqStore.store_seq_only(litLength as usize, offBase, matchLength as usize);
             ZSTD_updateRep(&mut updatedRepcodes, offBase, ll0);
         }
     }
@@ -9255,7 +9223,7 @@ unsafe fn ZSTD_compressSequencesAndLiterals_internal(
         if block.litSize > literals.len() {
             return Err(Error::externalSequences_invalid);
         }
-        ZSTD_resetSeqStore(&mut cctx.seqStore);
+        cctx.seqStore.reset();
 
         ZSTD_convertBlockSequences(cctx, &inSeqs[..block.nbSequences], repcodeResolution)?;
         inSeqs = &inSeqs[block.nbSequences..];
