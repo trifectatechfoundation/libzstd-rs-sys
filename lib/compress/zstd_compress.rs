@@ -631,7 +631,7 @@ impl From<ZSTD_cParameter> for ZSTD_bounds {
 pub type ZSTD_CStream = ZSTD_CCtx;
 
 pub type ZSTD_SequenceCopier_f = unsafe fn(
-    *mut ZSTD_CCtx,
+    &mut ZSTD_CCtx,
     &mut ZSTD_SequencePosition,
     &[ZSTD_Sequence],
     &[u8],
@@ -1284,24 +1284,16 @@ pub unsafe extern "C" fn ZSTD_initStaticCCtx(
 }
 
 /// Clears and frees all of the dictionaries in the CCtx.
-unsafe fn ZSTD_clearAllDicts(cctx: *mut ZSTD_CCtx) {
+unsafe fn ZSTD_clearAllDicts(cctx: &mut ZSTD_CCtx) {
     ZSTD_customFree(
-        (*cctx).localDict.dictBuffer,
-        (*cctx).localDict.dictSize,
-        (*cctx).customMem,
+        cctx.localDict.dictBuffer,
+        cctx.localDict.dictSize,
+        cctx.customMem,
     );
-    ZSTD_freeCDict((*cctx).localDict.cdict);
-    ptr::write_bytes(
-        &raw mut (*cctx).localDict as *mut u8,
-        0,
-        size_of::<ZSTD_localDict>(),
-    );
-    ptr::write_bytes(
-        &raw mut (*cctx).prefixDict as *mut u8,
-        0,
-        size_of::<ZSTD_prefixDict>(),
-    );
-    (*cctx).cdict = core::ptr::null();
+    ZSTD_freeCDict(cctx.localDict.cdict);
+    cctx.localDict = ZSTD_localDict::default();
+    cctx.prefixDict = ZSTD_prefixDict::default();
+    cctx.cdict = core::ptr::null();
 }
 
 unsafe fn ZSTD_sizeof_localDict(dict: ZSTD_localDict) -> usize {
@@ -1314,14 +1306,14 @@ unsafe fn ZSTD_sizeof_localDict(dict: ZSTD_localDict) -> usize {
     bufferSize.wrapping_add(cdictSize)
 }
 
-pub(crate) unsafe fn ZSTD_freeCCtxContent(cctx: *mut ZSTD_CCtx) {
+pub(crate) unsafe fn ZSTD_freeCCtxContent(cctx: &mut ZSTD_CCtx) {
     ZSTD_clearAllDicts(cctx);
     #[cfg(feature = "multithread")]
     {
-        ZSTDMT_freeCCtx((*cctx).mtctx);
-        (*cctx).mtctx = core::ptr::null_mut();
+        ZSTDMT_freeCCtx(cctx.mtctx);
+        cctx.mtctx = core::ptr::null_mut();
     }
-    ZSTD_cwksp_free(&mut (*cctx).workspace, (*cctx).customMem);
+    ZSTD_cwksp_free(&mut cctx.workspace, cctx.customMem);
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_freeCCtx))]
@@ -1333,7 +1325,7 @@ pub unsafe extern "C" fn ZSTD_freeCCtx(cctx: *mut ZSTD_CCtx) -> usize {
         return Error::memory_allocation.to_error_code();
     }
 
-    ZSTD_freeCCtxContent(cctx);
+    ZSTD_freeCCtxContent(&mut *cctx);
     drop(Box::from_raw_in(
         cctx,
         ZstdAllocator::new((*cctx).customMem),
@@ -1342,27 +1334,27 @@ pub unsafe extern "C" fn ZSTD_freeCCtx(cctx: *mut ZSTD_CCtx) -> usize {
     0
 }
 
-unsafe fn ZSTD_sizeof_mtctx(_cctx: *const ZSTD_CCtx) -> usize {
+unsafe fn ZSTD_sizeof_mtctx(_cctx: &ZSTD_CCtx) -> usize {
     cfg_select! {
-        feature = "multithread" => ZSTDMT_sizeof_CCtx((*_cctx).mtctx),
+        feature = "multithread" => ZSTDMT_sizeof_CCtx(_cctx.mtctx),
         _ => 0,
     }
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_sizeof_CCtx))]
 pub unsafe extern "C" fn ZSTD_sizeof_CCtx(cctx: *const ZSTD_CCtx) -> usize {
-    if cctx.is_null() {
+    let Some(cctx) = cctx.as_ref() else {
         return 0;
-    }
+    };
 
     // cctx may be in the workspace
-    (if (*cctx).workspace.workspace == cctx as *mut core::ffi::c_void {
+    (if ptr::eq(cctx, cctx.workspace.workspace.cast()) {
         0
     } else {
         size_of::<ZSTD_CCtx>()
     })
-    .wrapping_add(ZSTD_cwksp_sizeof(&(*cctx).workspace))
-    .wrapping_add(ZSTD_sizeof_localDict((*cctx).localDict))
+    .wrapping_add(ZSTD_cwksp_sizeof(&cctx.workspace))
+    .wrapping_add(ZSTD_sizeof_localDict(cctx.localDict))
     .wrapping_add(ZSTD_sizeof_mtctx(cctx))
 }
 
@@ -2229,7 +2221,7 @@ pub unsafe extern "C" fn ZSTD_CCtx_loadDictionary_advanced(
     if (*cctx).streamStage != StreamStage::Init {
         return Error::stage_wrong.to_error_code();
     }
-    ZSTD_clearAllDicts(cctx); // erase any previously set dictionary
+    ZSTD_clearAllDicts(&mut *cctx); // erase any previously set dictionary
     if dict.is_null() || dictSize == 0 {
         return 0; // no dictionary
     }
@@ -2281,7 +2273,7 @@ pub unsafe extern "C" fn ZSTD_CCtx_refCDict(
     }
 
     // Free the existing local cdict (if any) to save memory.
-    ZSTD_clearAllDicts(cctx);
+    ZSTD_clearAllDicts(&mut *cctx);
 
     (*cctx).cdict = cdict;
 
@@ -2322,7 +2314,7 @@ pub unsafe extern "C" fn ZSTD_CCtx_refPrefix_advanced(
         return Error::stage_wrong.to_error_code();
     }
 
-    ZSTD_clearAllDicts(cctx);
+    ZSTD_clearAllDicts(&mut *cctx);
 
     if !prefix.is_null() && prefixSize > 0 {
         (*cctx).prefixDict.dict = prefix;
@@ -2356,7 +2348,7 @@ pub unsafe extern "C" fn ZSTD_CCtx_reset(
         if (*cctx).streamStage != StreamStage::Init {
             return Error::stage_wrong.to_error_code();
         }
-        ZSTD_clearAllDicts(cctx);
+        ZSTD_clearAllDicts(&mut *cctx);
         return ZSTD_CCtxParams_reset(&mut (*cctx).requestedParams);
     }
 
@@ -3130,28 +3122,25 @@ fn ZSTD_dictTooBig(loadedDictSize: usize) -> bool {
 ///
 /// Note: `params` are assumed fully validated at this stage.
 unsafe fn ZSTD_resetCCtx_internal(
-    zc: *mut ZSTD_CCtx,
+    zc: &mut ZSTD_CCtx,
     params: &ZSTD_CCtx_params,
     pledgedSrcSize: u64,
     loadedDictSize: usize,
     crp: CompResetPolicy,
     zbuff: BufferedPolicy,
 ) -> Result<(), Error> {
-    let ws = &mut (*zc).workspace;
+    let ws = &mut zc.workspace;
 
-    (*zc).isFirstBlock = 1;
+    zc.isFirstBlock = 1;
 
     // Set applied params early so we can modify them for LDM.
-    (*zc).appliedParams = *params;
+    zc.appliedParams = *params;
 
-    if (*zc).appliedParams.ldmParams.enableLdm == ParamSwitch::Enable {
+    let params = &mut zc.appliedParams;
+    if params.ldmParams.enableLdm == ParamSwitch::Enable {
         // Adjust long distance matching parameters
-        let cParams = (*zc).appliedParams.cParams;
-        (*zc).appliedParams.ldmParams.adjust_parameters(&cParams);
+        params.ldmParams.adjust_parameters(&params.cParams);
     }
-
-    // Point params at the applied params, now that LDM has modified them.
-    let params = &(*zc).appliedParams;
 
     let windowSize = (1usize << params.cParams.windowLog)
         .min(pledgedSrcSize as usize) // pledgedSrcSize can be 0, so .clamp() would panic
@@ -3176,9 +3165,9 @@ unsafe fn ZSTD_resetCCtx_internal(
     };
     let maxNbLdmSeq = params.ldmParams.get_max_nb_seq(blockSize);
 
-    let indexTooClose = ZSTD_indexTooCloseToMax((*zc).blockState.matchState.window);
+    let indexTooClose = ZSTD_indexTooCloseToMax(zc.blockState.matchState.window);
     let dictTooBig = ZSTD_dictTooBig(loadedDictSize);
-    let mut needsIndexReset = if indexTooClose || dictTooBig || (*zc).initialized == 0 {
+    let mut needsIndexReset = if indexTooClose || dictTooBig || zc.initialized == 0 {
         IndexResetPolicy::Reset
     } else {
         IndexResetPolicy::Continue
@@ -3187,7 +3176,7 @@ unsafe fn ZSTD_resetCCtx_internal(
     let neededSpace = ZSTD_estimateCCtxSize_usingCCtxParams_internal(
         &params.cParams,
         &params.ldmParams,
-        (*zc).staticSize != 0,
+        zc.staticSize != 0,
         params.useRowMatchFinder,
         buffInSize,
         buffOutSize,
@@ -3200,7 +3189,7 @@ unsafe fn ZSTD_resetCCtx_internal(
         return Err(err);
     }
 
-    if (*zc).staticSize == 0 {
+    if zc.staticSize == 0 {
         ZSTD_cwksp_bump_oversized_duration(ws, 0);
     }
 
@@ -3210,30 +3199,30 @@ unsafe fn ZSTD_resetCCtx_internal(
     let resizeWorkspace = workspaceTooSmall || workspaceWasteful;
 
     if resizeWorkspace {
-        if (*zc).staticSize != 0 {
+        if zc.staticSize != 0 {
             return Err(Error::memory_allocation);
         }
         needsIndexReset = IndexResetPolicy::Reset;
-        ZSTD_cwksp_free(ws, (*zc).customMem);
-        ZSTD_cwksp_create(ws, neededSpace, (*zc).customMem)?;
+        ZSTD_cwksp_free(ws, zc.customMem);
+        ZSTD_cwksp_create(ws, neededSpace, zc.customMem)?;
 
         // Statically sized space.
         // tmpWorkspace never moves,
         // though prev/next block swap places
-        (*zc).blockState.prevCBlock =
+        zc.blockState.prevCBlock =
             ZSTD_cwksp_reserve_object(ws, size_of::<ZSTD_compressedBlockState_t>())
                 as *mut ZSTD_compressedBlockState_t;
-        if ((*zc).blockState.prevCBlock).is_null() {
+        if zc.blockState.prevCBlock.is_null() {
             return Err(Error::memory_allocation);
         }
-        (*zc).blockState.nextCBlock =
+        zc.blockState.nextCBlock =
             ZSTD_cwksp_reserve_object(ws, size_of::<ZSTD_compressedBlockState_t>())
                 as *mut ZSTD_compressedBlockState_t;
-        if ((*zc).blockState.nextCBlock).is_null() {
+        if zc.blockState.nextCBlock.is_null() {
             return Err(Error::memory_allocation);
         }
-        (*zc).tmpWorkspace = ZSTD_cwksp_reserve_object(ws, TMP_WORKSPACE_SIZE);
-        if ((*zc).tmpWorkspace).is_null() {
+        zc.tmpWorkspace = ZSTD_cwksp_reserve_object(ws, TMP_WORKSPACE_SIZE);
+        if zc.tmpWorkspace.is_null() {
             return Err(Error::memory_allocation);
         }
     }
@@ -3241,26 +3230,26 @@ unsafe fn ZSTD_resetCCtx_internal(
     ZSTD_cwksp_clear(ws);
 
     // init params
-    (*zc).blockState.matchState.cParams = params.cParams;
-    (*zc).blockState.matchState.prefetchCDictTables =
+    zc.blockState.matchState.cParams = params.cParams;
+    zc.blockState.matchState.prefetchCDictTables =
         core::ffi::c_int::from(params.prefetchCDictTables == ParamSwitch::Enable);
-    (*zc).pledgedSrcSizePlusOne = pledgedSrcSize.wrapping_add(1) as core::ffi::c_ulonglong;
-    (*zc).consumedSrcSize = 0;
-    (*zc).producedCSize = 0;
+    zc.pledgedSrcSizePlusOne = pledgedSrcSize.wrapping_add(1) as core::ffi::c_ulonglong;
+    zc.consumedSrcSize = 0;
+    zc.producedCSize = 0;
     if pledgedSrcSize as core::ffi::c_ulonglong == ZSTD_CONTENTSIZE_UNKNOWN {
-        (*zc).appliedParams.fParams.contentSizeFlag = 0;
+        params.fParams.contentSizeFlag = 0;
     }
-    (*zc).blockSizeMax = blockSize;
+    zc.blockSizeMax = blockSize;
 
-    ZSTD_XXH64_reset(&mut (*zc).xxhState, 0);
-    (*zc).stage = CompressionStage::Init;
-    (*zc).dictID = 0;
-    (*zc).dictContentSize = 0;
+    ZSTD_XXH64_reset(&mut zc.xxhState, 0);
+    zc.stage = CompressionStage::Init;
+    zc.dictID = 0;
+    zc.dictContentSize = 0;
 
-    ZSTD_reset_compressedBlockState((*zc).blockState.prevCBlock);
+    ZSTD_reset_compressedBlockState(zc.blockState.prevCBlock);
 
     ZSTD_reset_matchState(
-        &mut (*zc).blockState.matchState,
+        &mut zc.blockState.matchState,
         ws,
         &params.cParams,
         params.useRowMatchFinder,
@@ -3269,35 +3258,35 @@ unsafe fn ZSTD_resetCCtx_internal(
         ResetTarget::CCtx,
     )?;
 
-    (*zc).seqStore.sequencesStart =
+    zc.seqStore.sequencesStart =
         ZSTD_cwksp_reserve_aligned64(ws, maxNbSeq.wrapping_mul(size_of::<SeqDef>())) as *mut SeqDef;
 
     // ldm hash table
     if params.ldmParams.enableLdm == ParamSwitch::Enable {
         // TODO: avoid memset?
         let ldmHSize = 1usize << params.ldmParams.hashLog;
-        (*zc).ldmState.hashTable =
+        zc.ldmState.hashTable =
             ZSTD_cwksp_reserve_aligned64(ws, ldmHSize.wrapping_mul(size_of::<LdmEntry>()))
                 as *mut LdmEntry;
         ptr::write_bytes(
-            (*zc).ldmState.hashTable as *mut u8,
+            zc.ldmState.hashTable as *mut u8,
             0,
             ldmHSize.wrapping_mul(size_of::<LdmEntry>()),
         );
-        (*zc).ldmSequences =
+        zc.ldmSequences =
             ZSTD_cwksp_reserve_aligned64(ws, maxNbLdmSeq.wrapping_mul(size_of::<rawSeq>()))
                 as *mut rawSeq;
-        (*zc).maxNbLdmSequences = maxNbLdmSeq;
+        zc.maxNbLdmSequences = maxNbLdmSeq;
 
-        (*zc).ldmState.window.init();
-        (*zc).ldmState.loadedDictEnd = 0;
+        zc.ldmState.window.init();
+        zc.ldmState.loadedDictEnd = 0;
     }
 
     // reserve space for block-level external sequences
-    if (*zc).appliedParams.has_ext_seq_prod() {
+    if params.has_ext_seq_prod() {
         let maxNbExternalSeq = ZSTD_sequenceBound(blockSize);
-        (*zc).extSeqBufCapacity = maxNbExternalSeq;
-        (*zc).extSeqBuf = ZSTD_cwksp_reserve_aligned64(
+        zc.extSeqBufCapacity = maxNbExternalSeq;
+        zc.extSeqBuf = ZSTD_cwksp_reserve_aligned64(
             ws,
             maxNbExternalSeq.wrapping_mul(size_of::<ZSTD_Sequence>()),
         ) as *mut ZSTD_Sequence;
@@ -3306,32 +3295,32 @@ unsafe fn ZSTD_resetCCtx_internal(
     // buffers
     // ZSTD_wildcopy() is used to copy into the literals buffer,
     // so we have to oversize the buffer by WILDCOPY_OVERLENGTH bytes.
-    (*zc).seqStore.litStart =
+    zc.seqStore.litStart =
         ZSTD_cwksp_reserve_buffer(ws, blockSize.wrapping_add(WILDCOPY_OVERLENGTH));
-    (*zc).seqStore.maxNbLit = blockSize;
+    zc.seqStore.maxNbLit = blockSize;
 
-    (*zc).bufferedPolicy = zbuff;
-    (*zc).inBuffSize = buffInSize;
-    (*zc).inBuff = ZSTD_cwksp_reserve_buffer(ws, buffInSize);
-    (*zc).outBuffSize = buffOutSize;
-    (*zc).outBuff = ZSTD_cwksp_reserve_buffer(ws, buffOutSize);
+    zc.bufferedPolicy = zbuff;
+    zc.inBuffSize = buffInSize;
+    zc.inBuff = ZSTD_cwksp_reserve_buffer(ws, buffInSize);
+    zc.outBuffSize = buffOutSize;
+    zc.outBuff = ZSTD_cwksp_reserve_buffer(ws, buffOutSize);
 
     // ldm bucketOffsets table
     if params.ldmParams.enableLdm == ParamSwitch::Enable {
         // TODO: avoid memset?
         let numBuckets =
             1 << (params.ldmParams.hashLog).wrapping_sub(params.ldmParams.bucketSizeLog);
-        (*zc).ldmState.bucketOffsets = ZSTD_cwksp_reserve_buffer(ws, numBuckets);
-        ptr::write_bytes((*zc).ldmState.bucketOffsets, 0, numBuckets);
+        zc.ldmState.bucketOffsets = ZSTD_cwksp_reserve_buffer(ws, numBuckets);
+        ptr::write_bytes(zc.ldmState.bucketOffsets, 0, numBuckets);
     }
 
     // sequences storage
-    ZSTD_referenceExternalSequences(&mut (*zc).externSeqStore, core::ptr::null_mut(), 0);
-    (*zc).seqStore.maxNbSeq = maxNbSeq;
-    (*zc).seqStore.llCode = ZSTD_cwksp_reserve_buffer(ws, maxNbSeq.wrapping_mul(size_of::<u8>()));
-    (*zc).seqStore.mlCode = ZSTD_cwksp_reserve_buffer(ws, maxNbSeq.wrapping_mul(size_of::<u8>()));
-    (*zc).seqStore.ofCode = ZSTD_cwksp_reserve_buffer(ws, maxNbSeq.wrapping_mul(size_of::<u8>()));
-    (*zc).initialized = 1;
+    ZSTD_referenceExternalSequences(&mut zc.externSeqStore, core::ptr::null_mut(), 0);
+    zc.seqStore.maxNbSeq = maxNbSeq;
+    zc.seqStore.llCode = ZSTD_cwksp_reserve_buffer(ws, maxNbSeq.wrapping_mul(size_of::<u8>()));
+    zc.seqStore.mlCode = ZSTD_cwksp_reserve_buffer(ws, maxNbSeq.wrapping_mul(size_of::<u8>()));
+    zc.seqStore.ofCode = ZSTD_cwksp_reserve_buffer(ws, maxNbSeq.wrapping_mul(size_of::<u8>()));
+    zc.initialized = 1;
 
     Ok(())
 }
@@ -3372,7 +3361,7 @@ impl ZSTD_CDict {
 }
 
 unsafe fn ZSTD_resetCCtx_byAttachingCDict(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     cdict: *const ZSTD_CDict,
     mut params: ZSTD_CCtx_params,
     pledgedSrcSize: u64,
@@ -3406,27 +3395,26 @@ unsafe fn ZSTD_resetCCtx_byAttachingCDict(
         .wrapping_offset_from((*cdict).matchState.window.base) as u32;
     let cdictLen = cdictEnd.wrapping_sub((*cdict).matchState.window.dictLimit);
     if cdictLen != 0 {
-        (*cctx).blockState.matchState.dictMatchState = &(*cdict).matchState;
+        let ms = &mut cctx.blockState.matchState;
+        ms.dictMatchState = &(*cdict).matchState;
 
         // prep working match state so dict matches never have negative indices
         // when they are translated to the working context's index space.
-        if (*cctx).blockState.matchState.window.dictLimit < cdictEnd {
-            (*cctx).blockState.matchState.window.nextSrc =
-                ((*cctx).blockState.matchState.window.base).wrapping_offset(cdictEnd as isize);
-            (*cctx).blockState.matchState.window.clear();
+        if ms.window.dictLimit < cdictEnd {
+            ms.window.nextSrc = ms.window.base.wrapping_offset(cdictEnd as isize);
+            ms.window.clear();
         }
         // loadedDictEnd is expressed within the referential of the active context
-        (*cctx).blockState.matchState.loadedDictEnd =
-            (*cctx).blockState.matchState.window.dictLimit;
+        ms.loadedDictEnd = ms.window.dictLimit;
     }
 
-    (*cctx).dictID = (*cdict).dictID;
-    (*cctx).dictContentSize = (*cdict).dictContentSize;
+    cctx.dictID = (*cdict).dictID;
+    cctx.dictContentSize = (*cdict).dictContentSize;
 
     // copy block state
     core::ptr::copy_nonoverlapping(
         &raw const (*cdict).cBlockState,
-        (*cctx).blockState.prevCBlock,
+        cctx.blockState.prevCBlock,
         1,
     );
 
@@ -3451,13 +3439,14 @@ fn ZSTD_copyCDictTableIntoCCtx(
 }
 
 unsafe fn ZSTD_resetCCtx_byCopyingCDict(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     cdict: *const ZSTD_CDict,
     mut params: ZSTD_CCtx_params,
     pledgedSrcSize: u64,
     zbuff: BufferedPolicy,
 ) -> Result<(), Error> {
-    let cdict_cParams = &(*cdict).matchState.cParams;
+    let srcMatchState = &(*cdict).matchState;
+    let cdict_cParams = &srcMatchState.cParams;
 
     let windowLog = params.cParams.windowLog;
     params.cParams = *cdict_cParams;
@@ -3472,7 +3461,7 @@ unsafe fn ZSTD_resetCCtx_byCopyingCDict(
         zbuff,
     )?;
 
-    ZSTD_cwksp_mark_tables_dirty(&mut (*cctx).workspace);
+    ZSTD_cwksp_mark_tables_dirty(&mut cctx.workspace);
 
     // copy tables
     let chainSize =
@@ -3482,23 +3471,21 @@ unsafe fn ZSTD_resetCCtx_byCopyingCDict(
             0
         };
     let hSize = 1 << cdict_cParams.hashLog;
+    let dstMatchState = &mut cctx.blockState.matchState;
     ZSTD_copyCDictTableIntoCCtx(
-        core::slice::from_raw_parts_mut((*cctx).blockState.matchState.hashTable.cast(), hSize),
-        core::slice::from_raw_parts((*cdict).matchState.hashTable, hSize),
+        core::slice::from_raw_parts_mut(dstMatchState.hashTable.cast(), hSize),
+        core::slice::from_raw_parts(srcMatchState.hashTable, hSize),
         cdict_cParams,
     );
     // Do not copy cdict's chainTable if cctx has parameters such that it would not use chainTable
     if ZSTD_allocateChainTable(
-        (*cctx).appliedParams.cParams.strategy,
-        (*cctx).appliedParams.useRowMatchFinder,
+        cctx.appliedParams.cParams.strategy,
+        cctx.appliedParams.useRowMatchFinder,
         false,
     ) {
         ZSTD_copyCDictTableIntoCCtx(
-            core::slice::from_raw_parts_mut(
-                (*cctx).blockState.matchState.chainTable.cast(),
-                chainSize,
-            ),
-            core::slice::from_raw_parts((*cdict).matchState.chainTable, chainSize),
+            core::slice::from_raw_parts_mut(dstMatchState.chainTable.cast(), chainSize),
+            core::slice::from_raw_parts(srcMatchState.chainTable, chainSize),
             cdict_cParams,
         );
     }
@@ -3506,37 +3493,35 @@ unsafe fn ZSTD_resetCCtx_byCopyingCDict(
     if ZSTD_rowMatchFinderUsed(cdict_cParams.strategy, (*cdict).useRowMatchFinder) {
         let tagTableSize = hSize;
         core::ptr::copy_nonoverlapping(
-            (*cdict).matchState.tagTable,
-            (*cctx).blockState.matchState.tagTable,
+            srcMatchState.tagTable,
+            dstMatchState.tagTable,
             tagTableSize,
         );
-        (*cctx).blockState.matchState.hashSalt = (*cdict).matchState.hashSalt;
+        dstMatchState.hashSalt = srcMatchState.hashSalt;
     }
 
-    let h3log = (*cctx).blockState.matchState.hashLog3;
+    let h3log = dstMatchState.hashLog3;
     let h3Size = if h3log != 0 { 1usize << h3log } else { 0 };
     ptr::write_bytes(
-        (*cctx).blockState.matchState.hashTable3 as *mut u8,
+        dstMatchState.hashTable3 as *mut u8,
         0,
         h3Size.wrapping_mul(size_of::<u32>()),
     );
 
-    ZSTD_cwksp_mark_tables_clean(&mut (*cctx).workspace);
+    ZSTD_cwksp_mark_tables_clean(&mut cctx.workspace);
 
     // copy dictionary offsets
-    let srcMatchState = &(*cdict).matchState;
-    let dstMatchState: &mut ZSTD_MatchState_t = &mut (*cctx).blockState.matchState;
     dstMatchState.window = srcMatchState.window;
     dstMatchState.nextToUpdate = srcMatchState.nextToUpdate;
     dstMatchState.loadedDictEnd = srcMatchState.loadedDictEnd;
 
-    (*cctx).dictID = (*cdict).dictID;
-    (*cctx).dictContentSize = (*cdict).dictContentSize;
+    cctx.dictID = (*cdict).dictID;
+    cctx.dictContentSize = (*cdict).dictContentSize;
 
     // copy block state
     core::ptr::copy_nonoverlapping(
         &raw const (*cdict).cBlockState,
-        (*cctx).blockState.prevCBlock,
+        cctx.blockState.prevCBlock,
         1,
     );
 
@@ -3547,7 +3532,7 @@ unsafe fn ZSTD_resetCCtx_byCopyingCDict(
 /// or referencing the dictionary context from the working context in-place.
 /// We decide here which strategy to use.
 unsafe fn ZSTD_resetCCtx_usingCDict(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     cdict: *const ZSTD_CDict,
     params: &ZSTD_CCtx_params,
     pledgedSrcSize: u64,
@@ -3567,25 +3552,26 @@ unsafe fn ZSTD_resetCCtx_usingCDict(
 /// entropy tables, and dictionary references.
 /// `windowLog` value is enforced if != 0, otherwise value is copied from srcCCtx.
 unsafe fn ZSTD_copyCCtx_internal(
-    dstCCtx: *mut ZSTD_CCtx,
-    srcCCtx: *const ZSTD_CCtx,
+    dstCCtx: &mut ZSTD_CCtx,
+    srcCCtx: &ZSTD_CCtx,
     fParams: ZSTD_frameParameters,
     pledgedSrcSize: u64,
     zbuff: BufferedPolicy,
 ) -> Result<(), Error> {
-    if (*srcCCtx).stage != CompressionStage::Init {
+    if srcCCtx.stage != CompressionStage::Init {
         return Err(Error::stage_wrong);
     }
-    (*dstCCtx).customMem = (*srcCCtx).customMem;
+    dstCCtx.customMem = srcCCtx.customMem;
 
-    let mut params = (*dstCCtx).requestedParams;
+    let srcParams = &srcCCtx.appliedParams;
+    let mut params = dstCCtx.requestedParams;
     // Copy only compression parameters related to tables.
-    params.cParams = (*srcCCtx).appliedParams.cParams;
-    params.useRowMatchFinder = (*srcCCtx).appliedParams.useRowMatchFinder;
-    params.postBlockSplitter = (*srcCCtx).appliedParams.postBlockSplitter;
-    params.ldmParams = (*srcCCtx).appliedParams.ldmParams;
+    params.cParams = srcParams.cParams;
+    params.useRowMatchFinder = srcParams.useRowMatchFinder;
+    params.postBlockSplitter = srcParams.postBlockSplitter;
+    params.ldmParams = srcParams.ldmParams;
     params.fParams = fParams;
-    params.maxBlockSize = (*srcCCtx).appliedParams.maxBlockSize;
+    params.maxBlockSize = srcParams.maxBlockSize;
     ZSTD_resetCCtx_internal(
         dstCCtx,
         &params,
@@ -3595,53 +3581,45 @@ unsafe fn ZSTD_copyCCtx_internal(
         zbuff,
     )?;
 
-    ZSTD_cwksp_mark_tables_dirty(&mut (*dstCCtx).workspace);
+    ZSTD_cwksp_mark_tables_dirty(&mut dstCCtx.workspace);
 
     // copy tables
+    let srcMatchState = &srcCCtx.blockState.matchState;
+    let dstMatchState = &mut dstCCtx.blockState.matchState;
     let chainSize = if ZSTD_allocateChainTable(
-        (*srcCCtx).appliedParams.cParams.strategy,
-        (*srcCCtx).appliedParams.useRowMatchFinder,
+        srcParams.cParams.strategy,
+        srcParams.useRowMatchFinder,
         false,
     ) {
-        1usize << (*srcCCtx).appliedParams.cParams.chainLog
+        1usize << srcParams.cParams.chainLog
     } else {
         0
     };
-    let hSize = 1usize << (*srcCCtx).appliedParams.cParams.hashLog;
-    let h3log = (*srcCCtx).blockState.matchState.hashLog3;
+    let hSize = 1usize << srcParams.cParams.hashLog;
+    let h3log = srcMatchState.hashLog3;
     let h3Size = if h3log != 0 { 1usize << h3log } else { 0 };
+    core::ptr::copy_nonoverlapping(srcMatchState.hashTable, dstMatchState.hashTable, hSize);
     core::ptr::copy_nonoverlapping(
-        (*srcCCtx).blockState.matchState.hashTable,
-        (*dstCCtx).blockState.matchState.hashTable,
-        hSize,
-    );
-    core::ptr::copy_nonoverlapping(
-        (*srcCCtx).blockState.matchState.chainTable,
-        (*dstCCtx).blockState.matchState.chainTable,
+        srcMatchState.chainTable,
+        dstMatchState.chainTable,
         chainSize,
     );
-    core::ptr::copy_nonoverlapping(
-        (*srcCCtx).blockState.matchState.hashTable3,
-        (*dstCCtx).blockState.matchState.hashTable3,
-        h3Size,
-    );
+    core::ptr::copy_nonoverlapping(srcMatchState.hashTable3, dstMatchState.hashTable3, h3Size);
 
-    ZSTD_cwksp_mark_tables_clean(&mut (*dstCCtx).workspace);
+    ZSTD_cwksp_mark_tables_clean(&mut dstCCtx.workspace);
 
     // copy dictionary offsets
-    let srcMatchState = &(*srcCCtx).blockState.matchState;
-    let dstMatchState: &mut ZSTD_MatchState_t = &mut (*dstCCtx).blockState.matchState;
     dstMatchState.window = srcMatchState.window;
     dstMatchState.nextToUpdate = srcMatchState.nextToUpdate;
     dstMatchState.loadedDictEnd = srcMatchState.loadedDictEnd;
 
-    (*dstCCtx).dictID = (*srcCCtx).dictID;
-    (*dstCCtx).dictContentSize = (*srcCCtx).dictContentSize;
+    dstCCtx.dictID = srcCCtx.dictID;
+    dstCCtx.dictContentSize = srcCCtx.dictContentSize;
 
     // copy block state
     core::ptr::copy_nonoverlapping(
-        (*srcCCtx).blockState.prevCBlock,
-        (*dstCCtx).blockState.prevCBlock,
+        srcCCtx.blockState.prevCBlock,
+        dstCCtx.blockState.prevCBlock,
         1,
     );
 
@@ -3664,13 +3642,14 @@ pub unsafe extern "C" fn ZSTD_copyCCtx(
             noDictIDFlag: 0,
         }
     };
-    let zbuff = (*srcCCtx).bufferedPolicy;
+    let srcCCtx = &*srcCCtx;
+    let zbuff = srcCCtx.bufferedPolicy;
     if pledgedSrcSize == 0 {
         pledgedSrcSize = ZSTD_CONTENTSIZE_UNKNOWN;
     }
     fParams.contentSizeFlag = core::ffi::c_int::from(pledgedSrcSize != ZSTD_CONTENTSIZE_UNKNOWN);
 
-    match ZSTD_copyCCtx_internal(dstCCtx, srcCCtx, fParams, pledgedSrcSize, zbuff) {
+    match ZSTD_copyCCtx_internal(&mut *dstCCtx, srcCCtx, fParams, pledgedSrcSize, zbuff) {
         Ok(()) => 0,
         Err(err) => err.to_error_code(),
     }
@@ -7623,46 +7602,6 @@ pub unsafe extern "C" fn ZSTD_resetCStream(
     0
 }
 
-/// For lib/compress only. Used by zstdmt_compress.c.
-/// Assumption 1: params are valid.
-/// Assumption 2: either dict, or cdict, is defined, not both.
-pub unsafe fn ZSTD_initCStream_internal(
-    zcs: *mut ZSTD_CStream,
-    dict: *const core::ffi::c_void,
-    dictSize: usize,
-    cdict: *const ZSTD_CDict,
-    params: *const ZSTD_CCtx_params,
-    pledgedSrcSize: core::ffi::c_ulonglong,
-) -> usize {
-    #[cfg(not(feature = "multithread"))]
-    if let Err(err) = (*params).check_multithread_params() {
-        return err.to_error_code();
-    }
-    let err_code = ZSTD_CCtx_reset(zcs, ZSTD_ResetDirective::ZSTD_reset_session_only);
-    if ERR_isError(err_code) {
-        return err_code;
-    }
-    let err_code_0 = ZSTD_CCtx_setPledgedSrcSize(zcs, pledgedSrcSize);
-    if ERR_isError(err_code_0) {
-        return err_code_0;
-    }
-    (*zcs).requestedParams = *params;
-
-    if !dict.is_null() {
-        let err_code_1 = ZSTD_CCtx_loadDictionary(zcs, dict, dictSize);
-        if ERR_isError(err_code_1) {
-            return err_code_1;
-        }
-    } else {
-        let err_code_2 = ZSTD_CCtx_refCDict(zcs, cdict);
-        if ERR_isError(err_code_2) {
-            return err_code_2;
-        }
-    }
-
-    0
-}
-
 /// same as ZSTD_initCStream_usingCDict(), with control over frame parameters
 #[deprecated(
     since = "0.0.0+zstd.1.5.0",
@@ -7874,7 +7813,7 @@ impl ZSTD_CCtx {
 ///
 /// The hint size for next input to complete ongoing block
 unsafe fn ZSTD_compressStream_generic(
-    zcs: *mut ZSTD_CStream,
+    zcs: &mut ZSTD_CStream,
     output: &mut ZSTD_outBuffer,
     input: &mut ZSTD_inBuffer,
     flushMode: ZSTD_EndDirective,
@@ -7902,21 +7841,21 @@ unsafe fn ZSTD_compressStream_generic(
         ostart
     };
 
-    if (*zcs).appliedParams.inBufferMode == ZSTD_bm_stable {
-        debug_assert!(input.pos >= (*zcs).stableIn_notConsumed);
-        input.pos = input.pos.wrapping_sub((*zcs).stableIn_notConsumed);
+    if zcs.appliedParams.inBufferMode == ZSTD_bm_stable {
+        debug_assert!(input.pos >= zcs.stableIn_notConsumed);
+        input.pos = input.pos.wrapping_sub(zcs.stableIn_notConsumed);
         if !ip.is_null() {
-            ip = ip.sub((*zcs).stableIn_notConsumed);
+            ip = ip.sub(zcs.stableIn_notConsumed);
         }
-        (*zcs).stableIn_notConsumed = 0;
+        zcs.stableIn_notConsumed = 0;
     }
-    if (*zcs).appliedParams.inBufferMode == ZSTD_bm_buffered {
-        assert!(!(*zcs).inBuff.is_null());
-        assert!((*zcs).inBuffSize > 0);
+    if zcs.appliedParams.inBufferMode == ZSTD_bm_buffered {
+        assert!(!zcs.inBuff.is_null());
+        assert!(zcs.inBuffSize > 0);
     }
-    if (*zcs).appliedParams.outBufferMode == ZSTD_bm_buffered {
-        assert!(!(*zcs).outBuff.is_null());
-        assert!((*zcs).outBuffSize > 0);
+    if zcs.appliedParams.outBufferMode == ZSTD_bm_buffered {
+        assert!(!zcs.outBuff.is_null());
+        assert!(zcs.outBuffSize > 0);
     }
     if input.src.is_null() {
         debug_assert_eq!(input.size, 0);
@@ -7929,14 +7868,14 @@ unsafe fn ZSTD_compressStream_generic(
     debug_assert!(flushMode <= ZSTD_e_end);
 
     loop {
-        match (*zcs).streamStage {
+        match zcs.streamStage {
             StreamStage::Init => return Err(Error::init_missing),
             StreamStage::Load => {
                 if flushMode == ZSTD_e_end
                     && (oend.offset_from_unsigned(op)
                         >= ZSTD_compressBound(iend.offset_from_unsigned(ip))
-                        || (*zcs).appliedParams.outBufferMode == ZSTD_bm_stable)
-                    && (*zcs).inBuffPos == 0
+                        || zcs.appliedParams.outBufferMode == ZSTD_bm_stable)
+                    && zcs.inBuffPos == 0
                 {
                     // shortcut to compression pass directly into output buffer
                     let dst: &mut [MaybeUninit<u8>] = if op.is_null() {
@@ -7949,53 +7888,53 @@ unsafe fn ZSTD_compressStream_generic(
                     } else {
                         core::slice::from_raw_parts(ip, iend.offset_from_unsigned(ip))
                     };
-                    let cSize = ZSTD_compressEnd_internal(&mut *zcs, dst, src)?;
+                    let cSize = ZSTD_compressEnd_internal(zcs, dst, src)?;
                     ip = iend;
                     op = op.add(cSize);
-                    (*zcs).frameEnded = 1;
+                    zcs.frameEnded = 1;
                     ZSTD_CCtx_reset(zcs, ZSTD_ResetDirective::ZSTD_reset_session_only);
                     break;
                 }
-                if (*zcs).appliedParams.inBufferMode == ZSTD_bm_buffered {
-                    let toLoad = ((*zcs).inBuffTarget).wrapping_sub((*zcs).inBuffPos);
+                if zcs.appliedParams.inBufferMode == ZSTD_bm_buffered {
+                    let toLoad = zcs.inBuffTarget.wrapping_sub(zcs.inBuffPos);
                     let loaded = ZSTD_limitCopy(
-                        ((*zcs).inBuff).add((*zcs).inBuffPos),
+                        zcs.inBuff.add(zcs.inBuffPos),
                         toLoad,
                         ip,
                         iend.offset_from_unsigned(ip),
                     );
-                    (*zcs).inBuffPos = ((*zcs).inBuffPos).wrapping_add(loaded);
+                    zcs.inBuffPos = zcs.inBuffPos.wrapping_add(loaded);
                     if !ip.is_null() {
                         ip = ip.add(loaded);
                     }
-                    if flushMode == ZSTD_e_continue && (*zcs).inBuffPos < (*zcs).inBuffTarget
-                        || flushMode == ZSTD_e_flush && (*zcs).inBuffPos == (*zcs).inToCompress
+                    if flushMode == ZSTD_e_continue && zcs.inBuffPos < zcs.inBuffTarget
+                        || flushMode == ZSTD_e_flush && zcs.inBuffPos == zcs.inToCompress
                     {
                         break;
                     }
                 } else if flushMode == ZSTD_e_continue
-                    && iend.offset_from_unsigned(ip) < (*zcs).blockSizeMax
+                    && iend.offset_from_unsigned(ip) < zcs.blockSizeMax
                 {
-                    (*zcs).stableIn_notConsumed = iend.offset_from_unsigned(ip);
+                    zcs.stableIn_notConsumed = iend.offset_from_unsigned(ip);
                     ip = iend;
                     break;
                 } else if flushMode == ZSTD_e_flush && ip == iend {
                     break;
                 }
-                let inputBuffered = (*zcs).appliedParams.inBufferMode == ZSTD_bm_buffered;
+                let inputBuffered = zcs.appliedParams.inBufferMode == ZSTD_bm_buffered;
                 let oSize = oend.offset_from_unsigned(op);
                 let iSize = if inputBuffered {
-                    ((*zcs).inBuffPos).wrapping_sub((*zcs).inToCompress)
-                } else if iend.offset_from_unsigned(ip) < (*zcs).blockSizeMax {
+                    zcs.inBuffPos.wrapping_sub(zcs.inToCompress)
+                } else if iend.offset_from_unsigned(ip) < zcs.blockSizeMax {
                     iend.offset_from_unsigned(ip)
                 } else {
-                    (*zcs).blockSizeMax
+                    zcs.blockSizeMax
                 };
                 // Compress into output buffer, to skip flush stage.
                 let intoOutput = oSize >= ZSTD_compressBound(iSize)
-                    || (*zcs).appliedParams.outBufferMode == ZSTD_bm_stable;
+                    || zcs.appliedParams.outBufferMode == ZSTD_bm_stable;
                 let cDst: &mut [MaybeUninit<u8>] = if !intoOutput {
-                    core::slice::from_raw_parts_mut((*zcs).outBuff.cast(), (*zcs).outBuffSize)
+                    core::slice::from_raw_parts_mut(zcs.outBuff.cast(), zcs.outBuffSize)
                 } else if op.is_null() {
                     &mut []
                 } else {
@@ -8003,25 +7942,23 @@ unsafe fn ZSTD_compressStream_generic(
                 };
                 let cSize = if inputBuffered {
                     let lastBlock = flushMode == ZSTD_e_end && ip == iend;
-                    let src = core::slice::from_raw_parts(
-                        (*zcs).inBuff.add((*zcs).inToCompress).cast(),
-                        iSize,
-                    );
+                    let src =
+                        core::slice::from_raw_parts(zcs.inBuff.add(zcs.inToCompress).cast(), iSize);
                     let cSize = if lastBlock {
-                        ZSTD_compressEnd_internal(&mut *zcs, cDst, src)?
+                        ZSTD_compressEnd_internal(zcs, cDst, src)?
                     } else {
-                        ZSTD_compressContinue_internal(&mut *zcs, cDst, src, true, false)?
+                        ZSTD_compressContinue_internal(zcs, cDst, src, true, false)?
                     };
-                    (*zcs).frameEnded = u32::from(lastBlock);
-                    (*zcs).inBuffTarget = ((*zcs).inBuffPos).wrapping_add((*zcs).blockSizeMax);
-                    if (*zcs).inBuffTarget > (*zcs).inBuffSize {
-                        (*zcs).inBuffPos = 0;
-                        (*zcs).inBuffTarget = (*zcs).blockSizeMax;
+                    zcs.frameEnded = u32::from(lastBlock);
+                    zcs.inBuffTarget = zcs.inBuffPos.wrapping_add(zcs.blockSizeMax);
+                    if zcs.inBuffTarget > zcs.inBuffSize {
+                        zcs.inBuffPos = 0;
+                        zcs.inBuffTarget = zcs.blockSizeMax;
                     }
                     if !lastBlock {
-                        assert!((*zcs).inBuffTarget <= (*zcs).inBuffSize);
+                        assert!(zcs.inBuffTarget <= zcs.inBuffSize);
                     }
-                    (*zcs).inToCompress = (*zcs).inBuffPos;
+                    zcs.inToCompress = zcs.inBuffPos;
                     cSize
                 } else {
                     let lastBlock = flushMode == ZSTD_e_end && ip.add(iSize) == iend;
@@ -8031,14 +7968,14 @@ unsafe fn ZSTD_compressStream_generic(
                         core::slice::from_raw_parts(ip, iSize)
                     };
                     let cSize = if lastBlock {
-                        ZSTD_compressEnd_internal(&mut *zcs, cDst, src)?
+                        ZSTD_compressEnd_internal(zcs, cDst, src)?
                     } else {
-                        ZSTD_compressContinue_internal(&mut *zcs, cDst, src, true, false)?
+                        ZSTD_compressContinue_internal(zcs, cDst, src, true, false)?
                     };
                     if !ip.is_null() {
                         ip = ip.add(iSize);
                     }
-                    (*zcs).frameEnded = u32::from(lastBlock);
+                    zcs.frameEnded = u32::from(lastBlock);
                     if lastBlock {
                         assert_eq!(ip, iend);
                     }
@@ -8046,48 +7983,48 @@ unsafe fn ZSTD_compressStream_generic(
                 };
                 if intoOutput {
                     op = op.add(cSize);
-                    if (*zcs).frameEnded != 0 {
+                    if zcs.frameEnded != 0 {
                         ZSTD_CCtx_reset(zcs, ZSTD_ResetDirective::ZSTD_reset_session_only);
                         break;
                     }
                 } else {
-                    (*zcs).outBuffContentSize = cSize;
-                    (*zcs).outBuffFlushedSize = 0;
-                    (*zcs).streamStage = StreamStage::Flush;
+                    zcs.outBuffContentSize = cSize;
+                    zcs.outBuffFlushedSize = 0;
+                    zcs.streamStage = StreamStage::Flush;
                 }
             }
             StreamStage::Flush => {
-                let toFlush = ((*zcs).outBuffContentSize).wrapping_sub((*zcs).outBuffFlushedSize);
+                let toFlush = zcs.outBuffContentSize.wrapping_sub(zcs.outBuffFlushedSize);
                 let flushed = ZSTD_limitCopy(
                     op,
                     oend.offset_from_unsigned(op),
-                    ((*zcs).outBuff).add((*zcs).outBuffFlushedSize),
+                    zcs.outBuff.add(zcs.outBuffFlushedSize),
                     toFlush,
                 );
                 if flushed != 0 {
                     op = op.add(flushed);
                 }
-                (*zcs).outBuffFlushedSize = ((*zcs).outBuffFlushedSize).wrapping_add(flushed);
+                zcs.outBuffFlushedSize = zcs.outBuffFlushedSize.wrapping_add(flushed);
                 if toFlush != flushed {
                     // flush not fully completed, presumably because dst is too small
                     break;
                 }
-                (*zcs).outBuffFlushedSize = 0;
-                (*zcs).outBuffContentSize = 0;
-                if (*zcs).frameEnded != 0 {
+                zcs.outBuffFlushedSize = 0;
+                zcs.outBuffContentSize = 0;
+                if zcs.frameEnded != 0 {
                     ZSTD_CCtx_reset(zcs, ZSTD_ResetDirective::ZSTD_reset_session_only);
                     break;
                 }
-                (*zcs).streamStage = StreamStage::Load;
+                zcs.streamStage = StreamStage::Load;
             }
         }
     }
     input.pos = ip.offset_from_unsigned(istart);
     output.pos = op.offset_from_unsigned(ostart);
-    if (*zcs).frameEnded != 0 {
+    if zcs.frameEnded != 0 {
         return Ok(0);
     }
-    Ok((*zcs).next_input_size_hint())
+    Ok(zcs.next_input_size_hint())
 }
 
 impl ZSTD_CCtx {
@@ -8106,13 +8043,14 @@ pub unsafe extern "C" fn ZSTD_compressStream(
     output: *mut ZSTD_outBuffer,
     input: *mut ZSTD_inBuffer,
 ) -> usize {
+    let zcs = &mut *zcs;
     let input = input.as_mut().unwrap();
     let output = output.as_mut().unwrap();
 
     if let Err(err) = compress_stream(zcs, output, input, ZSTD_e_continue) {
         return err.to_error_code();
     }
-    (*zcs).next_input_size_hint_mt_or_st()
+    zcs.next_input_size_hint_mt_or_st()
 }
 
 impl ZSTD_CCtx {
@@ -8307,11 +8245,11 @@ pub unsafe extern "C" fn ZSTD_compressStream2(
 ) -> usize {
     let input = input.as_mut().unwrap();
     let output = output.as_mut().unwrap();
-    compress_stream(cctx, output, input, endOp).unwrap_or_else(|err| err.to_error_code())
+    compress_stream(&mut *cctx, output, input, endOp).unwrap_or_else(|err| err.to_error_code())
 }
 
 unsafe fn compress_stream(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     output: &mut ZSTD_outBuffer,
     input: &mut ZSTD_inBuffer,
     endOp: ZSTD_EndDirective,
@@ -8327,64 +8265,64 @@ unsafe fn compress_stream(
     }
 
     // transparent initialization stage
-    if (*cctx).streamStage == StreamStage::Init {
+    if cctx.streamStage == StreamStage::Init {
         // no obligation to start from pos==0
         let inputSize = input.size.wrapping_sub(input.pos);
-        let totalInputSize = inputSize.wrapping_add((*cctx).stableIn_notConsumed);
-        if (*cctx).requestedParams.inBufferMode == ZSTD_bm_stable
+        let totalInputSize = inputSize.wrapping_add(cctx.stableIn_notConsumed);
+        if cctx.requestedParams.inBufferMode == ZSTD_bm_stable
             && endOp == ZSTD_e_continue
             && totalInputSize < ZSTD_BLOCKSIZE_MAX as usize
         {
-            if (*cctx).stableIn_notConsumed != 0 {
+            if cctx.stableIn_notConsumed != 0 {
                 // check stable source guarantees
-                if input.src != (*cctx).expectedInBuffer.src {
+                if input.src != cctx.expectedInBuffer.src {
                     return Err(Error::stabilityCondition_notRespected);
                 }
-                if input.pos != (*cctx).expectedInBuffer.size {
+                if input.pos != cctx.expectedInBuffer.size {
                     return Err(Error::stabilityCondition_notRespected);
                 }
             }
             // pretend input was consumed, to give a sense forward progress
             input.pos = input.size;
             // save stable inBuffer, for later control, and flush/end
-            (*cctx).expectedInBuffer = *input;
+            cctx.expectedInBuffer = *input;
             // but actually input wasn't consumed, so keep track of position from where compression shall resume
-            (*cctx).stableIn_notConsumed = ((*cctx).stableIn_notConsumed).wrapping_add(inputSize);
+            cctx.stableIn_notConsumed = cctx.stableIn_notConsumed.wrapping_add(inputSize);
             // don't initialize yet, wait for the first block of flush() order, for better parameters adaptation
-            return Ok((*cctx).requestedParams.format.frame_header_size_min());
+            return Ok(cctx.requestedParams.format.frame_header_size_min());
         }
-        ZSTD_CCtx_init_compressStream2(&mut *cctx, endOp, totalInputSize)?;
-        (*cctx).set_buffer_expectations(output, input);
+        ZSTD_CCtx_init_compressStream2(cctx, endOp, totalInputSize)?;
+        cctx.set_buffer_expectations(output, input);
     }
 
-    (*cctx).check_buffer_stability(output, input)?;
+    cctx.check_buffer_stability(output, input)?;
 
     // compression stage
     #[cfg(feature = "multithread")]
-    if (*cctx).appliedParams.nbWorkers > 0 {
+    if cctx.appliedParams.nbWorkers > 0 {
         let mut flushMin: usize;
-        if (*cctx).cParamsChanged != 0 {
-            ZSTDMT_updateCParams_whileCompressing((*cctx).mtctx, &(*cctx).requestedParams);
-            (*cctx).cParamsChanged = 0;
+        if cctx.cParamsChanged != 0 {
+            ZSTDMT_updateCParams_whileCompressing(cctx.mtctx, &cctx.requestedParams);
+            cctx.cParamsChanged = 0;
         }
-        if (*cctx).stableIn_notConsumed != 0 {
+        if cctx.stableIn_notConsumed != 0 {
             // some early data was skipped - make it available for consumption
-            input.pos = input.pos.wrapping_sub((*cctx).stableIn_notConsumed);
-            (*cctx).stableIn_notConsumed = 0;
+            input.pos = input.pos.wrapping_sub(cctx.stableIn_notConsumed);
+            cctx.stableIn_notConsumed = 0;
         }
         loop {
             let ipos = input.pos;
             let opos = output.pos;
-            let result = ZSTDMT_compressStream_generic((*cctx).mtctx, output, input, endOp);
-            (*cctx).consumedSrcSize = ((*cctx).consumedSrcSize)
+            let result = ZSTDMT_compressStream_generic(cctx.mtctx, output, input, endOp);
+            cctx.consumedSrcSize = (cctx.consumedSrcSize)
                 .wrapping_add(input.pos.wrapping_sub(ipos) as core::ffi::c_ulonglong);
-            (*cctx).producedCSize = ((*cctx).producedCSize)
+            cctx.producedCSize = (cctx.producedCSize)
                 .wrapping_add(output.pos.wrapping_sub(opos) as core::ffi::c_ulonglong);
             flushMin = result.inspect_err(|_| {
                 ZSTD_CCtx_reset(cctx, ZSTD_ResetDirective::ZSTD_reset_session_only);
             })?;
             if endOp == ZSTD_e_end && flushMin == 0 {
-                ZSTD_CCtx_trace(&mut *cctx, 0);
+                ZSTD_CCtx_trace(cctx, 0);
                 ZSTD_CCtx_reset(cctx, ZSTD_ResetDirective::ZSTD_reset_session_only);
             }
 
@@ -8407,14 +8345,14 @@ unsafe fn compress_stream(
 
         // Either we don't require maximum forward progress, we've finished the
         // flush, or we are out of output space.
-        (*cctx).set_buffer_expectations(output, input);
+        cctx.set_buffer_expectations(output, input);
         return Ok(flushMin);
     }
 
     ZSTD_compressStream_generic(cctx, output, input, endOp)?;
-    (*cctx).set_buffer_expectations(output, input);
+    cctx.set_buffer_expectations(output, input);
 
-    Ok(((*cctx).outBuffContentSize).wrapping_sub((*cctx).outBuffFlushedSize))
+    Ok((cctx.outBuffContentSize).wrapping_sub(cctx.outBuffFlushedSize))
 }
 
 #[cfg_attr(feature = "export-symbols", export_name = crate::prefix!(ZSTD_compressStream2_simpleArgs))]
@@ -8440,8 +8378,8 @@ pub unsafe extern "C" fn ZSTD_compressStream2_simpleArgs(
     };
 
     // compress_stream() will check validity of dstPos and srcPos
-    let cErr =
-        compress_stream(cctx, &mut output, &mut input, endOp).unwrap_or_else(|e| e.to_error_code());
+    let cErr = compress_stream(&mut *cctx, &mut output, &mut input, endOp)
+        .unwrap_or_else(|e| e.to_error_code());
     *dstPos = output.pos;
     *srcPos = input.pos;
     cErr
@@ -8559,7 +8497,7 @@ fn ZSTD_finalizeOffBase(rawOffset: u32, rep: &RepCodes, ll0: bool) -> u32 {
 ///
 /// `src.len()` on success, or a ZSTD_error
 unsafe fn ZSTD_transferSequences_wBlockDelim(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     seqPos: &mut ZSTD_SequencePosition,
     inSeqs: &[ZSTD_Sequence],
     src: &[u8],
@@ -8569,15 +8507,15 @@ unsafe fn ZSTD_transferSequences_wBlockDelim(
     let startIdx = idx;
     let mut pos = 0usize;
 
-    let dictSize = if !((*cctx).cdict).is_null() {
-        (*(*cctx).cdict).dictContentSize as u32
-    } else if !((*cctx).prefixDict.dict).is_null() {
-        (*cctx).prefixDict.dictSize as u32
+    let dictSize = if !cctx.cdict.is_null() {
+        (*cctx.cdict).dictContentSize as u32
+    } else if !cctx.prefixDict.dict.is_null() {
+        cctx.prefixDict.dictSize as u32
     } else {
         0
     };
 
-    let mut updatedRepcodes = (*(*cctx).blockState.prevCBlock).rep;
+    let mut updatedRepcodes = (*cctx.blockState.prevCBlock).rep;
     for seq in &inSeqs[startIdx as usize..] {
         if seq.matchLength == 0 && seq.offset == 0 {
             break;
@@ -8594,25 +8532,25 @@ unsafe fn ZSTD_transferSequences_wBlockDelim(
             ZSTD_updateRep(&mut updatedRepcodes, offBase, ll0);
         }
 
-        if (*cctx).appliedParams.validateSequences != 0 {
+        if cctx.appliedParams.validateSequences != 0 {
             seqPos.posInSrc = seqPos
                 .posInSrc
                 .wrapping_add(litLength.wrapping_add(matchLength) as usize);
             ZSTD_validateSequence(
                 offBase,
                 matchLength,
-                (*cctx).appliedParams.cParams.minMatch,
+                cctx.appliedParams.cParams.minMatch,
                 seqPos.posInSrc,
-                (*cctx).appliedParams.cParams.windowLog,
+                cctx.appliedParams.cParams.windowLog,
                 dictSize as usize,
-                (*cctx).appliedParams.has_ext_seq_prod(),
+                cctx.appliedParams.has_ext_seq_prod(),
             )?;
         }
-        if idx.wrapping_sub(seqPos.idx) as usize >= (*cctx).seqStore.maxNbSeq {
+        if idx.wrapping_sub(seqPos.idx) as usize >= cctx.seqStore.maxNbSeq {
             return Err(Error::externalSequences_invalid);
         }
         ZSTD_storeSeq(
-            &mut (*cctx).seqStore,
+            &mut cctx.seqStore,
             litLength as usize,
             src[pos..].as_ptr(),
             src.as_ptr_range().end,
@@ -8647,11 +8585,11 @@ unsafe fn ZSTD_transferSequences_wBlockDelim(
         }
     }
 
-    (*(*cctx).blockState.nextCBlock).rep = updatedRepcodes;
+    (*cctx.blockState.nextCBlock).rep = updatedRepcodes;
 
     if inSeqs[idx as usize].litLength != 0 {
         ZSTD_storeLastLiterals(
-            &mut (*cctx).seqStore,
+            &mut cctx.seqStore,
             &src[pos..][..inSeqs[idx as usize].litLength as usize],
         );
         pos = pos.wrapping_add(inSeqs[idx as usize].litLength as usize);
@@ -8680,7 +8618,7 @@ unsafe fn ZSTD_transferSequences_wBlockDelim(
 /// The number of bytes consumed from `src`, necessarily <= `src.len()`.
 /// Otherwise, it may return a ZSTD error if something went wrong.
 unsafe fn ZSTD_transferSequences_noDelim(
-    cctx: *mut ZSTD_CCtx,
+    cctx: &mut ZSTD_CCtx,
     seqPos: &mut ZSTD_SequencePosition,
     inSeqs: &[ZSTD_Sequence],
     src: &[u8],
@@ -8696,14 +8634,15 @@ unsafe fn ZSTD_transferSequences_noDelim(
     /* TODO(embg) support fast parsing mode in noBlockDelim mode */
     let _ = externalRepSearch;
 
-    let dictSize = if !((*cctx).cdict).is_null() {
-        (*(*cctx).cdict).dictContentSize
-    } else if !((*cctx).prefixDict.dict).is_null() {
-        (*cctx).prefixDict.dictSize
+    let minMatch = cctx.appliedParams.cParams.minMatch;
+    let dictSize = if !cctx.cdict.is_null() {
+        (*cctx.cdict).dictContentSize
+    } else if !cctx.prefixDict.dict.is_null() {
+        cctx.prefixDict.dictSize
     } else {
         0
     };
-    let mut updatedRepcodes = (*(*cctx).blockState.prevCBlock).rep;
+    let mut updatedRepcodes = (*cctx.blockState.prevCBlock).rep;
     for currSeq in inSeqs.get(idx as usize..).unwrap_or_default() {
         if endPosInSequence == 0 || finalMatchSplit {
             break;
@@ -8740,21 +8679,15 @@ unsafe fn ZSTD_transferSequences_noDelim(
             let mut firstHalfMatchLength = endPosInSequence
                 .wrapping_sub(startPosInSequence)
                 .wrapping_sub(litLength);
-            if matchLength as usize > src.len()
-                && firstHalfMatchLength >= (*cctx).appliedParams.cParams.minMatch
-            {
+            if matchLength as usize > src.len() && firstHalfMatchLength >= minMatch {
                 // Only ever split the match if it is larger than the block size
                 let secondHalfMatchLength = (currSeq.matchLength)
                     .wrapping_add(currSeq.litLength)
                     .wrapping_sub(endPosInSequence);
-                if secondHalfMatchLength < (*cctx).appliedParams.cParams.minMatch {
+                if secondHalfMatchLength < minMatch {
                     // Move the endPosInSequence backward so that it creates match of minMatch length
-                    endPosInSequence = (endPosInSequence as core::ffi::c_uint).wrapping_sub(
-                        ((*cctx).appliedParams.cParams.minMatch)
-                            .wrapping_sub(secondHalfMatchLength),
-                    );
-                    bytesAdjustment = ((*cctx).appliedParams.cParams.minMatch)
-                        .wrapping_sub(secondHalfMatchLength);
+                    bytesAdjustment = minMatch.wrapping_sub(secondHalfMatchLength);
+                    endPosInSequence = endPosInSequence.wrapping_sub(bytesAdjustment);
                     firstHalfMatchLength = firstHalfMatchLength.wrapping_sub(bytesAdjustment);
                 }
                 matchLength = firstHalfMatchLength;
@@ -8777,27 +8710,27 @@ unsafe fn ZSTD_transferSequences_noDelim(
         let offBase = ZSTD_finalizeOffBase(rawOffset, &updatedRepcodes, ll0);
         ZSTD_updateRep(&mut updatedRepcodes, offBase, ll0);
 
-        if (*cctx).appliedParams.validateSequences != 0 {
+        if cctx.appliedParams.validateSequences != 0 {
             seqPos.posInSrc = seqPos
                 .posInSrc
                 .wrapping_add(litLength.wrapping_add(matchLength) as usize);
             ZSTD_validateSequence(
                 offBase,
                 matchLength,
-                (*cctx).appliedParams.cParams.minMatch,
+                minMatch,
                 seqPos.posInSrc,
-                (*cctx).appliedParams.cParams.windowLog,
+                cctx.appliedParams.cParams.windowLog,
                 dictSize,
-                (*cctx).appliedParams.has_ext_seq_prod(),
+                cctx.appliedParams.has_ext_seq_prod(),
             )?;
         }
 
-        if idx.wrapping_sub(seqPos.idx) as usize >= (*cctx).seqStore.maxNbSeq {
+        if idx.wrapping_sub(seqPos.idx) as usize >= cctx.seqStore.maxNbSeq {
             return Err(Error::externalSequences_invalid);
         }
 
         ZSTD_storeSeq(
-            &mut (*cctx).seqStore,
+            &mut cctx.seqStore,
             litLength as usize,
             src[pos..].as_ptr(),
             src.as_ptr_range().end,
@@ -8813,13 +8746,13 @@ unsafe fn ZSTD_transferSequences_noDelim(
 
     seqPos.idx = idx;
     seqPos.posInSequence = endPosInSequence;
-    (*(*cctx).blockState.nextCBlock).rep = updatedRepcodes;
+    (*cctx.blockState.nextCBlock).rep = updatedRepcodes;
 
     let end = src.len() - bytesAdjustment as usize;
     if pos != end {
         // Store any last literals
         let lastLLSize = end - pos;
-        ZSTD_storeLastLiterals(&mut (*cctx).seqStore, &src[pos..end]);
+        ZSTD_storeLastLiterals(&mut cctx.seqStore, &src[pos..end]);
         seqPos.posInSrc = seqPos.posInSrc.wrapping_add(lastLLSize);
     }
 
@@ -9494,7 +9427,8 @@ pub unsafe extern "C" fn ZSTD_flushStream(
     zcs: *mut ZSTD_CStream,
     output: *mut ZSTD_outBuffer,
 ) -> usize {
-    let mut input = inBuffer_forEndFlush(&*zcs);
+    let zcs = &mut *zcs;
+    let mut input = inBuffer_forEndFlush(zcs);
     input.size = input.pos; // do not ingest more input during flush
     let output = output.as_mut().unwrap();
     compress_stream(zcs, output, &mut input, ZSTD_e_flush).unwrap_or_else(|e| e.to_error_code())
@@ -9505,23 +9439,24 @@ pub unsafe extern "C" fn ZSTD_endStream(
     zcs: *mut ZSTD_CStream,
     output: *mut ZSTD_outBuffer,
 ) -> usize {
-    let mut input = inBuffer_forEndFlush(&*zcs);
+    let zcs = &mut *zcs;
+    let mut input = inBuffer_forEndFlush(zcs);
     let output = output.as_mut().unwrap();
     let remainingToFlush = match compress_stream(zcs, output, &mut input, ZSTD_e_end) {
         Ok(remaining) => remaining,
         Err(err) => return err.to_error_code(),
     };
-    if (*zcs).appliedParams.nbWorkers > 0 {
+    if zcs.appliedParams.nbWorkers > 0 {
         return remainingToFlush; // minimal estimation
     }
 
     // single thread mode: attempt to calculate remaining to flush more precisely
-    let lastBlockSize = match (*zcs).frameEnded {
+    let lastBlockSize = match zcs.frameEnded {
         0 => ZSTD_BLOCKHEADERSIZE,
         _ => 0,
     };
-    let checksumSize = match (*zcs).frameEnded {
-        0 => ((*zcs).appliedParams.fParams.checksumFlag as usize) * 4,
+    let checksumSize = match zcs.frameEnded {
+        0 => (zcs.appliedParams.fParams.checksumFlag as usize) * 4,
         _ => 0,
     };
 
