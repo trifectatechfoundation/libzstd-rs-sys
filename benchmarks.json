@@ -53,37 +53,37 @@
         "compression": {
             "commands": {
                 "libzstd-rs-sys": [
-                    "./compress-gcc rs 1 silesia-small.tar.zst",
-                    "./compress-gcc rs 3 silesia-small.tar.zst",
-                    "./compress-gcc rs 19 silesia-small.tar.zst",
-                    "./compress-gcc rs 1 re2-exhaustive.txt.zst",
-                    "./compress-gcc rs 3 re2-exhaustive.txt.zst",
-                    "./compress-gcc rs 19 re2-exhaustive.txt.zst",
-                    "./compress-gcc rs 1 zip64support.tar.zst",
-                    "./compress-gcc rs 3 zip64support.tar.zst",
-                    "./compress-gcc rs 19 zip64support.tar.zst"
+                    "./compress-gcc rs 1 silesia-small.tar",
+                    "./compress-gcc rs 3 silesia-small.tar",
+                    "./compress-gcc rs 19 silesia-small.tar",
+                    "./compress-gcc rs 1 re2-exhaustive.txt",
+                    "./compress-gcc rs 3 re2-exhaustive.txt",
+                    "./compress-gcc rs 19 re2-exhaustive.txt",
+                    "./compress-gcc rs 1 zip64support.tar",
+                    "./compress-gcc rs 3 zip64support.tar",
+                    "./compress-gcc rs 19 zip64support.tar"
                 ],
                 "zstd-gcc": [
-                    "./compress-gcc c 1 silesia-small.tar.zst",
-                    "./compress-gcc c 3 silesia-small.tar.zst",
-                    "./compress-gcc c 19 silesia-small.tar.zst",
-                    "./compress-gcc c 1 re2-exhaustive.txt.zst",
-                    "./compress-gcc c 3 re2-exhaustive.txt.zst",
-                    "./compress-gcc c 19 re2-exhaustive.txt.zst",
-                    "./compress-gcc c 1 zip64support.tar.zst",
-                    "./compress-gcc c 3 zip64support.tar.zst",
-                    "./compress-gcc c 19 zip64support.tar.zst"
+                    "./compress-gcc c 1 silesia-small.tar",
+                    "./compress-gcc c 3 silesia-small.tar",
+                    "./compress-gcc c 19 silesia-small.tar",
+                    "./compress-gcc c 1 re2-exhaustive.txt",
+                    "./compress-gcc c 3 re2-exhaustive.txt",
+                    "./compress-gcc c 19 re2-exhaustive.txt",
+                    "./compress-gcc c 1 zip64support.tar",
+                    "./compress-gcc c 3 zip64support.tar",
+                    "./compress-gcc c 19 zip64support.tar"
                 ],
                 "zstd-clang": [
-                    "./compress-clang c 1 silesia-small.tar.zst",
-                    "./compress-clang c 3 silesia-small.tar.zst",
-                    "./compress-clang c 19 silesia-small.tar.zst",
-                    "./compress-clang c 1 re2-exhaustive.txt.zst",
-                    "./compress-clang c 3 re2-exhaustive.txt.zst",
-                    "./compress-clang c 19 re2-exhaustive.txt.zst",
-                    "./compress-clang c 1 zip64support.tar.zst",
-                    "./compress-clang c 3 zip64support.tar.zst",
-                    "./compress-clang c 19 zip64support.tar.zst"
+                    "./compress-clang c 1 silesia-small.tar",
+                    "./compress-clang c 3 silesia-small.tar",
+                    "./compress-clang c 19 silesia-small.tar",
+                    "./compress-clang c 1 re2-exhaustive.txt",
+                    "./compress-clang c 3 re2-exhaustive.txt",
+                    "./compress-clang c 19 re2-exhaustive.txt",
+                    "./compress-clang c 1 zip64support.tar",
+                    "./compress-clang c 3 zip64support.tar",
+                    "./compress-clang c 19 zip64support.tar"
                 ]
             }
         }
@@ -106,9 +106,9 @@
             "before": "zstd-gcc",
             "after": "libzstd-rs-sys",
             "runs": [
-                { "label": "silesia-small.tar.zst", "index": 1 },
-                { "label": "re2-exhaustive.txt.zst", "index": 4 },
-                { "label": "zip64support.tar.zst", "index": 7 }
+                { "label": "silesia-small.tar", "index": 1 },
+                { "label": "re2-exhaustive.txt", "index": 4 },
+                { "label": "zip64support.tar", "index": 7 }
             ]
         },
         {
@@ -128,9 +128,9 @@
             "before": "zstd-clang",
             "after": "libzstd-rs-sys",
             "runs": [
-                { "label": "silesia-small.tar.zst", "index": 1 },
-                { "label": "re2-exhaustive.txt.zst", "index": 4 },
-                { "label": "zip64support.tar.zst", "index": 7 }
+                { "label": "silesia-small.tar", "index": 1 },
+                { "label": "re2-exhaustive.txt", "index": 4 },
+                { "label": "zip64support.tar", "index": 7 }
             ]
         }
     ],
@@ -152,9 +152,9 @@
             "before": "libzstd-rs-sys",
             "after": "libzstd-rs-sys",
             "runs": [
-                { "label": "silesia-small.tar.zst", "index": 1 },
-                { "label": "re2-exhaustive.txt.zst", "index": 4 },
-                { "label": "zip64support.tar.zst", "index": 7 }
+                { "label": "silesia-small.tar", "index": 1 },
+                { "label": "re2-exhaustive.txt", "index": 4 },
+                { "label": "zip64support.tar", "index": 7 }
             ]
         }
     ]
