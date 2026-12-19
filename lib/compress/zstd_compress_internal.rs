@@ -521,7 +521,7 @@ pub type ZSTD_BlockCompressor_f =
 /// Writes uncompressed block to dst buffer from given src.
 /// Returns the size of the block
 #[inline]
-pub unsafe fn ZSTD_noCompressBlock(
+pub fn ZSTD_noCompressBlock(
     dst: &mut [MaybeUninit<u8>],
     src: &[u8],
     lastBlock: bool,
@@ -534,12 +534,8 @@ pub unsafe fn ZSTD_noCompressBlock(
     }
     let [b0, b1, b2, _] = cBlockHeader24.to_le_bytes();
     dst[..ZSTD_BLOCKHEADERSIZE].write_copy_of_slice(&[b0, b1, b2]);
-    core::ptr::copy_nonoverlapping(
-        src.as_ptr(),
-        dst[ZSTD_BLOCKHEADERSIZE..].as_mut_ptr().cast::<u8>(),
-        src.len(),
-    );
-    Ok(ZSTD_BLOCKHEADERSIZE.wrapping_add(src.len()))
+    dst[ZSTD_BLOCKHEADERSIZE..][..src.len()].write_copy_of_slice(src);
+    Ok(ZSTD_BLOCKHEADERSIZE + src.len())
 }
 
 /// In 32-bit mode: we want to avoid crossing the 2 GB limit,
