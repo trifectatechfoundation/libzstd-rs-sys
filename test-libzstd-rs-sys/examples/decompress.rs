@@ -33,7 +33,7 @@ fn main() {
         Some(path) => std::fs::read(path).unwrap().into(),
     };
 
-    const N: usize = 20; // do multiple runs for benchmarking
+    const N: usize = 5; // do multiple runs for benchmarking
 
     match variant {
         "c" => {
