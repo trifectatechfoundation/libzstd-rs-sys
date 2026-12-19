@@ -1,6 +1,6 @@
 use core::ptr;
 use std::ffi::CStr;
-use std::io;
+use std::io::{self, Write};
 
 use libc::{
     abort, calloc, exit, fclose, fflush, fopen, fprintf, fread, free, malloc, memcpy, setpriority,
@@ -33,7 +33,6 @@ use crate::timefn::UTIL_support_MT_measurements;
 use crate::util::{UTIL_getFileSize, UTIL_getTotalFileSize, UTIL_isDirectory};
 
 extern "C" {
-    static mut stdout: *mut FILE;
     static mut stderr: *mut FILE;
 }
 #[derive(Copy, Clone)]
@@ -942,11 +941,8 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
         RDG_genBuffer(compressedBuffer, maxCompressedSize, 0.10f64, 0.50f64, 1);
     }
     if UTIL_support_MT_measurements() == 0 && (*adv).nbWorkers > 1 && displayLevel >= 2 {
-        fprintf(
-            stdout,
-            c"Warning : time measurements may be incorrect in multithreading mode... \n".as_ptr(),
-        );
-        fflush(core::ptr::null_mut());
+        println!("Warning : time measurements may be incorrect in multithreading mode... ");
+        let _ = io::stdout().flush();
     }
     let crcOrig = if (*adv).mode == BMK_decodeOnly {
         0
@@ -958,12 +954,7 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
         };
         ZSTD_XXH64_slice(src, 0)
     };
-    let mut marks: [*const core::ffi::c_char; 4] = [
-        c" |".as_ptr(),
-        c" /".as_ptr(),
-        c" =".as_ptr(),
-        c" \\".as_ptr(),
-    ];
+    let marks = [" |", " /", " =", " \\"];
     let mut markNb = 0u32;
     let mut compressionCompleted = core::ffi::c_int::from((*adv).mode == BMK_decodeOnly);
     let mut decompressionCompleted = core::ffi::c_int::from((*adv).mode == BMK_compressOnly);
@@ -1007,19 +998,18 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
         blockResults: core::ptr::null_mut::<usize>(),
     };
     if displayLevel >= 2 {
-        fprintf(stdout, c"\r%70s\r".as_ptr(), c"".as_ptr());
-        fflush(core::ptr::null_mut());
+        print!("\r{:70}\r", "");
+        let _ = io::stdout().flush();
     }
     assert!(srcSize < core::ffi::c_uint::MAX as usize);
     if displayLevel >= 2 {
-        fprintf(
-            stdout,
-            c"%2s-%-17.17s :%10u -> \r".as_ptr(),
-            *marks.as_mut_ptr().offset(markNb as isize),
-            displayName,
+        print!(
+            "{:>2}-{:<17.17} :{:10} -> \r",
+            marks[markNb as usize],
+            CStr::from_ptr(displayName).to_string_lossy(),
             srcSize as core::ffi::c_uint,
         );
-        fflush(core::ptr::null_mut());
+        let _ = io::stdout().flush();
     }
     while !(compressionCompleted != 0 && decompressionCompleted != 0) {
         if compressionCompleted == 0 {
@@ -1072,14 +1062,13 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
                 1 + (ratio < 100.0f64) as core::ffi::c_int + (ratio < 10.0f64) as core::ffi::c_int;
             assert!(cSize < core::ffi::c_uint::MAX as usize);
             if displayLevel >= 2 {
-                fprintf(
-                    stdout,
-                    c"%2s-%-17.17s :%10u ->%10u (x%5.*f), %6.*f MB/s \r".as_ptr(),
-                    *marks.as_mut_ptr().offset(markNb as isize),
-                    displayName,
+                print!(
+                    "{:>2}-{:<17.17} :{:10} ->{:10} (x{:5.*}), {:6.*} MB/s \r",
+                    marks[markNb as usize],
+                    CStr::from_ptr(displayName).to_string_lossy(),
                     srcSize as core::ffi::c_uint,
                     cSize as core::ffi::c_uint,
-                    ratioDigits,
+                    ratioDigits as usize,
                     ratio,
                     if benchResult.cSpeed < (10 * 1000000) as core::ffi::c_ulonglong {
                         2
@@ -1088,7 +1077,7 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
                     },
                     benchResult.cSpeed as core::ffi::c_double / 1000000.0,
                 );
-                fflush(core::ptr::null_mut());
+                let _ = io::stdout().flush();
             }
             compressionCompleted = BMK_isCompleted_TimedFn(timeStateCompress);
         }
@@ -1132,14 +1121,13 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
             let ratioDigits_0 =
                 1 + (ratio < 100.0f64) as core::ffi::c_int + (ratio < 10.0f64) as core::ffi::c_int;
             if displayLevel >= 2 {
-                fprintf(
-                    stdout,
-                    c"%2s-%-17.17s :%10u ->%10u (x%5.*f), %6.*f MB/s, %6.1f MB/s\r".as_ptr(),
-                    *marks.as_mut_ptr().offset(markNb as isize),
-                    displayName,
+                print!(
+                    "{:>2}-{:<17.17} :{:10} ->{:10} (x{:5.*}), {:6.*} MB/s, {:6.1} MB/s\r",
+                    marks[markNb as usize],
+                    CStr::from_ptr(displayName).to_string_lossy(),
                     srcSize as core::ffi::c_uint,
                     cSize as core::ffi::c_uint,
-                    ratioDigits_0,
+                    ratioDigits_0 as usize,
                     ratio,
                     if benchResult.cSpeed < (10 * 1000000) as core::ffi::c_ulonglong {
                         2
@@ -1149,7 +1137,7 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
                     benchResult.cSpeed as core::ffi::c_double / 1000000.0,
                     benchResult.dSpeed as core::ffi::c_double / 1000000.0,
                 );
-                fflush(core::ptr::null_mut());
+                let _ = io::stdout().flush();
             }
             decompressionCompleted = BMK_isCompleted_TimedFn(timeStateDecompress);
         }
@@ -1281,35 +1269,33 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
         let cSpeed = benchResult.cSpeed as core::ffi::c_double / MB_UNIT as core::ffi::c_double;
         let dSpeed = benchResult.dSpeed as core::ffi::c_double / MB_UNIT as core::ffi::c_double;
         if (*adv).additionalParam != 0 {
-            fprintf(
-                stdout,
-                c"-%-3i%11i (%5.3f) %6.2f MB/s %6.1f MB/s  %s (param=%d)\n".as_ptr(),
+            println!(
+                "-{:<3}{:11} ({:5.3}) {:6.2} MB/s {:6.1} MB/s  {} (param={})",
                 cLevel,
                 cSize as core::ffi::c_int,
                 ratio,
                 cSpeed,
                 dSpeed,
-                displayName,
+                CStr::from_ptr(displayName).to_string_lossy(),
                 (*adv).additionalParam,
             );
-            fflush(core::ptr::null_mut());
+            let _ = io::stdout().flush();
         } else {
-            fprintf(
-                stdout,
-                c"-%-3i%11i (%5.3f) %6.2f MB/s %6.1f MB/s  %s\n".as_ptr(),
+            println!(
+                "-{:<3}{:11} ({:5.3}) {:6.2} MB/s {:6.1} MB/s  {}",
                 cLevel,
                 cSize as core::ffi::c_int,
                 ratio,
                 cSpeed,
                 dSpeed,
-                displayName,
+                CStr::from_ptr(displayName).to_string_lossy(),
             );
-            fflush(core::ptr::null_mut());
+            let _ = io::stdout().flush();
         }
     }
     if displayLevel >= 2 {
-        fprintf(stdout, c"%2i#\n".as_ptr(), cLevel);
-        fflush(core::ptr::null_mut());
+        println!("{:2}#", cLevel);
+        let _ = io::stdout().flush();
     }
     benchResult.cMem = ((1 as core::ffi::c_ulonglong) << (*comprParams).windowLog)
         .wrapping_add(ZSTD_sizeof_CCtx(cctx) as core::ffi::c_ulonglong)
@@ -1576,16 +1562,13 @@ unsafe fn BMK_benchCLevels(
         setpriority(PRIO_PROCESS, 0, -20);
     }
     if displayLevel == 1 && (*adv).additionalParam == 0 {
-        fprintf(
-            stdout,
-            c"bench %s %s: input %u bytes, %u seconds, %u KB chunks\n".as_ptr(),
-            c"1.5.8".as_ptr(),
-            c"".as_ptr(),
+        println!(
+            "bench 1.5.8 : input {} bytes, {} seconds, {} KB chunks",
             benchedSize as core::ffi::c_uint,
             (*adv).nbSeconds,
             ((*adv).chunkSizeMax >> 10) as core::ffi::c_uint,
         );
-        fflush(core::ptr::null_mut());
+        let _ = io::stdout().flush();
     }
     level = startCLevel;
     while level <= endCLevel {
@@ -1736,8 +1719,11 @@ unsafe fn BMK_loadFiles(
                 return 10;
             }
             if displayLevel >= 2 {
-                fprintf(stdout, c"Loading %s...       \r".as_ptr(), filename);
-                fflush(core::ptr::null_mut());
+                print!(
+                    "Loading {}...       \r",
+                    CStr::from_ptr(filename).to_string_lossy()
+                );
+                let _ = io::stdout().flush();
             }
             let readSize = fread(
                 (buffer as *mut core::ffi::c_char).add(pos) as *mut core::ffi::c_void,
