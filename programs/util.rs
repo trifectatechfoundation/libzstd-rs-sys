@@ -6,10 +6,9 @@ use libc::__errno_location;
 #[cfg(target_vendor = "apple")]
 use libc::__error as __errno_location;
 use libc::{
-    calloc, chmod, chown, closedir, dirent, exit, fchmod, fchown, fclose, feof, ferror, fgets,
-    fopen, fread, free, getchar, malloc, memcpy, mkdir, mode_t, opendir, readdir, realloc, strchr,
-    strcmp, strdup, strlen, strncmp, strrchr, strstr, strtol, sysconf, timespec,
-    _SC_NPROCESSORS_ONLN, DIR, FILE,
+    calloc, chmod, chown, closedir, dirent, exit, fchmod, fchown, fclose, fopen, fread, free,
+    getchar, malloc, memcpy, mkdir, mode_t, opendir, readdir, realloc, strchr, strcmp, strdup,
+    strlen, strncmp, strrchr, strstr, timespec, DIR, FILE,
 };
 
 extern "C" {
@@ -85,10 +84,6 @@ pub struct FileNamesTable {
     pub tableCapacity: usize,
 }
 pub const EOF: core::ffi::c_int = -(1);
-#[inline]
-unsafe extern "C" fn atoi(mut __nptr: *const core::ffi::c_char) -> core::ffi::c_int {
-    strtol(__nptr, core::ptr::null_mut(), 10) as core::ffi::c_int
-}
 pub const PATH_SEP: core::ffi::c_int = '/' as i32;
 pub const UTIL_FILESIZE_UNKNOWN: core::ffi::c_int = -(1);
 pub const AT_FDCWD: core::ffi::c_int = -(100);
@@ -1967,81 +1962,14 @@ pub unsafe fn UTIL_createFNT_fromROTable(
     UTIL_assembleFileNamesTable(newFNTable, nbFilenames, core::ptr::null_mut())
 }
 
-/// parse /proc/cpuinfo
-/// siblings / cpu cores should give hyperthreading ratio
-/// otherwise fall back on sysconf
-/// FIXME handle logic for OSes other than Linux
-pub unsafe fn UTIL_countCores(logical: bool) -> core::ffi::c_int {
-    static mut numCores: core::ffi::c_int = 0;
-
-    if numCores != 0 {
-        return numCores;
-    }
-
-    numCores = sysconf(_SC_NPROCESSORS_ONLN) as core::ffi::c_int;
-    if numCores == -1 {
-        // value not queryable, fall back on 1
-        numCores = 1;
-        return numCores;
-    }
-
-    // try to determine if there's hyperthreading
-    let cpuinfo = fopen(c"/proc/cpuinfo".as_ptr(), c"r".as_ptr());
-    let mut buff: [core::ffi::c_char; BUF_SIZE] = [0; BUF_SIZE];
-
-    let mut siblings = 0;
-    let mut cpu_cores = 0;
-    let mut ratio = 1;
-
-    if cpuinfo.is_null() {
-        // fall back on the sysconf value
-        return numCores;
-    }
-
-    'failed: {
-        // assume the cpu cores/siblings values will be constant across all
-        // present processors
-        while feof(cpuinfo) == 0 {
-            if !fgets(buff.as_mut_ptr(), BUF_SIZE as _, cpuinfo).is_null() {
-                if strncmp(buff.as_mut_ptr(), c"siblings".as_ptr(), 8) == 0 {
-                    let sep = strchr(buff.as_mut_ptr(), b':' as core::ffi::c_int);
-                    if sep.is_null() || *sep == 0 {
-                        // formatting was broken?
-                        break 'failed;
-                    }
-
-                    siblings = atoi(sep.offset(1));
-                }
-                if strncmp(buff.as_mut_ptr(), c"cpu cores".as_ptr(), 9) == 0 {
-                    let sep = strchr(buff.as_mut_ptr(), b':' as core::ffi::c_int);
-                    if sep.is_null() || *sep == 0 {
-                        // formatting was broken?
-                        break 'failed;
-                    }
-
-                    cpu_cores = atoi(sep.offset(1));
-                }
-            } else if ferror(cpuinfo) != 0 {
-                // fall back on the sysconf value
-                break 'failed;
-            }
-        }
-        if siblings != 0 && cpu_cores != 0 && siblings > cpu_cores {
-            ratio = siblings / cpu_cores;
-        }
-
-        if ratio != 0 && numCores > ratio && !logical {
-            numCores /= ratio;
-        }
-    }
-
-    fclose(cpuinfo);
-    numCores
+fn UTIL_countCores() -> core::ffi::c_int {
+    std::thread::available_parallelism().map_or(1, |n| {
+        core::ffi::c_int::try_from(n.get()).unwrap_or(core::ffi::c_int::MAX)
+    })
 }
-pub const BUF_SIZE: usize = 80;
-pub unsafe fn UTIL_countPhysicalCores() -> core::ffi::c_int {
-    UTIL_countCores(false)
+pub fn UTIL_countPhysicalCores() -> core::ffi::c_int {
+    UTIL_countCores()
 }
-pub unsafe fn UTIL_countLogicalCores() -> core::ffi::c_int {
-    UTIL_countCores(true)
+pub fn UTIL_countLogicalCores() -> core::ffi::c_int {
+    UTIL_countCores()
 }
