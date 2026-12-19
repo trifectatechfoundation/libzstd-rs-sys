@@ -179,403 +179,187 @@ unsafe fn exeNameMatch(
             || *exeName.add(strlen(test)) as core::ffi::c_int == '.' as i32))
         as core::ffi::c_int
 }
-unsafe fn usage(f: *mut FILE, programName: *const core::ffi::c_char) {
-    fprintf(
-        f,
-        c"Compress or decompress the INPUT file(s); reads from STDIN if INPUT is `-` or not provided.\n\n".as_ptr(),
-    );
-    fprintf(
-        f,
-        c"Usage: %s [OPTIONS...] [INPUT... | -] [-o OUTPUT]\n\n".as_ptr(),
-        programName,
-    );
-    fprintf(f, c"Options:\n".as_ptr());
-    fprintf(
-        f,
-        c"  -o OUTPUT                     Write output to a single file, OUTPUT.\n".as_ptr(),
-    );
-    fprintf(
-        f,
-        c"  -k, --keep                    Preserve INPUT file(s). [Default] \n".as_ptr(),
-    );
-    fprintf(
-        f,
-        c"  --rm                          Remove INPUT file(s) after successful (de)compression to file.\n".as_ptr(),
-    );
+unsafe fn usage(programName: *const core::ffi::c_char) -> String {
+    let mut out = String::new();
+    out.push_str("Compress or decompress the INPUT file(s); reads from STDIN if INPUT is `-` or not provided.\n\n");
+    out.push_str(&format!(
+        "Usage: {} [OPTIONS...] [INPUT... | -] [-o OUTPUT]\n\n",
+        CStr::from_ptr(programName).to_string_lossy(),
+    ));
+    out.push_str("Options:\n");
+    out.push_str("  -o OUTPUT                     Write output to a single file, OUTPUT.\n");
+    out.push_str("  -k, --keep                    Preserve INPUT file(s). [Default] \n");
+    out.push_str("  --rm                          Remove INPUT file(s) after successful (de)compression to file.\n");
     if cfg!(feature = "gzip") && exeNameMatch(programName, ZSTD_GZ.as_ptr()) != 0 {
-        fprintf(
-            f,
-            c"  -n, --no-name                 Do not store original filename when compressing.\n\n"
-                .as_ptr(),
+        out.push_str(
+            "  -n, --no-name                 Do not store original filename when compressing.\n\n",
         );
     }
-    fprintf(f, c"\n".as_ptr());
-    fprintf(
-        f,
-        c"  -#                            Desired compression level, where `#` is a number between 1 and %d;\n".as_ptr(),
+    out.push('\n');
+    out.push_str(&format!(
+        "  -#                            Desired compression level, where `#` is a number between 1 and {};\n",
         19,
-    );
-    fprintf(
-        f,
-        c"                                lower numbers provide faster compression, higher numbers yield\n".as_ptr(),
-    );
-    fprintf(
-        f,
-        c"                                better compression ratios. [Default: %d]\n\n".as_ptr(),
+    ));
+    out.push_str("                                lower numbers provide faster compression, higher numbers yield\n");
+    out.push_str(&format!(
+        "                                better compression ratios. [Default: {}]\n\n",
         3,
-    );
-    fprintf(
-        f,
-        c"  -d, --decompress              Perform decompression.\n".as_ptr(),
-    );
-    fprintf(
-        f,
-        c"  -D DICT                       Use DICT as the dictionary for compression or decompression.\n\n".as_ptr(),
-    );
-    fprintf(
-        f,
-        c"  -f, --force                   Disable input and output checks. Allows overwriting existing files,\n".as_ptr(),
-    );
-    fprintf(
-        f,
-        c"                                receiving input from the console, printing output to STDOUT, and\n".as_ptr(),
-    );
-    fprintf(
-        f,
-        c"                                operating on links, block devices, etc. Unrecognized formats will be\n".as_ptr(),
-    );
-    fprintf(
-        f,
-        c"                                passed-through through as-is.\n\n".as_ptr(),
-    );
-    fprintf(
-        f,
-        c"  -h                            Display short usage and exit.\n".as_ptr(),
-    );
-    fprintf(
-        f,
-        c"  -H, --help                    Display full help and exit.\n".as_ptr(),
-    );
-    fprintf(
-        f,
-        c"  -V, --version                 Display the program version and exit.\n".as_ptr(),
-    );
-    fprintf(f, c"\n".as_ptr());
+    ));
+    out.push_str("  -d, --decompress              Perform decompression.\n");
+    out.push_str("  -D DICT                       Use DICT as the dictionary for compression or decompression.\n\n");
+    out.push_str("  -f, --force                   Disable input and output checks. Allows overwriting existing files,\n");
+    out.push_str("                                receiving input from the console, printing output to STDOUT, and\n");
+    out.push_str("                                operating on links, block devices, etc. Unrecognized formats will be\n");
+    out.push_str("                                passed-through through as-is.\n\n");
+    out.push_str("  -h                            Display short usage and exit.\n");
+    out.push_str("  -H, --help                    Display full help and exit.\n");
+    out.push_str("  -V, --version                 Display the program version and exit.\n");
+    out.push('\n');
+    out
 }
 unsafe fn usageAdvanced(programName: *const core::ffi::c_char) {
-    fprintf(
-        stdout,
-        c"*** %s (%i-bit) %s, by %s ***\n".as_ptr(),
-        c"Zstandard CLI".as_ptr(),
-        usize::BITS as core::ffi::c_int,
-        c"v1.5.8".as_ptr(),
-        c"Yann Collet".as_ptr(),
+    println!(
+        "*** Zstandard CLI ({}-bit) v1.5.8, by Yann Collet ***",
+        usize::BITS,
     );
-    fprintf(stdout, c"\n".as_ptr());
-    usage(stdout, programName);
-    fprintf(stdout, c"Advanced options:\n".as_ptr());
-    fprintf(
-        stdout,
-        c"  -c, --stdout                  Write to STDOUT (even if it is a console) and keep the INPUT file(s).\n\n".as_ptr(),
+    println!();
+    print!("{}", usage(programName));
+    println!("Advanced options:");
+    println!("  -c, --stdout                  Write to STDOUT (even if it is a console) and keep the INPUT file(s).\n");
+    println!("  -v, --verbose                 Enable verbose output; pass multiple times to increase verbosity.");
+    println!("  -q, --quiet                   Suppress warnings; pass twice to suppress errors.");
+    println!("  --trace LOG                   Log tracing information to LOG.");
+    println!();
+    println!("  --[no-]progress               Forcibly show/hide the progress counter. NOTE: Any (de)compressed");
+    println!(
+        "                                output to terminal will mix with progress counter text.\n"
     );
-    fprintf(
-        stdout,
-        c"  -v, --verbose                 Enable verbose output; pass multiple times to increase verbosity.\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  -q, --quiet                   Suppress warnings; pass twice to suppress errors.\n"
-            .as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --trace LOG                   Log tracing information to LOG.\n".as_ptr(),
-    );
-    fprintf(stdout, c"\n".as_ptr());
-    fprintf(
-        stdout,
-        c"  --[no-]progress               Forcibly show/hide the progress counter. NOTE: Any (de)compressed\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"                                output to terminal will mix with progress counter text.\n\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  -r                            Operate recursively on directories.\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --filelist LIST               Read a list of files to operate on from LIST.\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --output-dir-flat DIR         Store processed files in DIR.\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --output-dir-mirror DIR       Store processed files in DIR, respecting original directory structure.\n".as_ptr(),
-    );
+    println!("  -r                            Operate recursively on directories.");
+    println!("  --filelist LIST               Read a list of files to operate on from LIST.");
+    println!("  --output-dir-flat DIR         Store processed files in DIR.");
+    println!("  --output-dir-mirror DIR       Store processed files in DIR, respecting original directory structure.");
     if AIO_supported() != 0 {
-        fprintf(
-            stdout,
-            c"  --[no-]asyncio                Use asynchronous IO. [Default: Enabled]\n".as_ptr(),
-        );
+        println!("  --[no-]asyncio                Use asynchronous IO. [Default: Enabled]");
     }
-    fprintf(stdout, c"\n".as_ptr());
-    fprintf(
-        stdout,
-        c"  --[no-]check                  Add XXH64 integrity checksums during compression. [Default: Add, Validate]\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"                                If `-d` is present, ignore/validate checksums during decompression.\n".as_ptr(),
-    );
-    fprintf(stdout, c"\n".as_ptr());
-    fprintf(
-        stdout,
-        c"  --                            Treat remaining arguments after `--` as files.\n"
-            .as_ptr(),
-    );
-    fprintf(stdout, c"\n".as_ptr());
-    fprintf(stdout, c"Advanced compression options:\n".as_ptr());
-    fprintf(
-        stdout,
-        c"  --ultra                       Enable levels beyond %i, up to %i; requires more memory.\n".as_ptr(),
+    println!();
+    println!("  --[no-]check                  Add XXH64 integrity checksums during compression. [Default: Add, Validate]");
+    println!("                                If `-d` is present, ignore/validate checksums during decompression.");
+    println!();
+    println!("  --                            Treat remaining arguments after `--` as files.");
+    println!();
+    println!("Advanced compression options:");
+    println!(
+        "  --ultra                       Enable levels beyond {}, up to {}; requires more memory.",
         19,
         ZSTD_maxCLevel(),
     );
-    fprintf(
-        stdout,
-        c"  --fast[=#]                    Use to very fast compression levels. [Default: %u]\n"
-            .as_ptr(),
+    println!(
+        "  --fast[=#]                    Use to very fast compression levels. [Default: {}]",
         1,
     );
     if cfg!(feature = "gzip") && exeNameMatch(programName, ZSTD_GZ.as_ptr()) != 0 {
-        fprintf(
-            stdout,
-            c"  --best                        Compatibility alias for `-9`.\n".as_ptr(),
-        );
+        println!("  --best                        Compatibility alias for `-9`.");
     }
-    fprintf(
-        stdout,
-        c"  --adapt                       Dynamically adapt compression level to I/O conditions.\n"
-            .as_ptr(),
+    println!(
+        "  --adapt                       Dynamically adapt compression level to I/O conditions."
     );
-    fprintf(
-        stdout,
-        c"  --long[=#]                    Enable long distance matching with window log #. [Default: %u]\n".as_ptr(),
+    println!(
+        "  --long[=#]                    Enable long distance matching with window log #. [Default: {}]",
         g_defaultMaxWindowLog,
     );
-    fprintf(
-        stdout,
-        c"  --patch-from=REF              Use REF as the reference point for Zstandard's diff engine. \n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --patch-apply                 Equivalent for `-d --patch-from` \n\n".as_ptr(),
-    );
+    println!("  --patch-from=REF              Use REF as the reference point for Zstandard's diff engine. ");
+    println!("  --patch-apply                 Equivalent for `-d --patch-from` \n");
     #[cfg(feature = "multithread")]
     {
-        fprintf(
-            stdout,
-            c"  -T#                           Spawn # compression threads. [Default: 1; pass 0 for core count.]\n".as_ptr(),
-        );
-        fprintf(
-            stdout,
-            c"  --single-thread               Share a single thread for I/O and compression (slightly different than `-T1`).\n".as_ptr(),
-        );
-        fprintf(stdout, c"  --auto-threads={physical|logical}\n".as_ptr());
-        fprintf(
-            stdout,
-            c"                                Use physical/logical cores when using `-T0`. [Default: Physical]\n\n".as_ptr(),
-        );
-        fprintf(
-            stdout,
-            c"  --jobsize=#                   Set job size to #. [Default: 0 (automatic)]\n"
-                .as_ptr(),
-        );
-        fprintf(
-            stdout,
-            c"  --rsyncable                   Compress using a rsync-friendly method (`--jobsize=#` sets unit size). \n".as_ptr(),
-        );
-        fprintf(stdout, c"\n".as_ptr());
+        println!("  -T#                           Spawn # compression threads. [Default: 1; pass 0 for core count.]");
+        println!("  --single-thread               Share a single thread for I/O and compression (slightly different than `-T1`).");
+        println!("  --auto-threads={{physical|logical}}");
+        println!("                                Use physical/logical cores when using `-T0`. [Default: Physical]\n");
+        println!("  --jobsize=#                   Set job size to #. [Default: 0 (automatic)]");
+        println!("  --rsyncable                   Compress using a rsync-friendly method (`--jobsize=#` sets unit size). ");
+        println!();
     }
-    fprintf(
-        stdout,
-        c"  --exclude-compressed          Only compress files that are not already compressed.\n\n"
-            .as_ptr(),
+    println!(
+        "  --exclude-compressed          Only compress files that are not already compressed.\n"
     );
-    fprintf(
-        stdout,
-        c"  --stream-size=#               Specify size of streaming input from STDIN.\n".as_ptr(),
+    println!("  --stream-size=#               Specify size of streaming input from STDIN.");
+    println!("  --size-hint=#                 Optimize compression parameters for streaming input of approximately size #.");
+    println!("  --target-compressed-block-size=#");
+    println!(
+        "                                Generate compressed blocks of approximately # size.\n"
     );
-    fprintf(
-        stdout,
-        c"  --size-hint=#                 Optimize compression parameters for streaming input of approximately size #.\n".as_ptr(),
-    );
-    fprintf(stdout, c"  --target-compressed-block-size=#\n".as_ptr());
-    fprintf(
-        stdout,
-        c"                                Generate compressed blocks of approximately # size.\n\n"
-            .as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --no-dictID                   Don't write `dictID` into the header (dictionary compression only).\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --[no-]compress-literals      Force (un)compressed literals.\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --[no-]row-match-finder       Explicitly enable/disable the fast, row-based matchfinder for\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"                                the 'greedy', 'lazy', and 'lazy2' strategies.\n".as_ptr(),
-    );
-    fprintf(stdout, c"\n".as_ptr());
-    fprintf(
-        stdout,
-        c"  --format=zstd                 Compress files to the `.zst` format. [Default]\n"
-            .as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --[no-]mmap-dict              Memory-map dictionary file rather than mallocing and loading all at once\n".as_ptr(),
-    );
+    println!("  --no-dictID                   Don't write `dictID` into the header (dictionary compression only).");
+    println!("  --[no-]compress-literals      Force (un)compressed literals.");
+    println!("  --[no-]row-match-finder       Explicitly enable/disable the fast, row-based matchfinder for");
+    println!("                                the 'greedy', 'lazy', and 'lazy2' strategies.");
+    println!();
+    println!("  --format=zstd                 Compress files to the `.zst` format. [Default]");
+    println!("  --[no-]mmap-dict              Memory-map dictionary file rather than mallocing and loading all at once");
     if cfg!(feature = "gzip") {
-        fprintf(
-            stdout,
-            c"  --format=gzip                 Compress files to the `.gz` format.\n".as_ptr(),
-        );
+        println!("  --format=gzip                 Compress files to the `.gz` format.");
     }
     if cfg!(feature = "lzma") {
-        fprintf(
-            stdout,
-            c"  --format=xz                   Compress files to the `.xz` format.\n".as_ptr(),
-        );
-        fprintf(
-            stdout,
-            c"  --format=lzma                 Compress files to the `.lzma` format.\n".as_ptr(),
-        );
+        println!("  --format=xz                   Compress files to the `.xz` format.");
+        println!("  --format=lzma                 Compress files to the `.lzma` format.");
     }
-    fprintf(stdout, c"\n".as_ptr());
-    fprintf(stdout, c"Advanced decompression options:\n".as_ptr());
-    fprintf(
-        stdout,
-        c"  -l                            Print information about Zstandard-compressed files.\n"
-            .as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --test                        Test compressed file integrity.\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  -M#                           Set the memory usage limit to # megabytes.\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --[no-]sparse                 Enable sparse mode. [Default: Enabled for files, disabled for STDOUT.]\n".as_ptr(),
-    );
-    let mut passThroughDefault = c"Disabled".as_ptr();
+    println!();
+    println!("Advanced decompression options:");
+    println!("  -l                            Print information about Zstandard-compressed files.");
+    println!("  --test                        Test compressed file integrity.");
+    println!("  -M#                           Set the memory usage limit to # megabytes.");
+    println!("  --[no-]sparse                 Enable sparse mode. [Default: Enabled for files, disabled for STDOUT.]");
+    let mut passThroughDefault = "Disabled";
     if exeNameMatch(programName, ZSTD_CAT.as_ptr()) != 0
         || exeNameMatch(programName, ZSTD_ZCAT.as_ptr()) != 0
         || exeNameMatch(programName, ZSTD_GZCAT.as_ptr()) != 0
     {
-        passThroughDefault = c"Enabled".as_ptr();
+        passThroughDefault = "Enabled";
     }
-    fprintf(
-        stdout,
-        c"  --[no-]pass-through           Pass through uncompressed files as-is. [Default: %s]\n"
-            .as_ptr(),
+    println!(
+        "  --[no-]pass-through           Pass through uncompressed files as-is. [Default: {}]",
         passThroughDefault,
     );
-    fprintf(stdout, c"\n".as_ptr());
-    fprintf(stdout, c"Dictionary builder:\n".as_ptr());
-    fprintf(
-        stdout,
-        c"  --train                       Create a dictionary from a training set of files.\n\n"
-            .as_ptr(),
+    println!();
+    println!("Dictionary builder:");
+    println!("  --train                       Create a dictionary from a training set of files.\n");
+    println!("  --train-cover[=k=#,d=#,steps=#,split=#,shrink[=#]]");
+    println!("                                Use the cover algorithm (with optional arguments).");
+    println!("  --train-fastcover[=k=#,d=#,f=#,steps=#,split=#,accel=#,shrink[=#]]");
+    println!(
+        "                                Use the fast cover algorithm (with optional arguments).\n"
     );
-    fprintf(
-        stdout,
-        c"  --train-cover[=k=#,d=#,steps=#,split=#,shrink[=#]]\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"                                Use the cover algorithm (with optional arguments).\n"
-            .as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --train-fastcover[=k=#,d=#,f=#,steps=#,split=#,accel=#,shrink[=#]]\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"                                Use the fast cover algorithm (with optional arguments).\n\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --train-legacy[=s=#]          Use the legacy algorithm with selectivity #. [Default: %u]\n".as_ptr(),
+    println!(
+        "  --train-legacy[=s=#]          Use the legacy algorithm with selectivity #. [Default: {}]",
         g_defaultSelectivityLevel,
     );
-    fprintf(
-        stdout,
-        c"  -o NAME                       Use NAME as dictionary name. [Default: %s]\n".as_ptr(),
-        g_defaultDictName,
+    println!(
+        "  -o NAME                       Use NAME as dictionary name. [Default: {}]",
+        CStr::from_ptr(g_defaultDictName).to_string_lossy(),
     );
-    fprintf(
-        stdout,
-        c"  --maxdict=#                   Limit dictionary to specified size #. [Default: %u]\n"
-            .as_ptr(),
+    println!(
+        "  --maxdict=#                   Limit dictionary to specified size #. [Default: {}]",
         g_defaultMaxDictSize,
     );
-    fprintf(
-        stdout,
-        c"  --dictID=#                    Force dictionary ID to #. [Default: Random]\n".as_ptr(),
-    );
-    fprintf(stdout, c"\n".as_ptr());
-    fprintf(stdout, c"Benchmark options:\n".as_ptr());
-    fprintf(
-        stdout,
-        c"  -b#                           Perform benchmarking with compression level #. [Default: %d]\n".as_ptr(),
+    println!("  --dictID=#                    Force dictionary ID to #. [Default: Random]");
+    println!();
+    println!("Benchmark options:");
+    println!(
+        "  -b#                           Perform benchmarking with compression level #. [Default: {}]",
         3,
     );
-    fprintf(
-        stdout,
-        c"  -e#                           Test all compression levels up to #; starting level is `-b#`. [Default: 1]\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  -i#                           Set the minimum evaluation to time # seconds. [Default: 3]\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --split=#                     Split input into independent chunks of size #. [Default: No chunking]\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  -S                            Output one benchmark result per input file. [Default: Consolidated result]\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  -D dictionary                 Benchmark using dictionary \n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --priority=rt                 Set process priority to real-time.\n".as_ptr(),
-    );
+    println!("  -e#                           Test all compression levels up to #; starting level is `-b#`. [Default: 1]");
+    println!("  -i#                           Set the minimum evaluation to time # seconds. [Default: 3]");
+    println!("  --split=#                     Split input into independent chunks of size #. [Default: No chunking]");
+    println!("  -S                            Output one benchmark result per input file. [Default: Consolidated result]");
+    println!("  -D dictionary                 Benchmark using dictionary ");
+    println!("  --priority=rt                 Set process priority to real-time.");
 }
 unsafe fn badUsage(programName: *const core::ffi::c_char, parameter: *const core::ffi::c_char) {
     if g_displayLevel >= 1 {
         fprintf(stderr, c"Incorrect parameter: %s \n".as_ptr(), parameter);
     }
     if g_displayLevel >= 2 {
-        usage(stderr, programName);
+        eprint!("{}", usage(programName));
     }
 }
 unsafe fn waitEnter() {
@@ -1073,48 +857,48 @@ unsafe fn setMaxCompression(params: *mut ZSTD_compressionParameters) {
 }
 unsafe fn printVersion() {
     if g_displayLevel < DISPLAY_LEVEL_DEFAULT {
-        fprintf(stdout, c"%s\n".as_ptr(), c"1.5.8".as_ptr());
+        println!("1.5.8");
         return;
     }
-    fprintf(
-        stdout,
-        c"*** %s (%i-bit) %s, by %s ***\n".as_ptr(),
-        c"Zstandard CLI".as_ptr(),
-        usize::BITS as core::ffi::c_int,
-        c"v1.5.8".as_ptr(),
-        c"Yann Collet".as_ptr(),
+    println!(
+        "*** Zstandard CLI ({}-bit) v1.5.8, by Yann Collet ***",
+        usize::BITS,
     );
     if g_displayLevel >= 3 {
-        fprintf(stdout, c"*** supports: zstd".as_ptr());
-        fprintf(stdout, c", zstd legacy v0.%d+".as_ptr(), 5);
+        print!("*** supports: zstd");
+        print!(", zstd legacy v0.{}+", 5);
         if cfg!(feature = "gzip") {
-            fprintf(stdout, c", gzip".as_ptr());
+            print!(", gzip");
         }
         if cfg!(feature = "lzma") {
-            fprintf(stdout, c", lzma, xz ".as_ptr());
+            print!(", lzma, xz ");
         }
-        fprintf(stdout, c"\n".as_ptr());
+        println!();
         if g_displayLevel >= 4 {
-            fprintf(stdout, c"zlib version %s\n".as_ptr(), FIO_zlibVersion());
-            fprintf(stdout, c"lz4 version %s\n".as_ptr(), FIO_lz4Version());
-            fprintf(stdout, c"lzma version %s\n".as_ptr(), FIO_lzmaVersion());
-            fprintf(
-                stdout,
+            println!(
+                "zlib version {}",
+                CStr::from_ptr(FIO_zlibVersion()).to_string_lossy()
+            );
+            println!(
+                "lz4 version {}",
+                CStr::from_ptr(FIO_lz4Version()).to_string_lossy()
+            );
+            println!(
+                "lzma version {}",
+                CStr::from_ptr(FIO_lzmaVersion()).to_string_lossy()
+            );
+            println!(
+                "{}",
                 cfg_select! {
-                    feature = "multithread" => c"supports Multithreading \n",
-                    _ => c"single-thread operations only \n",
+                    feature = "multithread" => "supports Multithreading ",
+                    _ => "single-thread operations only ",
                 }
-                .as_ptr(),
             );
-            fprintf(stdout, c"_POSIX_C_SOURCE defined: %ldL\n".as_ptr(), 200809);
-            fprintf(stdout, c"_POSIX_VERSION defined: %ldL \n".as_ptr(), 200809);
-            fprintf(
-                stdout,
-                c"PLATFORM_POSIX_VERSION defined: %ldL\n".as_ptr(),
-                200809,
-            );
+            println!("_POSIX_C_SOURCE defined: {}L", 200809);
+            println!("_POSIX_VERSION defined: {}L ", 200809);
+            println!("PLATFORM_POSIX_VERSION defined: {}L", 200809);
             if ZSTD_isDeterministicBuild() == 0 {
-                fprintf(stdout, c"non-deterministic build\n".as_ptr());
+                println!("non-deterministic build");
             }
         }
     }
@@ -1972,7 +1756,7 @@ unsafe fn main_0(
                                         break 'end;
                                     }
                                     104 => {
-                                        usage(stdout, programName);
+                                        print!("{}", usage(programName));
                                         operationResult = 0;
                                         break 'end;
                                     }

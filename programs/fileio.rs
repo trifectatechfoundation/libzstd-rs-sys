@@ -6517,96 +6517,83 @@ unsafe fn displayInfo(
             / (*info).compressedSize as core::ffi::c_double
     };
     let checkString = if (*info).usesCheck != 0 {
-        c"XXH64".as_ptr()
+        "XXH64"
     } else {
-        c"None".as_ptr()
+        "None"
     };
+    let inFileName = CStr::from_ptr(inFileName).to_string_lossy();
     if displayLevel <= 2 {
         if (*info).decompUnavailable == 0 {
-            fprintf(
-                stdout,
-                c"%6d  %5d  %6.*f%4s  %8.*f%4s  %5.3f  %5s  %s\n".as_ptr(),
+            println!(
+                "{:6}  {:5}  {:6.*}{:>4}  {:8.*}{:>4}  {:5.3}  {:>5}  {}",
                 (*info).numSkippableFrames + (*info).numActualFrames,
                 (*info).numSkippableFrames,
-                compressed_hrs.precision,
+                compressed_hrs.precision as usize,
                 compressed_hrs.value,
-                compressed_hrs.suffix,
-                decompressed_hrs.precision,
+                CStr::from_ptr(compressed_hrs.suffix).to_string_lossy(),
+                decompressed_hrs.precision as usize,
                 decompressed_hrs.value,
-                decompressed_hrs.suffix,
+                CStr::from_ptr(decompressed_hrs.suffix).to_string_lossy(),
                 ratio,
                 checkString,
                 inFileName,
             );
         } else {
-            fprintf(
-                stdout,
-                c"%6d  %5d  %6.*f%4s                       %5s  %s\n".as_ptr(),
+            println!(
+                "{:6}  {:5}  {:6.*}{:>4}                       {:>5}  {}",
                 (*info).numSkippableFrames + (*info).numActualFrames,
                 (*info).numSkippableFrames,
-                compressed_hrs.precision,
+                compressed_hrs.precision as usize,
                 compressed_hrs.value,
-                compressed_hrs.suffix,
+                CStr::from_ptr(compressed_hrs.suffix).to_string_lossy(),
                 checkString,
                 inFileName,
             );
         }
     } else {
-        fprintf(stdout, c"%s \n".as_ptr(), inFileName);
-        fprintf(
-            stdout,
-            c"# Zstandard Frames: %d\n".as_ptr(),
-            (*info).numActualFrames,
-        );
+        println!("{} ", inFileName);
+        println!("# Zstandard Frames: {}", (*info).numActualFrames);
         if (*info).numSkippableFrames != 0 {
-            fprintf(
-                stdout,
-                c"# Skippable Frames: %d\n".as_ptr(),
-                (*info).numSkippableFrames,
-            );
+            println!("# Skippable Frames: {}", (*info).numSkippableFrames);
         }
-        fprintf(stdout, c"DictID: %u\n".as_ptr(), (*info).dictID);
-        fprintf(
-            stdout,
-            c"Window Size: %.*f%s (%llu B)\n".as_ptr(),
-            window_hrs.precision,
+        println!("DictID: {}", (*info).dictID);
+        println!(
+            "Window Size: {:.*}{} ({} B)",
+            window_hrs.precision as usize,
             window_hrs.value,
-            window_hrs.suffix,
-            (*info).windowSize as core::ffi::c_ulonglong,
+            CStr::from_ptr(window_hrs.suffix).to_string_lossy(),
+            (*info).windowSize,
         );
-        fprintf(
-            stdout,
-            c"Compressed Size: %.*f%s (%llu B)\n".as_ptr(),
-            compressed_hrs.precision,
+        println!(
+            "Compressed Size: {:.*}{} ({} B)",
+            compressed_hrs.precision as usize,
             compressed_hrs.value,
-            compressed_hrs.suffix,
-            (*info).compressedSize as core::ffi::c_ulonglong,
+            CStr::from_ptr(compressed_hrs.suffix).to_string_lossy(),
+            (*info).compressedSize,
         );
         if (*info).decompUnavailable == 0 {
-            fprintf(
-                stdout,
-                c"Decompressed Size: %.*f%s (%llu B)\n".as_ptr(),
-                decompressed_hrs.precision,
+            println!(
+                "Decompressed Size: {:.*}{} ({} B)",
+                decompressed_hrs.precision as usize,
                 decompressed_hrs.value,
-                decompressed_hrs.suffix,
-                (*info).decompressedSize as core::ffi::c_ulonglong,
+                CStr::from_ptr(decompressed_hrs.suffix).to_string_lossy(),
+                (*info).decompressedSize,
             );
-            fprintf(stdout, c"Ratio: %.4f\n".as_ptr(), ratio);
+            println!("Ratio: {:.4}", ratio);
         }
         if (*info).usesCheck != 0 && (*info).numActualFrames == 1 {
-            fprintf(
-                stdout,
-                c"Check: %s %02x%02x%02x%02x\n".as_ptr(),
+            println!(
+                "Check: {} {:02x}{:02x}{:02x}{:02x}",
                 checkString,
-                *((*info).checksum).as_ptr().offset(3) as core::ffi::c_int,
-                *((*info).checksum).as_ptr().offset(2) as core::ffi::c_int,
-                *((*info).checksum).as_ptr().offset(1) as core::ffi::c_int,
-                *((*info).checksum).as_ptr().offset(0) as core::ffi::c_int,
+                (*info).checksum[3],
+                (*info).checksum[2],
+                (*info).checksum[1],
+                (*info).checksum[0],
             );
         } else {
-            fprintf(stdout, c"Check: %s\n".as_ptr(), checkString);
+            println!("Check: {}", checkString);
         }
-        fprintf(stdout, c"\n".as_ptr());
+        println!();
     }
 }
 unsafe fn FIO_addFInfo(fi1: fileInfo_t, fi2: fileInfo_t) -> fileInfo_t {
@@ -6668,26 +6655,28 @@ unsafe fn FIO_listFile(
             );
         }
         2 => {
-            fprintf(
-                stdout,
-                c"File \"%s\" not compressed by zstd \n".as_ptr(),
-                inFileName,
+            println!(
+                "File \"{}\" not compressed by zstd ",
+                CStr::from_ptr(inFileName).to_string_lossy(),
             );
             if displayLevel > 2 {
-                fprintf(stdout, c"\n".as_ptr());
+                println!();
             }
             return 1;
         }
         3 => {
             if displayLevel > 2 {
-                fprintf(stdout, c"\n".as_ptr());
+                println!();
             }
             return 1;
         }
         4 => {
-            fprintf(stdout, c"File \"%s\" is truncated \n".as_ptr(), inFileName);
+            println!(
+                "File \"{}\" is truncated ",
+                CStr::from_ptr(inFileName).to_string_lossy(),
+            );
             if displayLevel > 2 {
-                fprintf(stdout, c"\n".as_ptr());
+                println!();
             }
             return 1;
         }
@@ -6733,10 +6722,7 @@ pub unsafe fn FIO_listMultipleFiles(
         return 1;
     }
     if displayLevel <= 2 {
-        fprintf(
-            stdout,
-            c"Frames  Skips  Compressed  Uncompressed  Ratio  Check  Filename\n".as_ptr(),
-        );
+        println!("Frames  Skips  Compressed  Uncompressed  Ratio  Check  Filename");
     }
     let mut error = 0;
     let mut total = fileInfo_t {
@@ -6776,39 +6762,30 @@ pub unsafe fn FIO_listMultipleFiles(
             total.decompressedSize as core::ffi::c_double
                 / total.compressedSize as core::ffi::c_double
         };
-        let checkString = if total.usesCheck != 0 {
-            c"XXH64".as_ptr()
-        } else {
-            c"".as_ptr()
-        };
-        fprintf(
-            stdout,
-            c"----------------------------------------------------------------- \n".as_ptr(),
-        );
+        let checkString = if total.usesCheck != 0 { "XXH64" } else { "" };
+        println!("----------------------------------------------------------------- ");
         if total.decompUnavailable != 0 {
-            fprintf(
-                stdout,
-                c"%6d  %5d  %6.*f%4s                       %5s  %u files\n".as_ptr(),
+            println!(
+                "{:6}  {:5}  {:6.*}{:>4}                       {:>5}  {} files",
                 total.numSkippableFrames + total.numActualFrames,
                 total.numSkippableFrames,
-                compressed_hrs.precision,
+                compressed_hrs.precision as usize,
                 compressed_hrs.value,
-                compressed_hrs.suffix,
+                CStr::from_ptr(compressed_hrs.suffix).to_string_lossy(),
                 checkString,
                 total.nbFiles,
             );
         } else {
-            fprintf(
-                stdout,
-                c"%6d  %5d  %6.*f%4s  %8.*f%4s  %5.3f  %5s  %u files\n".as_ptr(),
+            println!(
+                "{:6}  {:5}  {:6.*}{:>4}  {:8.*}{:>4}  {:5.3}  {:>5}  {} files",
                 total.numSkippableFrames + total.numActualFrames,
                 total.numSkippableFrames,
-                compressed_hrs.precision,
+                compressed_hrs.precision as usize,
                 compressed_hrs.value,
-                compressed_hrs.suffix,
-                decompressed_hrs.precision,
+                CStr::from_ptr(compressed_hrs.suffix).to_string_lossy(),
+                decompressed_hrs.precision as usize,
                 decompressed_hrs.value,
-                decompressed_hrs.suffix,
+                CStr::from_ptr(decompressed_hrs.suffix).to_string_lossy(),
                 ratio,
                 checkString,
                 total.nbFiles,
