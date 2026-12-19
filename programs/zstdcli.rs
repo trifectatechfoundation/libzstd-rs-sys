@@ -1038,6 +1038,9 @@ unsafe fn init_cLevel() -> core::ffi::c_int {
     }
     ZSTDCLI_CLEVEL_DEFAULT
 }
+fn default_nbWorkers() -> core::ffi::c_uint {
+    (UTIL_countLogicalCores() / 4).clamp(1, 4) as core::ffi::c_uint
+}
 unsafe fn init_nbWorkers() -> core::ffi::c_uint {
     if !cfg!(feature = "multithread") {
         return 1;
@@ -1051,18 +1054,7 @@ unsafe fn init_nbWorkers() -> core::ffi::c_uint {
                 if g_displayLevel >= 2 {
                     eprintln!("Ignore environment variable setting ZSTD_NBTHREADS={}: numeric value too large ", CStr::from_ptr(env).to_string_lossy());
                 }
-                return (if 1
-                    > (if (4) < UTIL_countLogicalCores() / 4 {
-                        4
-                    } else {
-                        UTIL_countLogicalCores() / 4
-                    }) {
-                    1
-                } else if (4) < UTIL_countLogicalCores() / 4 {
-                    4
-                } else {
-                    UTIL_countLogicalCores() / 4
-                }) as core::ffi::c_uint;
+                return default_nbWorkers();
             } else if *ptr as core::ffi::c_int == 0 {
                 return nbThreads;
             }
@@ -1071,19 +1063,7 @@ unsafe fn init_nbWorkers() -> core::ffi::c_uint {
             eprintln!("Ignore environment variable setting ZSTD_NBTHREADS={}: not a valid unsigned value ", CStr::from_ptr(env).to_string_lossy());
         }
     }
-    (if 1
-        > (if (4) < UTIL_countLogicalCores() / 4 {
-            4
-        } else {
-            UTIL_countLogicalCores() / 4
-        })
-    {
-        1
-    } else if (4) < UTIL_countLogicalCores() / 4 {
-        4
-    } else {
-        UTIL_countLogicalCores() / 4
-    }) as core::ffi::c_uint
+    default_nbWorkers()
 }
 pub const MINCLEVEL: core::ffi::c_int = ZSTD_minCLevel();
 pub const MAXCLEVEL: core::ffi::c_int = ZSTD_maxCLevel();
