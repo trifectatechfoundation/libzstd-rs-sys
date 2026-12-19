@@ -202,7 +202,7 @@ unsafe fn usage(f: *mut FILE, programName: *const core::ffi::c_char) {
         f,
         c"  --rm                          Remove INPUT file(s) after successful (de)compression to file.\n".as_ptr(),
     );
-    if exeNameMatch(programName, ZSTD_GZ.as_ptr()) != 0 {
+    if cfg!(feature = "gzip") && exeNameMatch(programName, ZSTD_GZ.as_ptr()) != 0 {
         fprintf(
             f,
             c"  -n, --no-name                 Do not store original filename when compressing.\n\n"
@@ -351,7 +351,7 @@ unsafe fn usageAdvanced(programName: *const core::ffi::c_char) {
             .as_ptr(),
         1,
     );
-    if exeNameMatch(programName, ZSTD_GZ.as_ptr()) != 0 {
+    if cfg!(feature = "gzip") && exeNameMatch(programName, ZSTD_GZ.as_ptr()) != 0 {
         fprintf(
             stdout,
             c"  --best                        Compatibility alias for `-9`.\n".as_ptr(),
@@ -446,18 +446,22 @@ unsafe fn usageAdvanced(programName: *const core::ffi::c_char) {
         stdout,
         c"  --[no-]mmap-dict              Memory-map dictionary file rather than mallocing and loading all at once\n".as_ptr(),
     );
-    fprintf(
-        stdout,
-        c"  --format=gzip                 Compress files to the `.gz` format.\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --format=xz                   Compress files to the `.xz` format.\n".as_ptr(),
-    );
-    fprintf(
-        stdout,
-        c"  --format=lzma                 Compress files to the `.lzma` format.\n".as_ptr(),
-    );
+    if cfg!(feature = "gzip") {
+        fprintf(
+            stdout,
+            c"  --format=gzip                 Compress files to the `.gz` format.\n".as_ptr(),
+        );
+    }
+    if cfg!(feature = "lzma") {
+        fprintf(
+            stdout,
+            c"  --format=xz                   Compress files to the `.xz` format.\n".as_ptr(),
+        );
+        fprintf(
+            stdout,
+            c"  --format=lzma                 Compress files to the `.lzma` format.\n".as_ptr(),
+        );
+    }
     fprintf(stdout, c"\n".as_ptr());
     fprintf(stdout, c"Advanced decompression options:\n".as_ptr());
     fprintf(
@@ -1083,8 +1087,12 @@ unsafe fn printVersion() {
     if g_displayLevel >= 3 {
         fprintf(stdout, c"*** supports: zstd".as_ptr());
         fprintf(stdout, c", zstd legacy v0.%d+".as_ptr(), 5);
-        fprintf(stdout, c", gzip".as_ptr());
-        fprintf(stdout, c", lzma, xz ".as_ptr());
+        if cfg!(feature = "gzip") {
+            fprintf(stdout, c", gzip".as_ptr());
+        }
+        if cfg!(feature = "lzma") {
+            fprintf(stdout, c", lzma, xz ".as_ptr());
+        }
         fprintf(stdout, c"\n".as_ptr());
         if g_displayLevel >= 4 {
             fprintf(stdout, c"zlib version %s\n".as_ptr(), FIO_zlibVersion());
@@ -1672,11 +1680,15 @@ unsafe fn main_0(
                             mmapDict = ParamSwitch::Enable;
                         } else if strcmp(argument, c"--no-mmap-dict".as_ptr()) == 0 {
                             mmapDict = ParamSwitch::Disable;
-                        } else if strcmp(argument, c"--format=gzip".as_ptr()) == 0 {
+                        } else if cfg!(feature = "gzip")
+                            && strcmp(argument, c"--format=gzip".as_ptr()) == 0
+                        {
                             suffix = GZ_EXTENSION.as_ptr();
                             cType = FIO_gzipCompression;
                         } else {
-                            if exeNameMatch(programName, ZSTD_GZ.as_ptr()) != 0 {
+                            if cfg!(feature = "gzip")
+                                && exeNameMatch(programName, ZSTD_GZ.as_ptr()) != 0
+                            {
                                 if strcmp(argument, c"--best".as_ptr()) == 0 {
                                     cLevel = 9;
                                     dictCLevel = cLevel;
@@ -1685,10 +1697,14 @@ unsafe fn main_0(
                                     continue;
                                 }
                             }
-                            if strcmp(argument, c"--format=lzma".as_ptr()) == 0 {
+                            if cfg!(feature = "lzma")
+                                && strcmp(argument, c"--format=lzma".as_ptr()) == 0
+                            {
                                 suffix = LZMA_EXTENSION.as_ptr();
                                 cType = FIO_lzmaCompression;
-                            } else if strcmp(argument, c"--format=xz".as_ptr()) == 0 {
+                            } else if cfg!(feature = "lzma")
+                                && strcmp(argument, c"--format=xz".as_ptr()) == 0
+                            {
                                 suffix = XZ_EXTENSION.as_ptr();
                                 cType = FIO_xzCompression;
                             } else if strcmp(argument, c"--rsyncable".as_ptr()) == 0 {

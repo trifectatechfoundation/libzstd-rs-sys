@@ -21,4 +21,6 @@ pub mod util;
 pub mod zstdcli;
 pub mod zstdcli_trace;
 
-fn main() {}
+fn main() {
+    zstdcli::main()
+}
