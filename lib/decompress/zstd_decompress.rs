@@ -804,7 +804,7 @@ pub unsafe extern "C" fn ZSTD_isFrame(
 }
 
 fn is_frame(src: &[u8]) -> bool {
-    let [a, b, c, d] = *src else {
+    let [a, b, c, d, ..] = *src else {
         return false;
     };
 
