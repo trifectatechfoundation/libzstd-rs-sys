@@ -47,13 +47,12 @@ use crate::fileio_asyncio::{
 };
 use crate::timefn::{PTime, UTIL_clockSpanMicro, UTIL_clockSpanNano, UTIL_getTime, UTIL_time_t};
 use crate::util::{
-    FileNamesTable, Stat, UTIL_HumanReadableSize_t, UTIL_compareStr,
-    UTIL_createMirroredDestDirName, UTIL_getFileSize, UTIL_getFileSizeStat, UTIL_isBlockDevStat,
-    UTIL_isCompressedFile, UTIL_isConsole, UTIL_isDirectory, UTIL_isDirectoryStat, UTIL_isFIFOStat,
-    UTIL_isFdRegularFile, UTIL_isFileDescriptorPipe, UTIL_isRegularFile, UTIL_isRegularFileStat,
-    UTIL_isSameFile, UTIL_isSameFileStat, UTIL_makeHumanReadableSize,
-    UTIL_mirrorSourceFilesDirectories, UTIL_requireUserConfirmation, UTIL_setFDStat, UTIL_stat,
-    UTIL_utime,
+    FileNamesTable, Stat, UTIL_HumanReadableSize_t, UTIL_createMirroredDestDirName,
+    UTIL_getFileSize, UTIL_getFileSizeStat, UTIL_isBlockDevStat, UTIL_isCompressedFile,
+    UTIL_isConsole, UTIL_isDirectory, UTIL_isDirectoryStat, UTIL_isFIFOStat, UTIL_isFdRegularFile,
+    UTIL_isFileDescriptorPipe, UTIL_isRegularFile, UTIL_isRegularFileStat, UTIL_isSameFile,
+    UTIL_isSameFileStat, UTIL_makeHumanReadableSize, UTIL_mirrorSourceFilesDirectories,
+    UTIL_requireUserConfirmation, UTIL_setFDStat, UTIL_stat, UTIL_utime,
 };
 
 #[cfg(feature = "lzma")]
@@ -70,12 +69,6 @@ extern "C" {
         __modes: core::ffi::c_int,
         __n: usize,
     ) -> core::ffi::c_int;
-    fn qsort(
-        __base: *mut core::ffi::c_void,
-        __nmemb: usize,
-        __size: usize,
-        __compar: __compar_fn_t,
-    );
 }
 #[cfg(feature = "gzip")]
 extern "C" {
@@ -112,9 +105,6 @@ extern "C" {
     fn lzma_stream_decoder(strm: *mut lzma_stream, memlimit: u64, flags: u32) -> lzma_ret;
     fn lzma_alone_decoder(strm: *mut lzma_stream, memlimit: u64) -> lzma_ret;
 }
-type __compar_fn_t = Option<
-    unsafe extern "C" fn(*const core::ffi::c_void, *const core::ffi::c_void) -> core::ffi::c_int,
->;
 pub type ZSTD_EndDirective = core::ffi::c_uint;
 pub const ZSTD_e_end: ZSTD_EndDirective = 2;
 pub const ZSTD_e_flush: ZSTD_EndDirective = 1;
@@ -1206,57 +1196,26 @@ pub unsafe fn FIO_checkFilenameCollisions(
     filenameTable: *mut *const core::ffi::c_char,
     nbFiles: core::ffi::c_uint,
 ) -> core::ffi::c_int {
-    let mut filenameTableSorted = core::ptr::null_mut::<*const core::ffi::c_char>();
-    let mut prevElem = core::ptr::null::<core::ffi::c_char>();
-    let mut filename = core::ptr::null::<core::ffi::c_char>();
-    let mut u: core::ffi::c_uint = 0;
-    filenameTableSorted = malloc(size_of::<*mut core::ffi::c_char>().wrapping_mul(nbFiles as usize))
-        as *mut *const core::ffi::c_char;
-    if filenameTableSorted.is_null() {
-        if g_display_prefs.displayLevel >= 1 {
-            eprintln!("Allocation error during filename collision checking ");
-        }
-        return 1;
-    }
-    u = 0;
-    while u < nbFiles {
-        filename = strrchr(*filenameTable.offset(u as isize), PATH_SEP);
-        if filename.is_null() {
-            let fresh0 = &mut (*filenameTableSorted.offset(u as isize));
-            *fresh0 = *filenameTable.offset(u as isize);
-        } else {
-            let fresh1 = &mut (*filenameTableSorted.offset(u as isize));
-            *fresh1 = filename.offset(1);
-        }
-        u = u.wrapping_add(1);
-    }
-    qsort(
-        filenameTableSorted as *mut core::ffi::c_void,
-        nbFiles as usize,
-        size_of::<*mut core::ffi::c_char>(),
-        Some(
-            UTIL_compareStr
-                as unsafe extern "C" fn(
-                    *const core::ffi::c_void,
-                    *const core::ffi::c_void,
-                ) -> core::ffi::c_int,
-        ),
-    );
-    prevElem = *filenameTableSorted.offset(0);
-    u = 1;
-    while u < nbFiles {
-        if strcmp(prevElem, *filenameTableSorted.offset(u as isize)) == 0
-            && g_display_prefs.displayLevel >= 2
-        {
+    let mut filenameTableSorted: Vec<&CStr> = (0..nbFiles as usize)
+        .map(|u| {
+            let path = *filenameTable.add(u);
+            let filename = strrchr(path, PATH_SEP);
+            CStr::from_ptr(if filename.is_null() {
+                path
+            } else {
+                filename.add(1)
+            })
+        })
+        .collect();
+    filenameTableSorted.sort_unstable();
+    for pair in filenameTableSorted.windows(2) {
+        if pair[0] == pair[1] && g_display_prefs.displayLevel >= 2 {
             eprintln!(
                 "WARNING: Two files have same filename: {}",
-                CStr::from_ptr(prevElem).to_string_lossy()
+                pair[0].to_string_lossy()
             );
         }
-        prevElem = *filenameTableSorted.offset(u as isize);
-        u = u.wrapping_add(1);
     }
-    free(filenameTableSorted as *mut core::ffi::c_void);
     0
 }
 unsafe fn extractFilename(
