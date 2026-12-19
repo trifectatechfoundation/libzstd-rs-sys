@@ -1,5 +1,5 @@
 use std::ffi::CStr;
-use std::io;
+use std::io::{self, IsTerminal};
 
 #[cfg(target_os = "linux")]
 use libc::__errno_location;
@@ -7,15 +7,12 @@ use libc::__errno_location;
 use libc::__error as __errno_location;
 use libc::{
     calloc, chmod, chown, closedir, dirent, exit, fchmod, fchown, fclose, feof, ferror, fgets,
-    fileno, fopen, fread, free, getchar, isatty, malloc, memcpy, mkdir, mode_t, opendir, readdir,
-    realloc, strchr, strcmp, strdup, strlen, strncmp, strrchr, strstr, strtol, sysconf, timespec,
+    fopen, fread, free, getchar, malloc, memcpy, mkdir, mode_t, opendir, readdir, realloc, strchr,
+    strcmp, strdup, strlen, strncmp, strrchr, strstr, strtol, sysconf, timespec,
     _SC_NPROCESSORS_ONLN, DIR, FILE,
 };
 
 extern "C" {
-    static mut stdin: *mut FILE;
-    static mut stdout: *mut FILE;
-    static mut stderr: *mut FILE;
     fn stat(__file: *const core::ffi::c_char, __buf: *mut Stat) -> core::ffi::c_int;
     fn fstat(__fd: core::ffi::c_int, __buf: *mut Stat) -> core::ffi::c_int;
     fn lstat(__file: *const core::ffi::c_char, __buf: *mut Stat) -> core::ffi::c_int;
@@ -849,21 +846,33 @@ pub unsafe fn UTIL_isLink(infilename: *const core::ffi::c_char) -> core::ffi::c_
 static mut g_fakeStdinIsConsole: core::ffi::c_int = 0;
 static mut g_fakeStderrIsConsole: core::ffi::c_int = 0;
 static mut g_fakeStdoutIsConsole: core::ffi::c_int = 0;
-pub unsafe fn UTIL_isConsole(file: *mut FILE) -> core::ffi::c_int {
+#[derive(Copy, Clone)]
+pub enum StdStream {
+    Stdin = 0,
+    Stdout = 1,
+    Stderr = 2,
+}
+pub unsafe fn UTIL_isConsole(stream: StdStream) -> core::ffi::c_int {
     let mut ret: core::ffi::c_int = 0;
     if g_traceFileStat != 0 {
         eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
-        eprint!("UTIL_isConsole({})", fileno(file));
+        eprint!("UTIL_isConsole({})", stream as core::ffi::c_int);
         eprintln!();
         g_traceDepth += 1;
     }
-    if (file == stdin && g_fakeStdinIsConsole != 0)
-        || (file == stderr && g_fakeStderrIsConsole != 0)
-        || (file == stdout && g_fakeStdoutIsConsole != 0)
-    {
+    let fake = match stream {
+        StdStream::Stdin => g_fakeStdinIsConsole,
+        StdStream::Stdout => g_fakeStdoutIsConsole,
+        StdStream::Stderr => g_fakeStderrIsConsole,
+    };
+    if fake != 0 {
         ret = 1;
     } else {
-        ret = isatty(fileno(file));
+        ret = core::ffi::c_int::from(match stream {
+            StdStream::Stdin => io::stdin().is_terminal(),
+            StdStream::Stdout => io::stdout().is_terminal(),
+            StdStream::Stderr => io::stderr().is_terminal(),
+        });
     }
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;

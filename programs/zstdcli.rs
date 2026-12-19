@@ -1,7 +1,7 @@
 use core::ptr;
 use std::ffi::CStr;
 
-use libc::{exit, getchar, getenv, strcmp, strlen, strncmp, strrchr, FILE};
+use libc::{exit, getchar, getenv, strcmp, strlen, strncmp, strrchr};
 use libzstd_rs_sys::lib::common::zstd_common::{ZSTD_isDeterministicBuild, ZSTD_versionString};
 use libzstd_rs_sys::lib::compress::zstd_compress::{
     ZSTD_cParam_getBounds, ZSTD_getCParams, ZSTD_maxCLevel, ZSTD_minCLevel,
@@ -35,18 +35,13 @@ use crate::fileio::{
 };
 use crate::fileio_asyncio::AIO_supported;
 use crate::util::{
-    g_utilDisplayLevel, UTIL_allocateFileNamesTable, UTIL_countLogicalCores,
+    g_utilDisplayLevel, StdStream, UTIL_allocateFileNamesTable, UTIL_countLogicalCores,
     UTIL_countPhysicalCores, UTIL_createFileNamesTable_fromFileList, UTIL_expandFNT,
     UTIL_fakeStderrIsConsole, UTIL_fakeStdinIsConsole, UTIL_fakeStdoutIsConsole,
     UTIL_freeFileNamesTable, UTIL_getFileSize, UTIL_isConsole, UTIL_isFIFO, UTIL_isLink,
     UTIL_mergeFileNamesTable, UTIL_refFilename, UTIL_searchFileNamesTable, UTIL_traceFileStat,
 };
 use crate::zstdcli_trace::{TRACE_enable, TRACE_finish};
-extern "C" {
-    static mut stdin: *mut FILE;
-    static mut stdout: *mut FILE;
-    static mut stderr: *mut FILE;
-}
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct FileNamesTable {
@@ -2109,14 +2104,14 @@ unsafe fn main_0(
             }
             if forceStdin == 0
                 && UTIL_searchFileNamesTable(filenames, stdinmark.as_ptr()) != -(1)
-                && UTIL_isConsole(stdin) != 0
+                && UTIL_isConsole(StdStream::Stdin) != 0
             {
                 if g_displayLevel >= 1 {
                     eprintln!("stdin is a console, aborting");
                 }
                 operationResult = 1;
             } else if (outFileName.is_null() || strcmp(outFileName, stdoutmark.as_ptr()) == 0)
-                && UTIL_isConsole(stdout) != 0
+                && UTIL_isConsole(StdStream::Stdout) != 0
                 && UTIL_searchFileNamesTable(filenames, stdinmark.as_ptr()) != -(1)
                 && forceStdout == 0
                 && operation != zom_decompress
@@ -2166,7 +2161,7 @@ unsafe fn main_0(
                     if hasStdout != 0 && g_displayLevel == 2 {
                         g_displayLevel = 1;
                     }
-                    if UTIL_isConsole(stderr) == 0 && progress != FIO_ps_always {
+                    if UTIL_isConsole(StdStream::Stderr) == 0 && progress != FIO_ps_always {
                         progress = FIO_ps_never;
                     }
                     FIO_setProgressSetting(progress);

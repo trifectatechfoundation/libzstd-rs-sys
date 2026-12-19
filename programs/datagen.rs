@@ -1,10 +1,8 @@
 use core::ptr;
+use std::io::{self, Write};
 
-use libc::{exit, free, fwrite, malloc, memcpy, perror, FILE};
+use libc::{exit, free, malloc, memcpy, perror};
 
-extern "C" {
-    static mut stdout: *mut FILE;
-}
 type fixedPoint_24_8 = u32;
 pub const LTLOG: core::ffi::c_int = 13;
 pub const LTSIZE: core::ffi::c_int = 1 << LTLOG;
@@ -209,7 +207,9 @@ pub unsafe fn RDG_genStdout(
             &mut seed32,
         );
         total = total.wrapping_add(genBlockSize as u64);
-        let _ = fwrite(buff as *const core::ffi::c_void, 1, genBlockSize, stdout);
+        let _ = io::stdout()
+            .lock()
+            .write_all(core::slice::from_raw_parts(buff, genBlockSize));
         memcpy(
             buff as *mut core::ffi::c_void,
             buff.add(stdBlockSize) as *const core::ffi::c_void,

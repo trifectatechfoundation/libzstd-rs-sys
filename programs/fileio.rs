@@ -47,7 +47,7 @@ use crate::fileio_asyncio::{
 };
 use crate::timefn::{PTime, UTIL_clockSpanMicro, UTIL_clockSpanNano, UTIL_getTime, UTIL_time_t};
 use crate::util::{
-    FileNamesTable, Stat, UTIL_HumanReadableSize_t, UTIL_createMirroredDestDirName,
+    FileNamesTable, Stat, StdStream, UTIL_HumanReadableSize_t, UTIL_createMirroredDestDirName,
     UTIL_getFileSize, UTIL_getFileSizeStat, UTIL_isBlockDevStat, UTIL_isCompressedFile,
     UTIL_isConsole, UTIL_isDirectory, UTIL_isDirectoryStat, UTIL_isFIFOStat, UTIL_isFdRegularFile,
     UTIL_isFileDescriptorPipe, UTIL_isRegularFile, UTIL_isRegularFileStat, UTIL_isSameFile,
@@ -61,8 +61,6 @@ enum lzma_internal {}
 enum internal_state {}
 
 extern "C" {
-    static mut stdin: *mut FILE;
-    static mut stdout: *mut FILE;
     fn setvbuf(
         __stream: *mut FILE,
         __buf: *mut core::ffi::c_char,
@@ -753,7 +751,7 @@ unsafe fn FIO_openSrcFile(
         if g_display_prefs.displayLevel >= 4 {
             eprintln!("Using stdin for input ");
         }
-        return stdin;
+        return fdopen(libc::STDIN_FILENO, c"rb".as_ptr());
     }
     if UTIL_stat(srcFileName, statbuf) == 0 {
         if g_display_prefs.displayLevel >= 1 {
@@ -811,7 +809,7 @@ unsafe fn FIO_openDstFile(
                 );
             }
         }
-        return stdout;
+        return fdopen(libc::STDOUT_FILENO, c"wb".as_ptr());
     }
     if !srcFileName.is_null() && UTIL_isSameFile(srcFileName, dstFileName) != 0 {
         if g_display_prefs.displayLevel >= 1 {
@@ -6010,7 +6008,7 @@ pub unsafe fn FIO_listMultipleFiles(
         u = u.wrapping_add(1);
     }
     if numFiles == 0 {
-        if UTIL_isConsole(stdin) == 0 && g_display_prefs.displayLevel >= 1 {
+        if UTIL_isConsole(StdStream::Stdin) == 0 && g_display_prefs.displayLevel >= 1 {
             eprintln!("zstd: --list does not support reading from standard input ");
         }
         if g_display_prefs.displayLevel >= 1 {
