@@ -4,7 +4,7 @@ use std::io;
 use std::num::NonZeroUsize;
 use std::ops::Div as _;
 
-use libc::{exit, fclose, fflush, fopen, fprintf, fread, free, fwrite, malloc, FILE};
+use libc::{exit, fclose, fopen, fread, free, fwrite, malloc};
 use libzstd_rs_sys::lib::zdict::experimental::{
     ZDICT_cover_params_t, ZDICT_fastCover_params_t, ZDICT_legacy_params_t,
     ZDICT_optimizeTrainFromBuffer_cover, ZDICT_optimizeTrainFromBuffer_fastCover,
@@ -16,9 +16,6 @@ use libzstd_rs_sys::lib::zstd::ZSTD_error_GENERIC;
 use crate::timefn::{PTime, UTIL_clockSpanMicro, UTIL_getTime, UTIL_time_t};
 use crate::util::UTIL_getFileSize;
 
-extern "C" {
-    static mut stderr: *mut FILE;
-}
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct fileStats {
@@ -72,27 +69,24 @@ unsafe fn DiB_loadFiles(
         } else {
             f = fopen(*fileNamesTable.offset(fileIndex as isize), c"rb".as_ptr());
             if f.is_null() {
-                fprintf(stderr, c"Error %i : ".as_ptr(), 10);
+                eprint!("Error {} : ", 10);
                 eprintln!(
                     "zstd: dictBuilder: {} {}",
                     CStr::from_ptr(*fileNamesTable.offset(fileIndex as isize)).to_string_lossy(),
                     io::Error::last_os_error()
                 );
-                fprintf(stderr, c"\n".as_ptr());
+                eprintln!();
                 exit(10);
             }
             if displayLevel >= 2
                 && (UTIL_clockSpanMicro(g_displayClock) > g_refreshRate || displayLevel >= 4)
             {
                 g_displayClock = UTIL_getTime();
-                fprintf(
-                    stderr,
-                    c"Loading %s...       \r".as_ptr(),
-                    *fileNamesTable.offset(fileIndex as isize),
+                eprint!(
+                    "Loading {}...       \r",
+                    CStr::from_ptr(*fileNamesTable.offset(fileIndex as isize)).to_string_lossy()
                 );
-                if displayLevel >= 4 {
-                    fflush(stderr);
-                }
+                if displayLevel >= 4 {}
             }
             fileDataLoaded = if targetChunkSize > 0 {
                 (if fileSize < targetChunkSize as i64 {
@@ -117,13 +111,12 @@ unsafe fn DiB_loadFiles(
                 f,
             ) != fileDataLoaded
             {
-                fprintf(stderr, c"Error %i : ".as_ptr(), 11);
-                fprintf(
-                    stderr,
-                    c"Pb reading %s".as_ptr(),
-                    *fileNamesTable.offset(fileIndex as isize),
+                eprint!("Error {} : ", 11);
+                eprint!(
+                    "Pb reading {}",
+                    CStr::from_ptr(*fileNamesTable.offset(fileIndex as isize)).to_string_lossy()
                 );
-                fprintf(stderr, c"\n".as_ptr());
+                eprintln!();
                 exit(11);
             }
             let fresh0 = nbSamplesLoaded;
@@ -148,13 +141,13 @@ unsafe fn DiB_loadFiles(
                         f,
                     ) != chunkSize
                     {
-                        fprintf(stderr, c"Error %i : ".as_ptr(), 11);
-                        fprintf(
-                            stderr,
-                            c"Pb reading %s".as_ptr(),
-                            *fileNamesTable.offset(fileIndex as isize),
+                        eprint!("Error {} : ", 11);
+                        eprint!(
+                            "Pb reading {}",
+                            CStr::from_ptr(*fileNamesTable.offset(fileIndex as isize))
+                                .to_string_lossy()
                         );
-                        fprintf(stderr, c"\n".as_ptr());
+                        eprintln!();
                         exit(11);
                     }
                     let fresh1 = nbSamplesLoaded;
@@ -176,11 +169,10 @@ unsafe fn DiB_loadFiles(
         println!("\r{:79 }\r", "");
     }
     if displayLevel >= 4 {
-        fprintf(
-            stderr,
-            c"Loaded %d KB total training data, %d nb samples \n".as_ptr(),
+        eprintln!(
+            "Loaded {} KB total training data, {} nb samples ",
             (totalDataLoaded / (1 << 10) as usize) as core::ffi::c_int,
-            nbSamplesLoaded,
+            nbSamplesLoaded
         );
     }
     *bufferSizePtr = totalDataLoaded;
@@ -245,23 +237,32 @@ unsafe fn DiB_saveDict(
 ) {
     let f = fopen(dictFileName, c"wb".as_ptr());
     if f.is_null() {
-        fprintf(stderr, c"Error %i : ".as_ptr(), 3);
-        fprintf(stderr, c"cannot open %s ".as_ptr(), dictFileName);
-        fprintf(stderr, c"\n".as_ptr());
+        eprint!("Error {} : ", 3);
+        eprint!(
+            "cannot open {} ",
+            CStr::from_ptr(dictFileName).to_string_lossy()
+        );
+        eprintln!();
         exit(3);
     }
     let n = fwrite(buff, 1, buffSize, f);
     if n != buffSize {
-        fprintf(stderr, c"Error %i : ".as_ptr(), 4);
-        fprintf(stderr, c"%s : write error".as_ptr(), dictFileName);
-        fprintf(stderr, c"\n".as_ptr());
+        eprint!("Error {} : ", 4);
+        eprint!(
+            "{} : write error",
+            CStr::from_ptr(dictFileName).to_string_lossy()
+        );
+        eprintln!();
         exit(4);
     }
     let n_0 = fclose(f) as usize;
     if n_0 != 0 {
-        fprintf(stderr, c"Error %i : ".as_ptr(), 5);
-        fprintf(stderr, c"%s : flush error".as_ptr(), dictFileName);
-        fprintf(stderr, c"\n".as_ptr());
+        eprint!("Error {} : ", 5);
+        eprint!(
+            "{} : flush error",
+            CStr::from_ptr(dictFileName).to_string_lossy()
+        );
+        eprintln!();
         exit(5);
     }
 }
@@ -287,10 +288,9 @@ unsafe fn DiB_fileStats(
         let fileSize = DiB_getFileSize(*fileNamesTable.offset(n as isize));
         if fileSize == 0 {
             if displayLevel >= 3 {
-                fprintf(
-                    stderr,
-                    c"Sample file '%s' has zero size, skipping...\n".as_ptr(),
-                    *fileNamesTable.offset(n as isize),
+                eprintln!(
+                    "Sample file '{}' has zero size, skipping...",
+                    CStr::from_ptr(*fileNamesTable.offset(n as isize)).to_string_lossy()
                 );
             }
         } else if let Some(chunkSize) = NonZeroUsize::new(chunkSize) {
@@ -304,11 +304,10 @@ unsafe fn DiB_fileStats(
                 fs.oneSampleTooLarge |=
                     (fileSize > (2 * SAMPLESIZE_MAX) as i64) as core::ffi::c_int;
                 if displayLevel >= 3 {
-                    fprintf(
-                        stderr,
-                        c"Sample file '%s' is too large, limiting to %d KB\n".as_ptr(),
-                        *fileNamesTable.offset(n as isize),
-                        128 * (1 << 10) / (1 << 10),
+                    eprintln!(
+                        "Sample file '{}' is too large, limiting to {} KB",
+                        CStr::from_ptr(*fileNamesTable.offset(n as isize)).to_string_lossy(),
+                        128 * (1 << 10) / (1 << 10)
                     );
                 }
             }
@@ -322,12 +321,11 @@ unsafe fn DiB_fileStats(
         n += 1;
     }
     if displayLevel >= 4 {
-        fprintf(
-            stderr,
-            c"Found training data %d files, %d KB, %d samples\n".as_ptr(),
+        eprintln!(
+            "Found training data {} files, {} KB, {} samples",
             nbFiles,
             (fs.totalSizeToLoad / (1 << 10) as i64) as core::ffi::c_int,
-            fs.nbSamples,
+            fs.nbSamples
         );
     }
     fs
@@ -365,7 +363,7 @@ pub unsafe fn DiB_trainFromFiles(
         0
     }) as core::ffi::c_int;
     if displayLevel >= 3 {
-        fprintf(stderr, c"Shuffling input files\n".as_ptr());
+        eprintln!("Shuffling input files");
     }
     DiB_shuffle(fileNamesTable, nbFiles as core::ffi::c_uint);
     fs = DiB_fileStats(fileNamesTable, nbFiles, chunkSize, displayLevel);
@@ -395,10 +393,9 @@ pub unsafe fn DiB_trainFromFiles(
     }) as usize;
     if memLimit != 0 {
         if displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"!  Warning : setting manual memory limit for dictionary training data at %u MB \n".as_ptr(),
-                memLimit.wrapping_div(1 << 20),
+            eprintln!(
+                "!  Warning : setting manual memory limit for dictionary training data at {} MB ",
+                memLimit.wrapping_div(1 << 20)
             );
         }
         loadedSize = if loadedSize < memLimit as usize {
@@ -410,79 +407,53 @@ pub unsafe fn DiB_trainFromFiles(
     srcBuffer = malloc(loadedSize.wrapping_add(NOISELENGTH as usize));
     sampleSizes = malloc((fs.nbSamples as usize).wrapping_mul(size_of::<usize>())) as *mut usize;
     if fs.nbSamples != 0 && sampleSizes.is_null() || srcBuffer.is_null() || dictBuffer.is_null() {
-        fprintf(stderr, c"Error %i : ".as_ptr(), 12);
-        fprintf(stderr, c"not enough memory for DiB_trainFiles".as_ptr());
-        fprintf(stderr, c"\n".as_ptr());
+        eprint!("Error {} : ", 12);
+        eprint!("not enough memory for DiB_trainFiles");
+        eprintln!();
         exit(12);
     }
     if fs.oneSampleTooLarge != 0 {
         if displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"!  Warning : some sample(s) are very large \n".as_ptr(),
-            );
+            eprintln!("!  Warning : some sample(s) are very large ");
         }
         if displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"!  Note that dictionary is only useful for small samples. \n".as_ptr(),
-            );
+            eprintln!("!  Note that dictionary is only useful for small samples. ");
         }
         if displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"!  As a consequence, only the first %u bytes of each sample are loaded \n"
-                    .as_ptr(),
-                128 * (1 << 10),
+            eprintln!(
+                "!  As a consequence, only the first {} bytes of each sample are loaded ",
+                128 * (1 << 10)
             );
         }
     }
     if fs.nbSamples < 5 {
         if displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"!  Warning : nb of samples too low for proper processing !\n".as_ptr(),
-            );
+            eprintln!("!  Warning : nb of samples too low for proper processing !");
         }
         if displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"!  Please provide _one file per sample_.\n".as_ptr(),
-            );
+            eprintln!("!  Please provide _one file per sample_.");
         }
         if displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"!  Alternatively, split file(s) into fixed-size samples, with --split=#\n"
-                    .as_ptr(),
-            );
+            eprintln!("!  Alternatively, split file(s) into fixed-size samples, with --split=#");
         }
-        fprintf(stderr, c"Error %i : ".as_ptr(), 14);
-        fprintf(stderr, c"nb of samples too low".as_ptr());
-        fprintf(stderr, c"\n".as_ptr());
+        eprint!("Error {} : ", 14);
+        eprint!("nb of samples too low");
+        eprintln!();
         exit(14);
     }
     if fs.totalSizeToLoad < maxDictSize as i64 * 8 {
         if displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"!  Warning : data size of samples too small for target dictionary size \n"
-                    .as_ptr(),
-            );
+            eprintln!("!  Warning : data size of samples too small for target dictionary size ");
         }
         if displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"!  Samples should be about 100x larger than target dictionary size \n".as_ptr(),
-            );
+            eprintln!("!  Samples should be about 100x larger than target dictionary size ");
         }
     }
     if (loadedSize as i64) < fs.totalSizeToLoad && displayLevel >= 1 {
-        fprintf(
-            stderr,
-            c"Training samples set too large (%u MB); training on %u MB only...\n".as_ptr(),
+        eprintln!(
+            "Training samples set too large ({} MB); training on {} MB only...",
             (fs.totalSizeToLoad / (1 << 20) as i64) as core::ffi::c_uint,
-            (loadedSize / (1 << 20) as usize) as core::ffi::c_uint,
+            (loadedSize / (1 << 20) as usize) as core::ffi::c_uint
         );
     }
     nbSamplesLoaded = DiB_loadFiles(
@@ -522,13 +493,12 @@ pub unsafe fn DiB_trainFromFiles(
             if ZDICT_isError(dictSize) == 0 {
                 let splitPercentage = ((*coverParams).splitPoint * 100.0) as core::ffi::c_uint;
                 if displayLevel >= 2 {
-                    fprintf(
-                        stderr,
-                        c"k=%u\nd=%u\nsteps=%u\nsplit=%u\n".as_ptr(),
+                    eprintln!(
+                        "k={}\nd={}\nsteps={}\nsplit={}",
                         (*coverParams).k,
                         (*coverParams).d,
                         (*coverParams).steps,
-                        splitPercentage,
+                        splitPercentage
                     );
                 }
             }
@@ -556,15 +526,14 @@ pub unsafe fn DiB_trainFromFiles(
                 let splitPercentage_0 =
                     ((*fastCoverParams).splitPoint * 100.0) as core::ffi::c_uint;
                 if displayLevel >= 2 {
-                    fprintf(
-                        stderr,
-                        c"k=%u\nd=%u\nf=%u\nsteps=%u\nsplit=%u\naccel=%u\n".as_ptr(),
+                    eprintln!(
+                        "k={}\nd={}\nf={}\nsteps={}\nsplit={}\naccel={}",
                         (*fastCoverParams).k,
                         (*fastCoverParams).d,
                         (*fastCoverParams).f,
                         (*fastCoverParams).steps,
                         splitPercentage_0,
-                        (*fastCoverParams).accel,
+                        (*fastCoverParams).accel
                     );
                 }
             }
@@ -581,20 +550,18 @@ pub unsafe fn DiB_trainFromFiles(
     }
     if ZDICT_isError(dictSize) != 0 {
         if displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"dictionary training failed : %s \n".as_ptr(),
-                ZDICT_getErrorName(dictSize),
+            eprintln!(
+                "dictionary training failed : {} ",
+                CStr::from_ptr(ZDICT_getErrorName(dictSize)).to_string_lossy()
             );
         }
         result = 1;
     } else {
         if displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"Save dictionary of size %u into file %s \n".as_ptr(),
+            eprintln!(
+                "Save dictionary of size {} into file {} ",
                 dictSize as core::ffi::c_uint,
-                dictFileName,
+                CStr::from_ptr(dictFileName).to_string_lossy()
             );
         }
         DiB_saveDict(dictFileName, dictBuffer, dictSize);

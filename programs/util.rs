@@ -7,9 +7,9 @@ use libc::__errno_location;
 use libc::__error as __errno_location;
 use libc::{
     calloc, chmod, chown, closedir, dirent, exit, fchmod, fchown, fclose, feof, ferror, fgets,
-    fileno, fopen, fprintf, fread, free, getchar, isatty, malloc, memcpy, mkdir, mode_t, opendir,
-    readdir, realloc, strchr, strcmp, strdup, strlen, strncmp, strrchr, strstr, strtol, sysconf,
-    timespec, _SC_NPROCESSORS_ONLN, DIR, FILE,
+    fileno, fopen, fread, free, getchar, isatty, malloc, memcpy, mkdir, mode_t, opendir, readdir,
+    realloc, strchr, strcmp, strdup, strlen, strncmp, strrchr, strstr, strtol, sysconf, timespec,
+    _SC_NPROCESSORS_ONLN, DIR, FILE,
 };
 
 extern "C" {
@@ -119,14 +119,14 @@ pub unsafe fn UTIL_requireUserConfirmation(
     let mut ch: core::ffi::c_int = 0;
     let mut result: core::ffi::c_int = 0;
     if hasStdinInput != 0 {
-        fprintf(stderr, c"stdin is an input - not proceeding.\n".as_ptr());
+        eprintln!("stdin is an input - not proceeding.");
         return 1;
     }
-    fprintf(stderr, c"%s".as_ptr(), prompt);
+    eprint!("{}", CStr::from_ptr(prompt).to_string_lossy());
     ch = getchar();
     result = 0;
     if (strchr(acceptableLetters, ch)).is_null() {
-        fprintf(stderr, c"%s \n".as_ptr(), abortMsg);
+        eprintln!("{} ", CStr::from_ptr(abortMsg).to_string_lossy());
         result = 1;
     }
     while ch != EOF && ch != '\n' as i32 {
@@ -146,14 +146,13 @@ pub unsafe fn UTIL_fstat(
 ) -> core::ffi::c_int {
     let mut ret: core::ffi::c_int = 0;
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!(
+            "UTIL_stat({}, {})",
+            fd,
+            CStr::from_ptr(filename).to_string_lossy()
         );
-        fprintf(stderr, c"UTIL_stat(%d, %s)".as_ptr(), fd, filename);
-        fprintf(stderr, c"\n".as_ptr());
+        eprintln!();
         g_traceDepth += 1;
     }
     if fd >= 0 {
@@ -163,12 +162,11 @@ pub unsafe fn UTIL_fstat(
     }
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s< %d\n".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprintln!(
+            "Trace:FileStat: {:>w0$}< {}",
+            "",
             ret,
+            w0 = g_traceDepth as usize
         );
     }
     ret
@@ -183,14 +181,9 @@ pub unsafe fn UTIL_isFdRegularFile(fd: core::ffi::c_int) -> core::ffi::c_int {
     let mut statbuf = core::mem::zeroed::<Stat>();
     let mut ret: core::ffi::c_int = 0;
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
-        );
-        fprintf(stderr, c"UTIL_isFdRegularFile(%d)".as_ptr(), fd);
-        fprintf(stderr, c"\n".as_ptr());
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!("UTIL_isFdRegularFile({})", fd);
+        eprintln!();
         g_traceDepth += 1;
     }
     ret = (fd >= 0
@@ -198,12 +191,11 @@ pub unsafe fn UTIL_isFdRegularFile(fd: core::ffi::c_int) -> core::ffi::c_int {
         && UTIL_isRegularFileStat(&statbuf) != 0) as core::ffi::c_int;
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s< %d\n".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprintln!(
+            "Trace:FileStat: {:>w0$}< {}",
+            "",
             ret,
+            w0 = g_traceDepth as usize
         );
     }
     ret
@@ -212,26 +204,23 @@ pub unsafe fn UTIL_isRegularFile(infilename: *const core::ffi::c_char) -> core::
     let mut statbuf = core::mem::zeroed::<Stat>();
     let mut ret: core::ffi::c_int = 0;
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!(
+            "UTIL_isRegularFile({})",
+            CStr::from_ptr(infilename).to_string_lossy()
         );
-        fprintf(stderr, c"UTIL_isRegularFile(%s)".as_ptr(), infilename);
-        fprintf(stderr, c"\n".as_ptr());
+        eprintln!();
         g_traceDepth += 1;
     }
     ret = (UTIL_stat(infilename, &mut statbuf) != 0 && UTIL_isRegularFileStat(&statbuf) != 0)
         as core::ffi::c_int;
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s< %d\n".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprintln!(
+            "Trace:FileStat: {:>w0$}< {}",
+            "",
             ret,
+            w0 = g_traceDepth as usize
         );
     }
     ret
@@ -255,31 +244,24 @@ pub unsafe fn UTIL_fchmod(
 ) -> core::ffi::c_int {
     let mut localStatBuf = core::mem::zeroed::<Stat>();
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!(
+            "UTIL_chmod({}, {:>4})",
+            CStr::from_ptr(filename).to_string_lossy(),
+            format!("0{:o}", permissions),
         );
-        fprintf(
-            stderr,
-            c"UTIL_chmod(%s, %#4o)".as_ptr(),
-            filename,
-            permissions as core::ffi::c_uint,
-        );
-        fprintf(stderr, c"\n".as_ptr());
+        eprintln!();
         g_traceDepth += 1;
     }
     if statbuf.is_null() {
         if UTIL_fstat(fd, filename, &mut localStatBuf) == 0 {
             if g_traceFileStat != 0 {
                 g_traceDepth -= 1;
-                fprintf(
-                    stderr,
-                    c"Trace:FileStat: %*s< %d\n".as_ptr(),
-                    g_traceDepth,
-                    c"".as_ptr(),
+                eprintln!(
+                    "Trace:FileStat: {:>w0$}< {}",
+                    "",
                     0,
+                    w0 = g_traceDepth as usize
                 );
             }
             return 0;
@@ -289,12 +271,11 @@ pub unsafe fn UTIL_fchmod(
     if UTIL_isRegularFileStat(statbuf) == 0 {
         if g_traceFileStat != 0 {
             g_traceDepth -= 1;
-            fprintf(
-                stderr,
-                c"Trace:FileStat: %*s< %d\n".as_ptr(),
-                g_traceDepth,
-                c"".as_ptr(),
+            eprintln!(
+                "Trace:FileStat: {:>w0$}< {}",
+                "",
                 0,
+                w0 = g_traceDepth as usize
             );
         }
         return 0;
@@ -302,70 +283,56 @@ pub unsafe fn UTIL_fchmod(
     if fd >= 0 {
         let mut ret: core::ffi::c_int = 0;
         if g_traceFileStat != 0 {
-            fprintf(
-                stderr,
-                c"Trace:FileStat: %*s> ".as_ptr(),
-                g_traceDepth,
-                c"".as_ptr(),
-            );
-            fprintf(stderr, c"fchmod".as_ptr());
-            fprintf(stderr, c"\n".as_ptr());
+            eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+            eprint!("fchmod");
+            eprintln!();
             g_traceDepth += 1;
         }
         ret = fchmod(fd, permissions);
         if g_traceFileStat != 0 {
             g_traceDepth -= 1;
-            fprintf(
-                stderr,
-                c"Trace:FileStat: %*s< %d\n".as_ptr(),
-                g_traceDepth,
-                c"".as_ptr(),
+            eprintln!(
+                "Trace:FileStat: {:>w0$}< {}",
+                "",
                 ret,
+                w0 = g_traceDepth as usize
             );
         }
         if g_traceFileStat != 0 {
             g_traceDepth -= 1;
-            fprintf(
-                stderr,
-                c"Trace:FileStat: %*s< %d\n".as_ptr(),
-                g_traceDepth,
-                c"".as_ptr(),
+            eprintln!(
+                "Trace:FileStat: {:>w0$}< {}",
+                "",
                 ret,
+                w0 = g_traceDepth as usize
             );
         }
         ret
     } else {
         let mut ret_0: core::ffi::c_int = 0;
         if g_traceFileStat != 0 {
-            fprintf(
-                stderr,
-                c"Trace:FileStat: %*s> ".as_ptr(),
-                g_traceDepth,
-                c"".as_ptr(),
-            );
-            fprintf(stderr, c"chmod".as_ptr());
-            fprintf(stderr, c"\n".as_ptr());
+            eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+            eprint!("chmod");
+            eprintln!();
             g_traceDepth += 1;
         }
         ret_0 = chmod(filename, permissions);
         if g_traceFileStat != 0 {
             g_traceDepth -= 1;
-            fprintf(
-                stderr,
-                c"Trace:FileStat: %*s< %d\n".as_ptr(),
-                g_traceDepth,
-                c"".as_ptr(),
+            eprintln!(
+                "Trace:FileStat: {:>w0$}< {}",
+                "",
                 ret_0,
+                w0 = g_traceDepth as usize
             );
         }
         if g_traceFileStat != 0 {
             g_traceDepth -= 1;
-            fprintf(
-                stderr,
-                c"Trace:FileStat: %*s< %d\n".as_ptr(),
-                g_traceDepth,
-                c"".as_ptr(),
+            eprintln!(
+                "Trace:FileStat: {:>w0$}< {}",
+                "",
                 ret_0,
+                w0 = g_traceDepth as usize
             );
         }
         ret_0
@@ -377,14 +344,9 @@ pub unsafe fn UTIL_utime(
 ) -> core::ffi::c_int {
     let mut ret: core::ffi::c_int = 0;
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
-        );
-        fprintf(stderr, c"UTIL_utime(%s)".as_ptr(), filename);
-        fprintf(stderr, c"\n".as_ptr());
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!("UTIL_utime({})", CStr::from_ptr(filename).to_string_lossy());
+        eprintln!();
         g_traceDepth += 1;
     }
     let mut timebuf: [timespec; 2] = [{
@@ -403,12 +365,11 @@ pub unsafe fn UTIL_utime(
     *__errno_location() = 0;
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s< %d\n".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprintln!(
+            "Trace:FileStat: {:>w0$}< {}",
+            "",
             ret,
+            w0 = g_traceDepth as usize
         );
     }
     ret
@@ -452,25 +413,23 @@ pub unsafe fn UTIL_setFDStat(
         __glibc_reserved: [0; 3],
     };
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!(
+            "UTIL_setFileStat({}, {})",
+            fd,
+            CStr::from_ptr(filename).to_string_lossy()
         );
-        fprintf(stderr, c"UTIL_setFileStat(%d, %s)".as_ptr(), fd, filename);
-        fprintf(stderr, c"\n".as_ptr());
+        eprintln!();
         g_traceDepth += 1;
     }
     if UTIL_fstat(fd, filename, &mut curStatBuf) == 0 || UTIL_isRegularFileStat(&curStatBuf) == 0 {
         if g_traceFileStat != 0 {
             g_traceDepth -= 1;
-            fprintf(
-                stderr,
-                c"Trace:FileStat: %*s< %d\n".as_ptr(),
-                g_traceDepth,
-                c"".as_ptr(),
+            eprintln!(
+                "Trace:FileStat: {:>w0$}< {}",
+                "",
                 -(1),
+                w0 = g_traceDepth as usize
             );
         }
         return -(1);
@@ -502,12 +461,11 @@ pub unsafe fn UTIL_setFDStat(
     *__errno_location() = 0;
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s< %d\n".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprintln!(
+            "Trace:FileStat: {:>w0$}< {}",
+            "",
             -res,
+            w0 = g_traceDepth as usize
         );
     }
     -res
@@ -541,26 +499,23 @@ pub unsafe fn UTIL_isDirectory(infilename: *const core::ffi::c_char) -> core::ff
     };
     let mut ret: core::ffi::c_int = 0;
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!(
+            "UTIL_isDirectory({})",
+            CStr::from_ptr(infilename).to_string_lossy()
         );
-        fprintf(stderr, c"UTIL_isDirectory(%s)".as_ptr(), infilename);
-        fprintf(stderr, c"\n".as_ptr());
+        eprintln!();
         g_traceDepth += 1;
     }
     ret = (UTIL_stat(infilename, &mut statbuf) != 0 && UTIL_isDirectoryStat(&statbuf) != 0)
         as core::ffi::c_int;
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s< %d\n".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprintln!(
+            "Trace:FileStat: {:>w0$}< {}",
+            "",
             ret,
+            w0 = g_traceDepth as usize
         );
     }
     ret
@@ -568,26 +523,20 @@ pub unsafe fn UTIL_isDirectory(infilename: *const core::ffi::c_char) -> core::ff
 pub unsafe fn UTIL_isDirectoryStat(statbuf: *const Stat) -> core::ffi::c_int {
     let mut ret: core::ffi::c_int = 0;
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
-        );
-        fprintf(stderr, c"UTIL_isDirectoryStat()".as_ptr());
-        fprintf(stderr, c"\n".as_ptr());
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!("UTIL_isDirectoryStat()");
+        eprintln!();
         g_traceDepth += 1;
     }
     ret = (((*statbuf).st_mode & __S_IFMT as __mode_t == 0o40000 as __mode_t) as core::ffi::c_int
         != 0) as core::ffi::c_int;
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s< %d\n".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprintln!(
+            "Trace:FileStat: {:>w0$}< {}",
+            "",
             ret,
+            w0 = g_traceDepth as usize
         );
     }
     ret
@@ -609,14 +558,13 @@ pub unsafe fn UTIL_isSameFile(
     assert!(!fName1.is_null());
     assert!(!fName2.is_null());
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!(
+            "UTIL_isSameFile({}, {})",
+            CStr::from_ptr(fName1).to_string_lossy(),
+            CStr::from_ptr(fName2).to_string_lossy()
         );
-        fprintf(stderr, c"UTIL_isSameFile(%s, %s)".as_ptr(), fName1, fName2);
-        fprintf(stderr, c"\n".as_ptr());
+        eprintln!();
         g_traceDepth += 1;
     }
     let mut file1Stat = Stat {
@@ -677,12 +625,11 @@ pub unsafe fn UTIL_isSameFile(
         as core::ffi::c_int;
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s< %d\n".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprintln!(
+            "Trace:FileStat: {:>w0$}< {}",
+            "",
             ret,
+            w0 = g_traceDepth as usize
         );
     }
     ret
@@ -697,45 +644,36 @@ pub unsafe fn UTIL_isSameFileStat(
     assert!(!fName1.is_null());
     assert!(!fName2.is_null());
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!(
+            "UTIL_isSameFileStat({}, {})",
+            CStr::from_ptr(fName1).to_string_lossy(),
+            CStr::from_ptr(fName2).to_string_lossy()
         );
-        fprintf(
-            stderr,
-            c"UTIL_isSameFileStat(%s, %s)".as_ptr(),
-            fName1,
-            fName2,
-        );
-        fprintf(stderr, c"\n".as_ptr());
+        eprintln!();
         g_traceDepth += 1;
     }
     ret = ((*file1Stat).st_dev == (*file2Stat).st_dev && (*file1Stat).st_ino == (*file2Stat).st_ino)
         as core::ffi::c_int;
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s< %d\n".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprintln!(
+            "Trace:FileStat: {:>w0$}< {}",
+            "",
             ret,
+            w0 = g_traceDepth as usize
         );
     }
     ret
 }
 pub unsafe fn UTIL_isFIFO(infilename: *const core::ffi::c_char) -> core::ffi::c_int {
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!(
+            "UTIL_isFIFO({})",
+            CStr::from_ptr(infilename).to_string_lossy()
         );
-        fprintf(stderr, c"UTIL_isFIFO(%s)".as_ptr(), infilename);
-        fprintf(stderr, c"\n".as_ptr());
+        eprintln!();
         g_traceDepth += 1;
     }
     let mut statbuf = Stat {
@@ -767,24 +705,22 @@ pub unsafe fn UTIL_isFIFO(infilename: *const core::ffi::c_char) -> core::ffi::c_
     if UTIL_stat(infilename, &mut statbuf) != 0 && UTIL_isFIFOStat(&statbuf) != 0 {
         if g_traceFileStat != 0 {
             g_traceDepth -= 1;
-            fprintf(
-                stderr,
-                c"Trace:FileStat: %*s< %d\n".as_ptr(),
-                g_traceDepth,
-                c"".as_ptr(),
+            eprintln!(
+                "Trace:FileStat: {:>w0$}< {}",
+                "",
                 1,
+                w0 = g_traceDepth as usize
             );
         }
         return 1;
     }
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s< %d\n".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprintln!(
+            "Trace:FileStat: {:>w0$}< {}",
+            "",
             0,
+            w0 = g_traceDepth as usize
         );
     }
     0
@@ -797,14 +733,12 @@ pub unsafe fn UTIL_isFIFOStat(statbuf: *const Stat) -> core::ffi::c_int {
 }
 pub unsafe fn UTIL_isFileDescriptorPipe(filename: *const core::ffi::c_char) -> core::ffi::c_int {
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!(
+            "UTIL_isFileDescriptorPipe({})",
+            CStr::from_ptr(filename).to_string_lossy()
         );
-        fprintf(stderr, c"UTIL_isFileDescriptorPipe(%s)".as_ptr(), filename);
-        fprintf(stderr, c"\n".as_ptr());
+        eprintln!();
         g_traceDepth += 1;
     }
     if *filename.offset(0) as core::ffi::c_int == '/' as i32
@@ -812,12 +746,11 @@ pub unsafe fn UTIL_isFileDescriptorPipe(filename: *const core::ffi::c_char) -> c
     {
         if g_traceFileStat != 0 {
             g_traceDepth -= 1;
-            fprintf(
-                stderr,
-                c"Trace:FileStat: %*s< %d\n".as_ptr(),
-                g_traceDepth,
-                c"".as_ptr(),
+            eprintln!(
+                "Trace:FileStat: {:>w0$}< {}",
+                "",
                 1,
+                w0 = g_traceDepth as usize
             );
         }
         return 1;
@@ -827,24 +760,22 @@ pub unsafe fn UTIL_isFileDescriptorPipe(filename: *const core::ffi::c_char) -> c
     {
         if g_traceFileStat != 0 {
             g_traceDepth -= 1;
-            fprintf(
-                stderr,
-                c"Trace:FileStat: %*s< %d\n".as_ptr(),
-                g_traceDepth,
-                c"".as_ptr(),
+            eprintln!(
+                "Trace:FileStat: {:>w0$}< {}",
+                "",
                 1,
+                w0 = g_traceDepth as usize
             );
         }
         return 1;
     }
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s< %d\n".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprintln!(
+            "Trace:FileStat: {:>w0$}< {}",
+            "",
             0,
+            w0 = g_traceDepth as usize
         );
     }
     0
@@ -857,14 +788,12 @@ pub unsafe fn UTIL_isBlockDevStat(statbuf: *const Stat) -> core::ffi::c_int {
 }
 pub unsafe fn UTIL_isLink(infilename: *const core::ffi::c_char) -> core::ffi::c_int {
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!(
+            "UTIL_isLink({})",
+            CStr::from_ptr(infilename).to_string_lossy()
         );
-        fprintf(stderr, c"UTIL_isLink(%s)".as_ptr(), infilename);
-        fprintf(stderr, c"\n".as_ptr());
+        eprintln!();
         g_traceDepth += 1;
     }
     let mut statbuf = Stat {
@@ -897,24 +826,22 @@ pub unsafe fn UTIL_isLink(infilename: *const core::ffi::c_char) -> core::ffi::c_
     if r == 0 && statbuf.st_mode & __S_IFMT as __mode_t == 0o120000 as __mode_t {
         if g_traceFileStat != 0 {
             g_traceDepth -= 1;
-            fprintf(
-                stderr,
-                c"Trace:FileStat: %*s< %d\n".as_ptr(),
-                g_traceDepth,
-                c"".as_ptr(),
+            eprintln!(
+                "Trace:FileStat: {:>w0$}< {}",
+                "",
                 1,
+                w0 = g_traceDepth as usize
             );
         }
         return 1;
     }
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s< %d\n".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprintln!(
+            "Trace:FileStat: {:>w0$}< {}",
+            "",
             0,
+            w0 = g_traceDepth as usize
         );
     }
     0
@@ -925,14 +852,9 @@ static mut g_fakeStdoutIsConsole: core::ffi::c_int = 0;
 pub unsafe fn UTIL_isConsole(file: *mut FILE) -> core::ffi::c_int {
     let mut ret: core::ffi::c_int = 0;
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
-        );
-        fprintf(stderr, c"UTIL_isConsole(%d)".as_ptr(), fileno(file));
-        fprintf(stderr, c"\n".as_ptr());
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!("UTIL_isConsole({})", fileno(file));
+        eprintln!();
         g_traceDepth += 1;
     }
     if (file == stdin && g_fakeStdinIsConsole != 0)
@@ -945,12 +867,11 @@ pub unsafe fn UTIL_isConsole(file: *mut FILE) -> core::ffi::c_int {
     }
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s< %d\n".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprintln!(
+            "Trace:FileStat: {:>w0$}< {}",
+            "",
             ret,
+            w0 = g_traceDepth as usize
         );
     }
     ret
@@ -992,25 +913,22 @@ pub unsafe fn UTIL_getFileSize(infilename: *const core::ffi::c_char) -> u64 {
         __glibc_reserved: [0; 3],
     };
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!(
+            "UTIL_getFileSize({})",
+            CStr::from_ptr(infilename).to_string_lossy()
         );
-        fprintf(stderr, c"UTIL_getFileSize(%s)".as_ptr(), infilename);
-        fprintf(stderr, c"\n".as_ptr());
+        eprintln!();
         g_traceDepth += 1;
     }
     if UTIL_stat(infilename, &mut statbuf) == 0 {
         if g_traceFileStat != 0 {
             g_traceDepth -= 1;
-            fprintf(
-                stderr,
-                c"Trace:FileStat: %*s< %d\n".as_ptr(),
-                g_traceDepth,
-                c"".as_ptr(),
+            eprintln!(
+                "Trace:FileStat: {:>w0$}< {}",
+                "",
                 -(1),
+                w0 = g_traceDepth as usize
             );
         }
         return UTIL_FILESIZE_UNKNOWN as u64;
@@ -1018,12 +936,11 @@ pub unsafe fn UTIL_getFileSize(infilename: *const core::ffi::c_char) -> u64 {
     let size = UTIL_getFileSizeStat(&statbuf);
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s< %d\n".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprintln!(
+            "Trace:FileStat: {:>w0$}< {}",
+            "",
             size as core::ffi::c_int,
+            w0 = g_traceDepth as usize
         );
     }
     size
@@ -1104,14 +1021,9 @@ pub unsafe fn UTIL_getTotalFileSize(
     let mut total = 0u64;
     let mut n: core::ffi::c_uint = 0;
     if g_traceFileStat != 0 {
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s> ".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
-        );
-        fprintf(stderr, c"UTIL_getTotalFileSize(%u)".as_ptr(), nbFiles);
-        fprintf(stderr, c"\n".as_ptr());
+        eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
+        eprint!("UTIL_getTotalFileSize({})", nbFiles);
+        eprintln!();
         g_traceDepth += 1;
     }
     n = 0;
@@ -1120,12 +1032,11 @@ pub unsafe fn UTIL_getTotalFileSize(
         if size == UTIL_FILESIZE_UNKNOWN as u64 {
             if g_traceFileStat != 0 {
                 g_traceDepth -= 1;
-                fprintf(
-                    stderr,
-                    c"Trace:FileStat: %*s< %d\n".as_ptr(),
-                    g_traceDepth,
-                    c"".as_ptr(),
+                eprintln!(
+                    "Trace:FileStat: {:>w0$}< {}",
+                    "",
                     -(1),
+                    w0 = g_traceDepth as usize
                 );
             }
             return UTIL_FILESIZE_UNKNOWN as u64;
@@ -1135,12 +1046,11 @@ pub unsafe fn UTIL_getTotalFileSize(
     }
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
-        fprintf(
-            stderr,
-            c"Trace:FileStat: %*s< %d\n".as_ptr(),
-            g_traceDepth,
-            c"".as_ptr(),
+        eprintln!(
+            "Trace:FileStat: {:>w0$}< {}",
+            "",
             total as core::ffi::c_int,
+            w0 = g_traceDepth as usize
         );
     }
     total
@@ -1309,13 +1219,7 @@ unsafe fn UTIL_assembleFileNamesTable2(
     let table = malloc(size_of::<FileNamesTable>()) as *mut FileNamesTable;
     if table.is_null() {
         if g_utilDisplayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Error : %s, %i : %s".as_ptr(),
-                c"util.c".as_ptr(),
-                803,
-                c"table != NULL".as_ptr(),
-            );
+            eprint!("Error : util.c, {} : table != NULL", 803);
         }
         exit(1);
     }
@@ -1393,13 +1297,7 @@ pub unsafe fn UTIL_mergeFileNamesTable(
     let newTable = UTIL_assembleFileNamesTable(core::ptr::null_mut(), 0, core::ptr::null_mut());
     if newTable.is_null() {
         if g_utilDisplayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Error : %s, %i : %s".as_ptr(),
-                c"util.c".as_ptr(),
-                870,
-                c"newTable != NULL".as_ptr(),
-            );
+            eprint!("Error : util.c, {} : newTable != NULL", 870);
         }
         exit(1);
     }
@@ -1407,13 +1305,7 @@ pub unsafe fn UTIL_mergeFileNamesTable(
     buf = calloc(newTotalTableSize, size_of::<core::ffi::c_char>()) as *mut core::ffi::c_char;
     if buf.is_null() {
         if g_utilDisplayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Error : %s, %i : %s".as_ptr(),
-                c"util.c".as_ptr(),
-                875,
-                c"buf != NULL".as_ptr(),
-            );
+            eprint!("Error : util.c, {} : buf != NULL", 875);
         }
         exit(1);
     }
@@ -1423,13 +1315,7 @@ pub unsafe fn UTIL_mergeFileNamesTable(
         as *mut *const core::ffi::c_char;
     if ((*newTable).fileNames).is_null() {
         if g_utilDisplayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Error : %s, %i : %s".as_ptr(),
-                c"util.c".as_ptr(),
-                880,
-                c"newTable->fileNames != NULL".as_ptr(),
-            );
+            eprint!("Error : util.c, {} : newTable->fileNames != NULL", 880);
         }
         exit(1);
     }
@@ -1536,10 +1422,9 @@ unsafe fn UTIL_prepareFileList(
         *path.add(pathLength) = 0;
         if followLinks == 0 && UTIL_isLink(path) != 0 {
             if g_utilDisplayLevel >= 2 {
-                fprintf(
-                    stderr,
-                    c"Warning : %s is a symbolic link, ignoring\n".as_ptr(),
-                    path,
+                eprintln!(
+                    "Warning : {} is a symbolic link, ignoring",
+                    CStr::from_ptr(path).to_string_lossy()
                 );
             }
             free(path as *mut core::ffi::c_void);
@@ -1673,7 +1558,10 @@ unsafe fn getDirMode(dirName: *const core::ffi::c_char) -> mode_t {
         return DIR_DEFAULT_MODE as mode_t;
     }
     if UTIL_isDirectoryStat(&st) == 0 {
-        fprintf(stderr, c"zstd: expected directory: %s\n".as_ptr(), dirName);
+        eprintln!(
+            "zstd: expected directory: {}",
+            CStr::from_ptr(dirName).to_string_lossy()
+        );
         return DIR_DEFAULT_MODE as mode_t;
     }
     st.st_mode as mode_t
@@ -1754,13 +1642,7 @@ unsafe fn mallocAndJoin2Dir(
         malloc(dir1Size.wrapping_add(dir2Size).wrapping_add(2)) as *mut core::ffi::c_char;
     if outDirBuffer.is_null() {
         if g_utilDisplayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Error : %s, %i : %s".as_ptr(),
-                c"util.c".as_ptr(),
-                1216,
-                c"outDirBuffer != NULL".as_ptr(),
-            );
+            eprint!("Error : util.c, {} : outDirBuffer != NULL", 1216);
         }
         exit(1);
     }
@@ -1881,13 +1763,7 @@ unsafe fn makeUniqueMirroredDestDirs(
         as *mut *mut core::ffi::c_char;
     if uniqueDirNames.is_null() {
         if g_utilDisplayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Error : %s, %i : %s".as_ptr(),
-                c"util.c".as_ptr(),
-                1317,
-                c"uniqueDirNames != NULL".as_ptr(),
-            );
+            eprint!("Error : util.c, {} : uniqueDirNames != NULL", 1317);
         }
         exit(1);
     }
@@ -1944,13 +1820,7 @@ pub unsafe fn UTIL_mirrorSourceFilesDirectories(
         as *mut *mut core::ffi::c_char;
     if srcFileNames.is_null() {
         if g_utilDisplayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Error : %s, %i : %s".as_ptr(),
-                c"util.c".as_ptr(),
-                1359,
-                c"srcFileNames != NULL".as_ptr(),
-            );
+            eprint!("Error : util.c, {} : srcFileNames != NULL", 1359);
         }
         exit(1);
     }
@@ -1960,13 +1830,7 @@ pub unsafe fn UTIL_mirrorSourceFilesDirectories(
             let fname = strdup(*inFileNames.offset(i as isize));
             if fname.is_null() {
                 if g_utilDisplayLevel >= 1 {
-                    fprintf(
-                        stderr,
-                        c"Error : %s, %i : %s".as_ptr(),
-                        c"util.c".as_ptr(),
-                        1365,
-                        c"fname != NULL".as_ptr(),
-                    );
+                    eprint!("Error : util.c, {} : fname != NULL", 1365);
                 }
                 exit(1);
             }
@@ -2070,13 +1934,7 @@ pub unsafe fn UTIL_expandFNT(fnt: *mut *mut FileNamesTable, followLinks: core::f
     let newFNT = UTIL_createExpandedFNT((**fnt).fileNames, (**fnt).tableSize, followLinks);
     if newFNT.is_null() {
         if g_utilDisplayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Error : %s, %i : %s".as_ptr(),
-                c"util.c".as_ptr(),
-                1430,
-                c"newFNT != NULL".as_ptr(),
-            );
+            eprint!("Error : util.c, {} : newFNT != NULL", 1430);
         }
         exit(1);
     }

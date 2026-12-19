@@ -3,8 +3,8 @@ use std::ffi::CStr;
 use std::io::{self, Write};
 
 use libc::{
-    abort, calloc, exit, fclose, fflush, fopen, fprintf, fread, free, malloc, memcpy, setpriority,
-    strlen, strrchr, FILE, PRIO_PROCESS,
+    abort, calloc, exit, fclose, fflush, fopen, fread, free, malloc, memcpy, setpriority, strlen,
+    strrchr, PRIO_PROCESS,
 };
 use libzstd_rs_sys::internal::ZSTD_XXH64_slice;
 use libzstd_rs_sys::lib::common::zstd_common::{ZSTD_getErrorName, ZSTD_isError};
@@ -32,9 +32,6 @@ use crate::lorem::LOREM_genBuffer;
 use crate::timefn::UTIL_support_MT_measurements;
 use crate::util::{UTIL_getFileSize, UTIL_getTotalFileSize, UTIL_isDirectory};
 
-extern "C" {
-    static mut stderr: *mut FILE;
-}
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct BMK_benchResult_t {
@@ -203,16 +200,14 @@ unsafe fn BMK_initCCtx(
     if (*adv).nbWorkers == 1 {
         let zerr = ZSTD_CCtx_setParameter(ctx, ZSTD_cParameter::ZSTD_c_nbWorkers, 0);
         if ZSTD_isError(zerr) != 0 {
-            fprintf(stderr, c"Error : ".as_ptr());
+            eprint!("Error : ");
             fflush(core::ptr::null_mut());
-            fprintf(
-                stderr,
-                c"%s failed : %s".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ctx, ZSTD_cParameter::ZSTD_c_nbWorkers, 0)".as_ptr(),
-                ZSTD_getErrorName(zerr),
+            eprint!(
+                "ZSTD_CCtx_setParameter(ctx, ZSTD_cParameter::ZSTD_c_nbWorkers, 0) failed : {}",
+                CStr::from_ptr(ZSTD_getErrorName(zerr)).to_string_lossy()
             );
             fflush(core::ptr::null_mut());
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
             fflush(core::ptr::null_mut());
             exit(1);
         }
@@ -220,34 +215,22 @@ unsafe fn BMK_initCCtx(
         let zerr_0 =
             ZSTD_CCtx_setParameter(ctx, ZSTD_cParameter::ZSTD_c_nbWorkers, (*adv).nbWorkers);
         if ZSTD_isError(zerr_0) != 0 {
-            fprintf(stderr, c"Error : ".as_ptr());
+            eprint!("Error : ");
             fflush(core::ptr::null_mut());
-            fprintf(
-                stderr,
-                c"%s failed : %s".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ctx, ZSTD_cParameter::ZSTD_c_nbWorkers, adv->nbWorkers)"
-                    .as_ptr(),
-                ZSTD_getErrorName(zerr_0),
-            );
+            eprint!("ZSTD_CCtx_setParameter(ctx, ZSTD_cParameter::ZSTD_c_nbWorkers, adv->nbWorkers) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_0)).to_string_lossy());
             fflush(core::ptr::null_mut());
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
             fflush(core::ptr::null_mut());
             exit(1);
         }
     }
     let zerr_1 = ZSTD_CCtx_setParameter(ctx, ZSTD_cParameter::ZSTD_c_compressionLevel, cLevel);
     if ZSTD_isError(zerr_1) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter(ctx, ZSTD_cParameter::ZSTD_c_compressionLevel, cLevel)"
-                .as_ptr(),
-            ZSTD_getErrorName(zerr_1),
-        );
+        eprint!("ZSTD_CCtx_setParameter(ctx, ZSTD_cParameter::ZSTD_c_compressionLevel, cLevel) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_1)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
@@ -257,16 +240,11 @@ unsafe fn BMK_initCCtx(
         (*adv).useRowMatchFinder,
     );
     if ZSTD_isError(zerr_2) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_useRowMatchFinder, adv->useRowMatchFinder)".as_ptr(),
-            ZSTD_getErrorName(zerr_2),
-        );
+        eprint!("ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_useRowMatchFinder, adv->useRowMatchFinder) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_2)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
@@ -276,49 +254,32 @@ unsafe fn BMK_initCCtx(
         (*adv).ldmFlag,
     );
     if ZSTD_isError(zerr_3) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_enableLongDistanceMatching, adv->ldmFlag)".as_ptr(),
-            ZSTD_getErrorName(zerr_3),
-        );
+        eprint!("ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_enableLongDistanceMatching, adv->ldmFlag) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_3)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
     let zerr_4 =
         ZSTD_CCtx_setParameter(ctx, ZSTD_cParameter::ZSTD_c_ldmMinMatch, (*adv).ldmMinMatch);
     if ZSTD_isError(zerr_4) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter(ctx, ZSTD_cParameter::ZSTD_c_ldmMinMatch, adv->ldmMinMatch)"
-                .as_ptr(),
-            ZSTD_getErrorName(zerr_4),
-        );
+        eprint!("ZSTD_CCtx_setParameter(ctx, ZSTD_cParameter::ZSTD_c_ldmMinMatch, adv->ldmMinMatch) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_4)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
     let zerr_5 = ZSTD_CCtx_setParameter(ctx, ZSTD_cParameter::ZSTD_c_ldmHashLog, (*adv).ldmHashLog);
     if ZSTD_isError(zerr_5) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter(ctx, ZSTD_cParameter::ZSTD_c_ldmHashLog, adv->ldmHashLog)"
-                .as_ptr(),
-            ZSTD_getErrorName(zerr_5),
-        );
+        eprint!("ZSTD_CCtx_setParameter(ctx, ZSTD_cParameter::ZSTD_c_ldmHashLog, adv->ldmHashLog) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_5)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
@@ -328,16 +289,11 @@ unsafe fn BMK_initCCtx(
         (*adv).ldmBucketSizeLog,
     );
     if ZSTD_isError(zerr_6) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_ldmBucketSizeLog, adv->ldmBucketSizeLog)".as_ptr(),
-            ZSTD_getErrorName(zerr_6),
-        );
+        eprint!("ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_ldmBucketSizeLog, adv->ldmBucketSizeLog) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_6)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
@@ -347,16 +303,11 @@ unsafe fn BMK_initCCtx(
         (*adv).ldmHashRateLog,
     );
     if ZSTD_isError(zerr_7) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_ldmHashRateLog, adv->ldmHashRateLog)".as_ptr(),
-            ZSTD_getErrorName(zerr_7),
-        );
+        eprint!("ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_ldmHashRateLog, adv->ldmHashRateLog) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_7)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
@@ -366,16 +317,11 @@ unsafe fn BMK_initCCtx(
         (*comprParams).windowLog as core::ffi::c_int,
     );
     if ZSTD_isError(zerr_8) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_windowLog, (int)comprParams->windowLog)".as_ptr(),
-            ZSTD_getErrorName(zerr_8),
-        );
+        eprint!("ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_windowLog, (int)comprParams->windowLog) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_8)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
@@ -385,16 +331,11 @@ unsafe fn BMK_initCCtx(
         (*comprParams).hashLog as core::ffi::c_int,
     );
     if ZSTD_isError(zerr_9) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_hashLog, (int)comprParams->hashLog)".as_ptr(),
-            ZSTD_getErrorName(zerr_9),
-        );
+        eprint!("ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_hashLog, (int)comprParams->hashLog) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_9)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
@@ -404,16 +345,11 @@ unsafe fn BMK_initCCtx(
         (*comprParams).chainLog as core::ffi::c_int,
     );
     if ZSTD_isError(zerr_10) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_chainLog, (int)comprParams->chainLog)".as_ptr(),
-            ZSTD_getErrorName(zerr_10),
-        );
+        eprint!("ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_chainLog, (int)comprParams->chainLog) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_10)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
@@ -423,16 +359,11 @@ unsafe fn BMK_initCCtx(
         (*comprParams).searchLog as core::ffi::c_int,
     );
     if ZSTD_isError(zerr_11) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_searchLog, (int)comprParams->searchLog)".as_ptr(),
-            ZSTD_getErrorName(zerr_11),
-        );
+        eprint!("ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_searchLog, (int)comprParams->searchLog) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_11)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
@@ -442,16 +373,11 @@ unsafe fn BMK_initCCtx(
         (*comprParams).minMatch as core::ffi::c_int,
     );
     if ZSTD_isError(zerr_12) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_minMatch, (int)comprParams->minMatch)".as_ptr(),
-            ZSTD_getErrorName(zerr_12),
-        );
+        eprint!("ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_minMatch, (int)comprParams->minMatch) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_12)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
@@ -461,16 +387,11 @@ unsafe fn BMK_initCCtx(
         (*comprParams).targetLength as core::ffi::c_int,
     );
     if ZSTD_isError(zerr_13) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_targetLength, (int)comprParams->targetLength)".as_ptr(),
-            ZSTD_getErrorName(zerr_13),
-        );
+        eprint!("ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_targetLength, (int)comprParams->targetLength) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_13)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
@@ -480,16 +401,11 @@ unsafe fn BMK_initCCtx(
         (*adv).literalCompressionMode.to_i32(),
     );
     if ZSTD_isError(zerr_14) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_literalCompressionMode, (int)adv->literalCompressionMode)".as_ptr(),
-            ZSTD_getErrorName(zerr_14),
-        );
+        eprint!("ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_literalCompressionMode, (int)adv->literalCompressionMode) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_14)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
@@ -499,16 +415,11 @@ unsafe fn BMK_initCCtx(
         (*comprParams).strategy as core::ffi::c_int,
     );
     if ZSTD_isError(zerr_15) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_strategy, (int)comprParams->strategy)".as_ptr(),
-            ZSTD_getErrorName(zerr_15),
-        );
+        eprint!("ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_strategy, (int)comprParams->strategy) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_15)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
@@ -518,31 +429,24 @@ unsafe fn BMK_initCCtx(
         (*adv).targetCBlockSize as core::ffi::c_int,
     );
     if ZSTD_isError(zerr_16) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_targetCBlockSize, (int)adv->targetCBlockSize)".as_ptr(),
-            ZSTD_getErrorName(zerr_16),
-        );
+        eprint!("ZSTD_CCtx_setParameter( ctx, ZSTD_cParameter::ZSTD_c_targetCBlockSize, (int)adv->targetCBlockSize) failed : {}", CStr::from_ptr(ZSTD_getErrorName(zerr_16)).to_string_lossy());
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
     let zerr_17 = ZSTD_CCtx_loadDictionary(ctx, dictBuffer, dictBufferSize);
     if ZSTD_isError(zerr_17) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_CCtx_loadDictionary(ctx, dictBuffer, dictBufferSize)".as_ptr(),
-            ZSTD_getErrorName(zerr_17),
+        eprint!(
+            "ZSTD_CCtx_loadDictionary(ctx, dictBuffer, dictBufferSize) failed : {}",
+            CStr::from_ptr(ZSTD_getErrorName(zerr_17)).to_string_lossy()
         );
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
@@ -554,31 +458,27 @@ unsafe fn BMK_initDCtx(
 ) {
     let zerr = ZSTD_DCtx_reset(dctx, ZSTD_ResetDirective::ZSTD_reset_session_and_parameters);
     if ZSTD_isError(zerr) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_DCtx_reset(dctx, ZSTD_reset_session_and_parameters)".as_ptr(),
-            ZSTD_getErrorName(zerr),
+        eprint!(
+            "ZSTD_DCtx_reset(dctx, ZSTD_reset_session_and_parameters) failed : {}",
+            CStr::from_ptr(ZSTD_getErrorName(zerr)).to_string_lossy()
         );
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
     let zerr_0 = ZSTD_DCtx_loadDictionary(dctx, dictBuffer, dictBufferSize);
     if ZSTD_isError(zerr_0) != 0 {
-        fprintf(stderr, c"Error : ".as_ptr());
+        eprint!("Error : ");
         fflush(core::ptr::null_mut());
-        fprintf(
-            stderr,
-            c"%s failed : %s".as_ptr(),
-            c"ZSTD_DCtx_loadDictionary(dctx, dictBuffer, dictBufferSize)".as_ptr(),
-            ZSTD_getErrorName(zerr_0),
+        eprint!(
+            "ZSTD_DCtx_loadDictionary(dctx, dictBuffer, dictBufferSize) failed : {}",
+            CStr::from_ptr(ZSTD_getErrorName(zerr_0)).to_string_lossy()
         );
         fflush(core::ptr::null_mut());
-        fprintf(stderr, c" \n".as_ptr());
+        eprintln!(" ");
         fflush(core::ptr::null_mut());
         exit(1);
     }
@@ -758,18 +658,15 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
                     size_of::<BMK_benchOutcome_t>(),
                 );
                 if displayLevel >= 1 {
-                    fprintf(stderr, c"Error %i : ".as_ptr(), 32);
+                    eprint!("Error {} : ", 32);
                     fflush(core::ptr::null_mut());
                 }
                 if displayLevel >= 1 {
-                    fprintf(
-                        stderr,
-                        c"Decompressed size cannot be determined: cannot benchmark".as_ptr(),
-                    );
+                    eprint!("Decompressed size cannot be determined: cannot benchmark");
                     fflush(core::ptr::null_mut());
                 }
                 if displayLevel >= 1 {
-                    fprintf(stderr, c" \n".as_ptr());
+                    eprintln!(" ");
                     fflush(core::ptr::null_mut());
                 }
                 r.tag = 32;
@@ -791,19 +688,15 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
                     size_of::<BMK_benchOutcome_t>(),
                 );
                 if displayLevel >= 1 {
-                    fprintf(stderr, c"Error %i : ".as_ptr(), 32);
+                    eprint!("Error {} : ", 32);
                     fflush(core::ptr::null_mut());
                 }
                 if displayLevel >= 1 {
-                    fprintf(
-                        stderr,
-                        c"Error while trying to assess decompressed size: data may be invalid"
-                            .as_ptr(),
-                    );
+                    eprint!("Error while trying to assess decompressed size: data may be invalid");
                     fflush(core::ptr::null_mut());
                 }
                 if displayLevel >= 1 {
-                    fprintf(stderr, c" \n".as_ptr());
+                    eprintln!(" ");
                     fflush(core::ptr::null_mut());
                 }
                 r_0.tag = 32;
@@ -832,18 +725,15 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
                 size_of::<BMK_benchOutcome_t>(),
             );
             if displayLevel >= 1 {
-                fprintf(stderr, c"Error %i : ".as_ptr(), 32);
+                eprint!("Error {} : ", 32);
                 fflush(core::ptr::null_mut());
             }
             if displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"decompressed size is too large for local system".as_ptr(),
-                );
+                eprint!("decompressed size is too large for local system");
                 fflush(core::ptr::null_mut());
             }
             if displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
                 fflush(core::ptr::null_mut());
             }
             r_1.tag = 32;
@@ -866,15 +756,15 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
                 size_of::<BMK_benchOutcome_t>(),
             );
             if displayLevel >= 1 {
-                fprintf(stderr, c"Error %i : ".as_ptr(), 33);
+                eprint!("Error {} : ", 33);
                 fflush(core::ptr::null_mut());
             }
             if displayLevel >= 1 {
-                fprintf(stderr, c"allocation error: not enough memory".as_ptr());
+                eprint!("allocation error: not enough memory");
                 fflush(core::ptr::null_mut());
             }
             if displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
                 fflush(core::ptr::null_mut());
             }
             r_2.tag = 33;
@@ -1030,15 +920,15 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
                     size_of::<BMK_benchOutcome_t>(),
                 );
                 if displayLevel >= 1 {
-                    fprintf(stderr, c"Error %i : ".as_ptr(), 30);
+                    eprint!("Error {} : ", 30);
                     fflush(core::ptr::null_mut());
                 }
                 if displayLevel >= 1 {
-                    fprintf(stderr, c"compression error".as_ptr());
+                    eprint!("compression error");
                     fflush(core::ptr::null_mut());
                 }
                 if displayLevel >= 1 {
-                    fprintf(stderr, c" \n".as_ptr());
+                    eprintln!(" ");
                     fflush(core::ptr::null_mut());
                 }
                 r_3.tag = 30;
@@ -1099,15 +989,15 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
                     size_of::<BMK_benchOutcome_t>(),
                 );
                 if displayLevel >= 1 {
-                    fprintf(stderr, c"Error %i : ".as_ptr(), 30);
+                    eprint!("Error {} : ", 30);
                     fflush(core::ptr::null_mut());
                 }
                 if displayLevel >= 1 {
-                    fprintf(stderr, c"decompression error".as_ptr());
+                    eprint!("decompression error");
                     fflush(core::ptr::null_mut());
                 }
                 if displayLevel >= 1 {
-                    fprintf(stderr, c" \n".as_ptr());
+                    eprintln!(" ");
                     fflush(core::ptr::null_mut());
                 }
                 r_4.tag = 30;
@@ -1152,12 +1042,11 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
     let crcCheck = ZSTD_XXH64_slice(result, 0);
     if (*adv).mode == BMK_both && crcOrig != crcCheck {
         let mut u: usize = 0;
-        fprintf(
-            stderr,
-            c"!!! WARNING !!! %14s : Invalid Checksum : %x != %x   \n".as_ptr(),
-            displayName,
+        eprintln!(
+            "!!! WARNING !!! {:>14} : Invalid Checksum : {:x} != {:x}   ",
+            CStr::from_ptr(displayName).to_string_lossy(),
             crcOrig as core::ffi::c_uint,
-            crcCheck as core::ffi::c_uint,
+            crcCheck as core::ffi::c_uint
         );
         fflush(core::ptr::null_mut());
         u = 0;
@@ -1169,11 +1058,7 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
                 let mut bNb: core::ffi::c_uint = 0;
                 let mut pos: core::ffi::c_uint = 0;
                 let mut bacc = 0usize;
-                fprintf(
-                    stderr,
-                    c"Decoding error at pos %u ".as_ptr(),
-                    u as core::ffi::c_uint,
-                );
+                eprint!("Decoding error at pos {} ", u as core::ffi::c_uint);
                 fflush(core::ptr::null_mut());
                 segNb = 0;
                 while segNb < nbChunks {
@@ -1185,80 +1070,65 @@ unsafe fn BMK_benchMemAdvancedNoAlloc(
                 }
                 pos = u.wrapping_sub(bacc) as u32;
                 bNb = pos.wrapping_div((128 * (1 << 10)) as core::ffi::c_uint);
-                fprintf(
-                    stderr,
-                    c"(sample %u, chunk %u, pos %u) \n".as_ptr(),
-                    segNb,
-                    bNb,
-                    pos,
-                );
+                eprintln!("(sample {}, chunk {}, pos {}) ", segNb, bNb, pos);
                 fflush(core::ptr::null_mut());
                 let lowest = if u > 5 { 5 } else { u };
                 let mut n: usize = 0;
-                fprintf(stderr, c"origin: ".as_ptr());
+                eprint!("origin: ");
                 fflush(core::ptr::null_mut());
                 n = lowest;
                 while n > 0 {
-                    fprintf(
-                        stderr,
-                        c"%02X ".as_ptr(),
-                        *(srcBuffer as *const u8).add(u.wrapping_sub(n)) as core::ffi::c_int,
+                    eprint!(
+                        "{:02X} ",
+                        *(srcBuffer as *const u8).add(u.wrapping_sub(n)) as core::ffi::c_int
                     );
                     fflush(core::ptr::null_mut());
                     n = n.wrapping_sub(1);
                 }
-                fprintf(
-                    stderr,
-                    c" :%02X:  ".as_ptr(),
-                    *(srcBuffer as *const u8).add(u) as core::ffi::c_int,
+                eprint!(
+                    " :{:02X}:  ",
+                    *(srcBuffer as *const u8).add(u) as core::ffi::c_int
                 );
                 fflush(core::ptr::null_mut());
                 n = 1;
                 while n < 3 {
-                    fprintf(
-                        stderr,
-                        c"%02X ".as_ptr(),
-                        *(srcBuffer as *const u8).add(u.wrapping_add(n)) as core::ffi::c_int,
+                    eprint!(
+                        "{:02X} ",
+                        *(srcBuffer as *const u8).add(u.wrapping_add(n)) as core::ffi::c_int
                     );
                     fflush(core::ptr::null_mut());
                     n = n.wrapping_add(1);
                 }
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
                 fflush(core::ptr::null_mut());
-                fprintf(stderr, c"decode: ".as_ptr());
+                eprint!("decode: ");
                 fflush(core::ptr::null_mut());
                 n = lowest;
                 while n > 0 {
-                    fprintf(
-                        stderr,
-                        c"%02X ".as_ptr(),
-                        *resultBuffer.add(u.wrapping_sub(n)) as core::ffi::c_int,
+                    eprint!(
+                        "{:02X} ",
+                        *resultBuffer.add(u.wrapping_sub(n)) as core::ffi::c_int
                     );
                     fflush(core::ptr::null_mut());
                     n = n.wrapping_sub(1);
                 }
-                fprintf(
-                    stderr,
-                    c" :%02X:  ".as_ptr(),
-                    *resultBuffer.add(u) as core::ffi::c_int,
-                );
+                eprint!(" :{:02X}:  ", *resultBuffer.add(u) as core::ffi::c_int);
                 fflush(core::ptr::null_mut());
                 n = 1;
                 while n < 3 {
-                    fprintf(
-                        stderr,
-                        c"%02X ".as_ptr(),
-                        *resultBuffer.add(u.wrapping_add(n)) as core::ffi::c_int,
+                    eprint!(
+                        "{:02X} ",
+                        *resultBuffer.add(u.wrapping_add(n)) as core::ffi::c_int
                     );
                     fflush(core::ptr::null_mut());
                     n = n.wrapping_add(1);
                 }
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
                 fflush(core::ptr::null_mut());
                 break;
             } else {
                 if u == srcSize.wrapping_sub(1) {
-                    fprintf(stderr, c"no difference detected\n".as_ptr());
+                    eprintln!("no difference detected");
                     fflush(core::ptr::null_mut());
                 }
                 u = u.wrapping_add(1);
@@ -1440,15 +1310,15 @@ pub unsafe fn BMK_benchMemAdvanced(
             size_of::<BMK_benchOutcome_t>(),
         );
         if displayLevel >= 1 {
-            fprintf(stderr, c"Error %i : ".as_ptr(), 31);
+            eprint!("Error {} : ", 31);
             fflush(core::ptr::null_mut());
         }
         if displayLevel >= 1 {
-            fprintf(stderr, c"allocation error : not enough memory".as_ptr());
+            eprint!("allocation error : not enough memory");
             fflush(core::ptr::null_mut());
         }
         if displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
             fflush(core::ptr::null_mut());
         }
         r.tag = 31;
@@ -1470,15 +1340,15 @@ pub unsafe fn BMK_benchMemAdvanced(
             size_of::<BMK_benchOutcome_t>(),
         );
         if displayLevel >= 1 {
-            fprintf(stderr, c"Error %i : ".as_ptr(), 32);
+            eprint!("Error {} : ", 32);
             fflush(core::ptr::null_mut());
         }
         if displayLevel >= 1 {
-            fprintf(stderr, c"Dst parameters not coherent".as_ptr());
+            eprint!("Dst parameters not coherent");
             fflush(core::ptr::null_mut());
         }
         if displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
             fflush(core::ptr::null_mut());
         }
         r_0.tag = 32;
@@ -1539,24 +1409,21 @@ unsafe fn BMK_benchCLevels(
     }
     if endCLevel > ZSTD_maxCLevel() {
         if displayLevel >= 1 {
-            fprintf(stderr, c"Invalid Compression Level \n".as_ptr());
+            eprintln!("Invalid Compression Level ");
             fflush(core::ptr::null_mut());
         }
         return 15;
     }
     if endCLevel < startCLevel {
         if displayLevel >= 1 {
-            fprintf(stderr, c"Invalid Compression Level Range \n".as_ptr());
+            eprintln!("Invalid Compression Level Range ");
             fflush(core::ptr::null_mut());
         }
         return 15;
     }
     if (*adv).realTime != 0 {
         if displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"Note : switching to real-time priority \n".as_ptr(),
-            );
+            eprintln!("Note : switching to real-time priority ");
             fflush(core::ptr::null_mut());
         }
         setpriority(PRIO_PROCESS, 0, -20);
@@ -1612,7 +1479,7 @@ pub unsafe fn BMK_syntheticTest(
     let srcBuffer = malloc(benchedSize);
     if srcBuffer.is_null() {
         if displayLevel >= 1 {
-            fprintf(stderr, c"allocation error : not enough memory \n".as_ptr());
+            eprintln!("allocation error : not enough memory ");
             fflush(core::ptr::null_mut());
         }
         return 16;
@@ -1679,20 +1546,18 @@ unsafe fn BMK_loadFiles(
         let mut fileSize = UTIL_getFileSize(filename);
         if UTIL_isDirectory(filename) != 0 {
             if displayLevel >= 2 {
-                fprintf(
-                    stderr,
-                    c"Ignoring %s directory...       \n".as_ptr(),
-                    filename,
+                eprintln!(
+                    "Ignoring {} directory...       ",
+                    CStr::from_ptr(filename).to_string_lossy()
                 );
                 fflush(core::ptr::null_mut());
             }
             *fileSizes.offset(n as isize) = 0;
         } else if fileSize == UTIL_FILESIZE_UNKNOWN as u64 {
             if displayLevel >= 2 {
-                fprintf(
-                    stderr,
-                    c"Cannot evaluate size of %s, ignoring ... \n".as_ptr(),
-                    filename,
+                eprintln!(
+                    "Cannot evaluate size of {}, ignoring ... ",
+                    CStr::from_ptr(filename).to_string_lossy()
                 );
                 fflush(core::ptr::null_mut());
             }
@@ -1705,15 +1570,18 @@ unsafe fn BMK_loadFiles(
             let f = fopen(filename, c"rb".as_ptr());
             if f.is_null() {
                 if displayLevel >= 1 {
-                    fprintf(stderr, c"Error %i : ".as_ptr(), 10);
+                    eprint!("Error {} : ", 10);
                     fflush(core::ptr::null_mut());
                 }
                 if displayLevel >= 1 {
-                    fprintf(stderr, c"cannot open file %s".as_ptr(), filename);
+                    eprint!(
+                        "cannot open file {}",
+                        CStr::from_ptr(filename).to_string_lossy()
+                    );
                     fflush(core::ptr::null_mut());
                 }
                 if displayLevel >= 1 {
-                    fprintf(stderr, c" \n".as_ptr());
+                    eprintln!(" ");
                     fflush(core::ptr::null_mut());
                 }
                 return 10;
@@ -1734,15 +1602,18 @@ unsafe fn BMK_loadFiles(
             if readSize != fileSize as usize {
                 fclose(f);
                 if displayLevel >= 1 {
-                    fprintf(stderr, c"Error %i : ".as_ptr(), 11);
+                    eprint!("Error {} : ", 11);
                     fflush(core::ptr::null_mut());
                 }
                 if displayLevel >= 1 {
-                    fprintf(stderr, c"invalid read %s".as_ptr(), filename);
+                    eprint!(
+                        "invalid read {}",
+                        CStr::from_ptr(filename).to_string_lossy()
+                    );
                     fflush(core::ptr::null_mut());
                 }
                 if displayLevel >= 1 {
-                    fprintf(stderr, c" \n".as_ptr());
+                    eprintln!(" ");
                     fflush(core::ptr::null_mut());
                 }
                 return 11;
@@ -1756,15 +1627,15 @@ unsafe fn BMK_loadFiles(
     }
     if totalSize == 0 {
         if displayLevel >= 1 {
-            fprintf(stderr, c"Error %i : ".as_ptr(), 12);
+            eprint!("Error {} : ", 12);
             fflush(core::ptr::null_mut());
         }
         if displayLevel >= 1 {
-            fprintf(stderr, c"no data to bench".as_ptr());
+            eprint!("no data to bench");
             fflush(core::ptr::null_mut());
         }
         if displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
             fflush(core::ptr::null_mut());
         }
         return 12;
