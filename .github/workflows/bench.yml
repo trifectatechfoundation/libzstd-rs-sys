@@ -58,6 +58,9 @@ jobs:
           CC=clang cargo build --target ${{matrix.target}} -p test-libzstd-rs-sys --release --examples
           cp target/${{matrix.target}}/release/examples/decompress decompress-clang
           cp target/${{matrix.target}}/release/examples/compress compress-clang
+          CC=clang cargo build --target ${{matrix.target}} --release --bin zstd
+          target/${{matrix.target}}/release/zstd -d re2-exhaustive.txt.zst
+          target/${{matrix.target}}/release/zstd -d zip64support.tar.zst
       - name: Benchmark
         uses: trifectatechfoundation/benchmarker-action@main
         with:
