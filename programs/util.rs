@@ -7,20 +7,12 @@ use libc::__errno_location;
 use libc::__error as __errno_location;
 use libc::{
     calloc, chmod, chown, closedir, dirent, exit, fchmod, fchown, fclose, fopen, fread, free,
-    getchar, malloc, memcpy, mkdir, mode_t, opendir, readdir, realloc, strchr, strcmp, strdup,
-    strlen, strncmp, strrchr, strstr, timespec, DIR, FILE,
+    fstat, getchar, lstat, malloc, memcpy, mkdir, mode_t, opendir, readdir, realloc, stat, strchr,
+    strcmp, strdup, strlen, strncmp, strrchr, strstr, timespec, utimensat, AT_FDCWD, DIR, ENOMEM,
+    FILE, S_IFBLK, S_IFDIR, S_IFIFO, S_IFLNK, S_IFMT, S_IFREG, UTIME_NOW,
 };
 
 extern "C" {
-    fn stat(__file: *const core::ffi::c_char, __buf: *mut Stat) -> core::ffi::c_int;
-    fn fstat(__fd: core::ffi::c_int, __buf: *mut Stat) -> core::ffi::c_int;
-    fn lstat(__file: *const core::ffi::c_char, __buf: *mut Stat) -> core::ffi::c_int;
-    fn utimensat(
-        __fd: core::ffi::c_int,
-        __path: *const core::ffi::c_char,
-        __times: *const timespec,
-        __flags: core::ffi::c_int,
-    ) -> core::ffi::c_int;
     fn qsort(
         __base: *mut core::ffi::c_void,
         __nmemb: usize,
@@ -28,37 +20,7 @@ extern "C" {
         __compar: __compar_fn_t,
     );
 }
-type __dev_t = core::ffi::c_ulong;
-type __uid_t = core::ffi::c_uint;
-type __gid_t = core::ffi::c_uint;
-type __ino_t = core::ffi::c_ulong;
-type __mode_t = core::ffi::c_uint;
-type __nlink_t = core::ffi::c_ulong;
-type __off_t = core::ffi::c_long;
-type __off64_t = core::ffi::c_long;
-type __time_t = core::ffi::c_long;
-type __blkusize = core::ffi::c_long;
-type __blkcnt_t = core::ffi::c_long;
-type __syscall_slong_t = core::ffi::c_long;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct Stat {
-    pub st_dev: __dev_t,
-    pub st_ino: __ino_t,
-    pub st_nlink: __nlink_t,
-    pub st_mode: __mode_t,
-    pub st_uid: __uid_t,
-    pub st_gid: __gid_t,
-    pub __pad0: core::ffi::c_int,
-    pub st_rdev: __dev_t,
-    pub st_size: __off_t,
-    pub st_blksize: __blkusize,
-    pub st_blocks: __blkcnt_t,
-    pub st_atim: timespec,
-    pub st_mtim: timespec,
-    pub st_ctim: timespec,
-    pub __glibc_reserved: [__syscall_slong_t; 3],
-}
+pub type Stat = libc::stat;
 type __compar_fn_t = Option<
     unsafe extern "C" fn(*const core::ffi::c_void, *const core::ffi::c_void) -> core::ffi::c_int,
 >;
@@ -86,11 +48,6 @@ pub struct FileNamesTable {
 pub const EOF: core::ffi::c_int = -(1);
 pub const PATH_SEP: core::ffi::c_int = '/' as i32;
 pub const UTIL_FILESIZE_UNKNOWN: core::ffi::c_int = -(1);
-pub const AT_FDCWD: core::ffi::c_int = -(100);
-pub const __S_IFMT: core::ffi::c_int = 0o170000 as core::ffi::c_int;
-pub const UTIME_NOW: core::ffi::c_long = (1 << 30) - 1;
-pub const ENOMEM: core::ffi::c_int = 12;
-pub const EEXIST: core::ffi::c_int = 17;
 static mut g_traceDepth: core::ffi::c_int = 0;
 pub static mut g_traceFileStat: core::ffi::c_int = 0;
 unsafe fn UTIL_realloc(ptr: *mut core::ffi::c_void, size: usize) -> *mut core::ffi::c_void {
@@ -218,8 +175,7 @@ pub unsafe fn UTIL_isRegularFile(infilename: *const core::ffi::c_char) -> core::
     ret
 }
 pub unsafe fn UTIL_isRegularFileStat(statbuf: *const Stat) -> core::ffi::c_int {
-    (((*statbuf).st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t) as core::ffi::c_int != 0)
-        as core::ffi::c_int
+    (((*statbuf).st_mode & S_IFMT == S_IFREG) as core::ffi::c_int != 0) as core::ffi::c_int
 }
 pub unsafe fn UTIL_chmod(
     filename: *const core::ffi::c_char,
@@ -347,7 +303,10 @@ pub unsafe fn UTIL_utime(
             tv_nsec: UTIME_NOW,
         }
     }; 2];
-    *timebuf.as_mut_ptr().offset(1) = (*statbuf).st_mtim;
+    *timebuf.as_mut_ptr().offset(1) = timespec {
+        tv_sec: (*statbuf).st_mtime,
+        tv_nsec: (*statbuf).st_mtime_nsec,
+    };
     ret = utimensat(
         AT_FDCWD,
         filename,
@@ -378,32 +337,7 @@ pub unsafe fn UTIL_setFDStat(
     statbuf: *const Stat,
 ) -> core::ffi::c_int {
     let mut res = 0;
-    let mut curStatBuf = Stat {
-        st_dev: 0,
-        st_ino: 0,
-        st_nlink: 0,
-        st_mode: 0,
-        st_uid: 0,
-        st_gid: 0,
-        __pad0: 0,
-        st_rdev: 0,
-        st_size: 0,
-        st_blksize: 0,
-        st_blocks: 0,
-        st_atim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_mtim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_ctim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        __glibc_reserved: [0; 3],
-    };
+    let mut curStatBuf = core::mem::zeroed::<Stat>();
     if g_traceFileStat != 0 {
         eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
         eprint!(
@@ -427,11 +361,15 @@ pub unsafe fn UTIL_setFDStat(
         return -(1);
     }
     if fd >= 0 {
-        res += fchown(fd, -(1 as core::ffi::c_int) as __uid_t, (*statbuf).st_gid);
+        res += fchown(
+            fd,
+            -(1 as core::ffi::c_int) as libc::uid_t,
+            (*statbuf).st_gid,
+        );
     } else {
         res += chown(
             filename,
-            -(1 as core::ffi::c_int) as __uid_t,
+            -(1 as core::ffi::c_int) as libc::uid_t,
             (*statbuf).st_gid,
         );
     }
@@ -442,12 +380,16 @@ pub unsafe fn UTIL_setFDStat(
         ((*statbuf).st_mode & 0o777) as mode_t,
     );
     if fd >= 0 {
-        res += fchown(fd, (*statbuf).st_uid, -(1 as core::ffi::c_int) as __gid_t);
+        res += fchown(
+            fd,
+            (*statbuf).st_uid,
+            -(1 as core::ffi::c_int) as libc::gid_t,
+        );
     } else {
         res += chown(
             filename,
             (*statbuf).st_uid,
-            -(1 as core::ffi::c_int) as __gid_t,
+            -(1 as core::ffi::c_int) as libc::gid_t,
         );
     }
     *__errno_location() = 0;
@@ -463,32 +405,7 @@ pub unsafe fn UTIL_setFDStat(
     -res
 }
 pub unsafe fn UTIL_isDirectory(infilename: *const core::ffi::c_char) -> core::ffi::c_int {
-    let mut statbuf = Stat {
-        st_dev: 0,
-        st_ino: 0,
-        st_nlink: 0,
-        st_mode: 0,
-        st_uid: 0,
-        st_gid: 0,
-        __pad0: 0,
-        st_rdev: 0,
-        st_size: 0,
-        st_blksize: 0,
-        st_blocks: 0,
-        st_atim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_mtim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_ctim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        __glibc_reserved: [0; 3],
-    };
+    let mut statbuf = core::mem::zeroed::<Stat>();
     let mut ret: core::ffi::c_int = 0;
     if g_traceFileStat != 0 {
         eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
@@ -520,8 +437,7 @@ pub unsafe fn UTIL_isDirectoryStat(statbuf: *const Stat) -> core::ffi::c_int {
         eprintln!();
         g_traceDepth += 1;
     }
-    ret = (((*statbuf).st_mode & __S_IFMT as __mode_t == 0o40000 as __mode_t) as core::ffi::c_int
-        != 0) as core::ffi::c_int;
+    ret = (((*statbuf).st_mode & S_IFMT == S_IFDIR) as core::ffi::c_int != 0) as core::ffi::c_int;
     if g_traceFileStat != 0 {
         g_traceDepth -= 1;
         eprintln!(
@@ -559,58 +475,8 @@ pub unsafe fn UTIL_isSameFile(
         eprintln!();
         g_traceDepth += 1;
     }
-    let mut file1Stat = Stat {
-        st_dev: 0,
-        st_ino: 0,
-        st_nlink: 0,
-        st_mode: 0,
-        st_uid: 0,
-        st_gid: 0,
-        __pad0: 0,
-        st_rdev: 0,
-        st_size: 0,
-        st_blksize: 0,
-        st_blocks: 0,
-        st_atim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_mtim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_ctim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        __glibc_reserved: [0; 3],
-    };
-    let mut file2Stat = Stat {
-        st_dev: 0,
-        st_ino: 0,
-        st_nlink: 0,
-        st_mode: 0,
-        st_uid: 0,
-        st_gid: 0,
-        __pad0: 0,
-        st_rdev: 0,
-        st_size: 0,
-        st_blksize: 0,
-        st_blocks: 0,
-        st_atim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_mtim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_ctim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        __glibc_reserved: [0; 3],
-    };
+    let mut file1Stat = core::mem::zeroed::<Stat>();
+    let mut file2Stat = core::mem::zeroed::<Stat>();
     ret = (UTIL_stat(fName1, &mut file1Stat) != 0
         && UTIL_stat(fName2, &mut file2Stat) != 0
         && UTIL_isSameFileStat(fName1, fName2, &file1Stat, &file2Stat) != 0)
@@ -668,32 +534,7 @@ pub unsafe fn UTIL_isFIFO(infilename: *const core::ffi::c_char) -> core::ffi::c_
         eprintln!();
         g_traceDepth += 1;
     }
-    let mut statbuf = Stat {
-        st_dev: 0,
-        st_ino: 0,
-        st_nlink: 0,
-        st_mode: 0,
-        st_uid: 0,
-        st_gid: 0,
-        __pad0: 0,
-        st_rdev: 0,
-        st_size: 0,
-        st_blksize: 0,
-        st_blocks: 0,
-        st_atim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_mtim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_ctim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        __glibc_reserved: [0; 3],
-    };
+    let mut statbuf = core::mem::zeroed::<Stat>();
     if UTIL_stat(infilename, &mut statbuf) != 0 && UTIL_isFIFOStat(&statbuf) != 0 {
         if g_traceFileStat != 0 {
             g_traceDepth -= 1;
@@ -718,7 +559,7 @@ pub unsafe fn UTIL_isFIFO(infilename: *const core::ffi::c_char) -> core::ffi::c_
     0
 }
 pub unsafe fn UTIL_isFIFOStat(statbuf: *const Stat) -> core::ffi::c_int {
-    if (*statbuf).st_mode & __S_IFMT as __mode_t == 0o10000 as __mode_t {
+    if (*statbuf).st_mode & S_IFMT == S_IFIFO {
         return 1;
     }
     0
@@ -773,7 +614,7 @@ pub unsafe fn UTIL_isFileDescriptorPipe(filename: *const core::ffi::c_char) -> c
     0
 }
 pub unsafe fn UTIL_isBlockDevStat(statbuf: *const Stat) -> core::ffi::c_int {
-    if (*statbuf).st_mode & __S_IFMT as __mode_t == 0o60000 as __mode_t {
+    if (*statbuf).st_mode & S_IFMT == S_IFBLK {
         return 1;
     }
     0
@@ -788,34 +629,9 @@ pub unsafe fn UTIL_isLink(infilename: *const core::ffi::c_char) -> core::ffi::c_
         eprintln!();
         g_traceDepth += 1;
     }
-    let mut statbuf = Stat {
-        st_dev: 0,
-        st_ino: 0,
-        st_nlink: 0,
-        st_mode: 0,
-        st_uid: 0,
-        st_gid: 0,
-        __pad0: 0,
-        st_rdev: 0,
-        st_size: 0,
-        st_blksize: 0,
-        st_blocks: 0,
-        st_atim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_mtim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_ctim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        __glibc_reserved: [0; 3],
-    };
+    let mut statbuf = core::mem::zeroed::<Stat>();
     let r = lstat(infilename, &mut statbuf);
-    if r == 0 && statbuf.st_mode & __S_IFMT as __mode_t == 0o120000 as __mode_t {
+    if r == 0 && statbuf.st_mode & S_IFMT == S_IFLNK {
         if g_traceFileStat != 0 {
             g_traceDepth -= 1;
             eprintln!(
@@ -890,32 +706,7 @@ pub unsafe fn UTIL_fakeStderrIsConsole() {
     g_fakeStderrIsConsole = 1;
 }
 pub unsafe fn UTIL_getFileSize(infilename: *const core::ffi::c_char) -> u64 {
-    let mut statbuf = Stat {
-        st_dev: 0,
-        st_ino: 0,
-        st_nlink: 0,
-        st_mode: 0,
-        st_uid: 0,
-        st_gid: 0,
-        __pad0: 0,
-        st_rdev: 0,
-        st_size: 0,
-        st_blksize: 0,
-        st_blocks: 0,
-        st_atim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_mtim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_ctim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        __glibc_reserved: [0; 3],
-    };
+    let mut statbuf = core::mem::zeroed::<Stat>();
     if g_traceFileStat != 0 {
         eprint!("Trace:FileStat: {:>w0$}> ", "", w0 = g_traceDepth as usize);
         eprint!(
@@ -953,7 +744,7 @@ pub unsafe fn UTIL_getFileSizeStat(statbuf: *const Stat) -> u64 {
     if UTIL_isRegularFileStat(statbuf) == 0 {
         return UTIL_FILESIZE_UNKNOWN as u64;
     }
-    if (*statbuf).st_mode & __S_IFMT as __mode_t != 0o100000 as __mode_t {
+    if (*statbuf).st_mode & S_IFMT != S_IFREG {
         return UTIL_FILESIZE_UNKNOWN as u64;
     }
     (*statbuf).st_size as u64
@@ -1155,32 +946,7 @@ unsafe fn UTIL_createLinePointers(
 pub unsafe fn UTIL_createFileNamesTable_fromFileList(
     fileList: *const core::ffi::c_char,
 ) -> *mut FileNamesTable {
-    let mut statbuf = Stat {
-        st_dev: 0,
-        st_ino: 0,
-        st_nlink: 0,
-        st_mode: 0,
-        st_uid: 0,
-        st_gid: 0,
-        __pad0: 0,
-        st_rdev: 0,
-        st_size: 0,
-        st_blksize: 0,
-        st_blocks: 0,
-        st_atim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_mtim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_ctim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        __glibc_reserved: [0; 3],
-    };
+    let mut statbuf = core::mem::zeroed::<Stat>();
     let mut buffer = core::ptr::null_mut();
     let mut numLines = 0;
     let mut bufferSize = 0;
@@ -1527,32 +1293,7 @@ unsafe fn isFileNameValidForMirroredOutput(filename: *const core::ffi::c_char) -
 }
 pub const DIR_DEFAULT_MODE: core::ffi::c_int = 0o755 as core::ffi::c_int;
 unsafe fn getDirMode(dirName: *const core::ffi::c_char) -> mode_t {
-    let mut st = Stat {
-        st_dev: 0,
-        st_ino: 0,
-        st_nlink: 0,
-        st_mode: 0,
-        st_uid: 0,
-        st_gid: 0,
-        __pad0: 0,
-        st_rdev: 0,
-        st_size: 0,
-        st_blksize: 0,
-        st_blocks: 0,
-        st_atim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_mtim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_ctim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        __glibc_reserved: [0; 3],
-    };
+    let mut st = core::mem::zeroed::<Stat>();
     if UTIL_stat(dirName, &mut st) == 0 {
         eprintln!(
             "zstd: failed to get DIR stats {}: {}",

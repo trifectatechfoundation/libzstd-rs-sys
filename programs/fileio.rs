@@ -6,8 +6,8 @@ use std::time::Instant;
 use libc::{
     calloc, close, exit, fclose, fdopen, feof, fileno, fopen, fread, free, fseek, ftell, malloc,
     memcpy, mmap, mode_t, munmap, open, remove, sighandler_t, signal, strcmp, strcpy, strlen,
-    strrchr, timespec, FILE, O_CREAT, O_RDONLY, O_TRUNC, O_WRONLY, SIGINT, SIG_DFL, SIG_IGN,
-    S_IRGRP, S_IROTH, S_IRUSR, S_IWGRP, S_IWOTH, S_IWUSR,
+    strrchr, FILE, O_CREAT, O_RDONLY, O_TRUNC, O_WRONLY, SIGINT, SIG_DFL, SIG_IGN, S_IRGRP,
+    S_IROTH, S_IRUSR, S_IWGRP, S_IWOTH, S_IWUSR,
 };
 use libzstd_rs_sys::internal::MEM_readLE32;
 use libzstd_rs_sys::lib::common::zstd_common::{
@@ -689,32 +689,7 @@ pub unsafe fn FIO_determineHasStdinInput(fCtx: *mut FIO_ctx_t, filenames: *const
     }
 }
 unsafe fn FIO_removeFile(path: *const core::ffi::c_char) -> core::ffi::c_int {
-    let mut statbuf = Stat {
-        st_dev: 0,
-        st_ino: 0,
-        st_nlink: 0,
-        st_mode: 0,
-        st_uid: 0,
-        st_gid: 0,
-        __pad0: 0,
-        st_rdev: 0,
-        st_size: 0,
-        st_blksize: 0,
-        st_blocks: 0,
-        st_atim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_mtim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_ctim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        __glibc_reserved: [0; 3],
-    };
+    let mut statbuf = core::mem::zeroed::<Stat>();
     if UTIL_stat(path, &mut statbuf) == 0 {
         if g_display_prefs.displayLevel >= 2 {
             eprintln!(
@@ -1547,32 +1522,7 @@ unsafe fn FIO_createCResources(
             dictBufferType: FIO_mallocDict,
         },
         dictFileName: core::ptr::null::<core::ffi::c_char>(),
-        dictFileStat: Stat {
-            st_dev: 0,
-            st_ino: 0,
-            st_nlink: 0,
-            st_mode: 0,
-            st_uid: 0,
-            st_gid: 0,
-            __pad0: 0,
-            st_rdev: 0,
-            st_size: 0,
-            st_blksize: 0,
-            st_blocks: 0,
-            st_atim: timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            },
-            st_mtim: timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            },
-            st_ctim: timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            },
-            __glibc_reserved: [0; 3],
-        },
+        dictFileStat: core::mem::zeroed::<Stat>(),
         cctx: core::ptr::null_mut::<ZSTD_CStream>(),
         writeCtx: core::ptr::null_mut::<WritePoolCtx_t>(),
         readCtx: core::ptr::null_mut::<ReadPoolCtx_t>(),
@@ -3765,32 +3715,7 @@ unsafe fn FIO_compressFilename_srcFile(
 ) -> core::ffi::c_int {
     let mut result: core::ffi::c_int = 0;
     let mut srcFile = core::ptr::null_mut::<FILE>();
-    let mut srcFileStat = Stat {
-        st_dev: 0,
-        st_ino: 0,
-        st_nlink: 0,
-        st_mode: 0,
-        st_uid: 0,
-        st_gid: 0,
-        __pad0: 0,
-        st_rdev: 0,
-        st_size: 0,
-        st_blksize: 0,
-        st_blocks: 0,
-        st_atim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_mtim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_ctim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        __glibc_reserved: [0; 3],
-    };
+    let mut srcFileStat = core::mem::zeroed::<Stat>();
     let mut fileSize = UTIL_FILESIZE_UNKNOWN as u64;
     if g_display_prefs.displayLevel >= 6 {
         eprintln!(
@@ -4299,32 +4224,7 @@ unsafe fn FIO_createDResources(
 ) -> dRess_t {
     let mut useMMap = ((*prefs).mmapDict == ParamSwitch::Enable) as core::ffi::c_int;
     let forceNoUseMMap = ((*prefs).mmapDict == ParamSwitch::Disable) as core::ffi::c_int;
-    let mut statbuf = Stat {
-        st_dev: 0,
-        st_ino: 0,
-        st_nlink: 0,
-        st_mode: 0,
-        st_uid: 0,
-        st_gid: 0,
-        __pad0: 0,
-        st_rdev: 0,
-        st_size: 0,
-        st_blksize: 0,
-        st_blocks: 0,
-        st_atim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_mtim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_ctim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        __glibc_reserved: [0; 3],
-    };
+    let mut statbuf = core::mem::zeroed::<Stat>();
     let mut ress = dRess_t {
         dict: FIO_Dict_t {
             dictBuffer: core::ptr::null_mut::<core::ffi::c_void>(),
@@ -5194,32 +5094,7 @@ unsafe fn FIO_decompressSrcFile(
     srcFileName: *const core::ffi::c_char,
 ) -> core::ffi::c_int {
     let mut srcFile = core::ptr::null_mut::<FILE>();
-    let mut srcFileStat = Stat {
-        st_dev: 0,
-        st_ino: 0,
-        st_nlink: 0,
-        st_mode: 0,
-        st_uid: 0,
-        st_gid: 0,
-        __pad0: 0,
-        st_rdev: 0,
-        st_size: 0,
-        st_blksize: 0,
-        st_blocks: 0,
-        st_atim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_mtim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_ctim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        __glibc_reserved: [0; 3],
-    };
+    let mut srcFileStat = core::mem::zeroed::<Stat>();
     let mut result: core::ffi::c_int = 0;
     let mut fileSize = UTIL_FILESIZE_UNKNOWN as u64;
     if UTIL_isDirectory(srcFileName) != 0 {
@@ -5744,32 +5619,7 @@ unsafe fn getFileInfo_fileConfirmed(
     inFileName: *const core::ffi::c_char,
 ) -> InfoError {
     let mut status = info_success;
-    let mut srcFileStat = Stat {
-        st_dev: 0,
-        st_ino: 0,
-        st_nlink: 0,
-        st_mode: 0,
-        st_uid: 0,
-        st_gid: 0,
-        __pad0: 0,
-        st_rdev: 0,
-        st_size: 0,
-        st_blksize: 0,
-        st_blocks: 0,
-        st_atim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_mtim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        st_ctim: timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        },
-        __glibc_reserved: [0; 3],
-    };
+    let mut srcFileStat = core::mem::zeroed::<Stat>();
     let srcFile = FIO_openSrcFile(core::ptr::null(), inFileName, &mut srcFileStat);
     if srcFile.is_null() {
         if g_display_prefs.displayLevel >= 1 {
