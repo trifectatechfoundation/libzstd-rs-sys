@@ -1,19 +1,16 @@
 use std::io;
 
 use libc::{
-    exit, fclose, feof, ferror, fprintf, fread, free, fseek, fwrite, malloc, memcpy,
-    pthread_cond_destroy, pthread_cond_init, pthread_cond_signal, pthread_cond_t,
-    pthread_cond_wait, pthread_condattr_t, pthread_mutex_destroy, pthread_mutex_init,
-    pthread_mutex_lock, pthread_mutex_t, pthread_mutex_unlock, pthread_mutexattr_t, FILE,
+    exit, fclose, feof, ferror, fread, free, fseek, fwrite, malloc, memcpy, pthread_cond_destroy,
+    pthread_cond_init, pthread_cond_signal, pthread_cond_t, pthread_cond_wait, pthread_condattr_t,
+    pthread_mutex_destroy, pthread_mutex_init, pthread_mutex_lock, pthread_mutex_t,
+    pthread_mutex_unlock, pthread_mutexattr_t, FILE,
 };
 use libzstd_rs_sys::internal::{POOL_create, POOL_ctx, POOL_free, POOL_function, POOL_joinJobs};
 use libzstd_rs_sys::ParamSwitch;
 
 use crate::fileio::g_display_prefs;
 
-extern "C" {
-    static mut stderr: *mut FILE;
-}
 pub type FIO_progressSetting_e = core::ffi::c_uint;
 pub const FIO_ps_always: FIO_progressSetting_e = 2;
 pub const FIO_ps_never: FIO_progressSetting_e = 1;
@@ -127,18 +124,13 @@ unsafe fn AIO_fwriteSparse(
         let sizeCheck = fwrite(buffer, 1, bufferSize, file);
         if sizeCheck != bufferSize {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio_asyncio.c".as_ptr(),
-                    50,
-                );
+                eprintln!("Error defined at fileio_asyncio.c, line {} : ", 50);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 70);
+                eprint!("error {} : ", 70);
             }
             if g_display_prefs.displayLevel >= 1 {
                 eprintln!(
@@ -159,24 +151,19 @@ unsafe fn AIO_fwriteSparse(
         ) != 0
         {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio_asyncio.c".as_ptr(),
-                    57,
-                );
+                eprintln!("Error defined at fileio_asyncio.c, line {} : ", 57);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 91);
+                eprint!("error {} : ", 91);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"1 GB skip error (sparse file support)".as_ptr());
+                eprint!("1 GB skip error (sparse file support)");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(91);
         }
@@ -197,24 +184,19 @@ unsafe fn AIO_fwriteSparse(
             let nbNon0ST = seg0SizeT.wrapping_sub(nb0T);
             if fseek(file, storedSkips as core::ffi::c_long, SEEK_CUR) != 0 {
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"zstd: ".as_ptr());
+                    eprint!("zstd: ");
                 }
                 if g_display_prefs.displayLevel >= 5 {
-                    fprintf(
-                        stderr,
-                        c"Error defined at %s, line %i : \n".as_ptr(),
-                        c"fileio_asyncio.c".as_ptr(),
-                        77,
-                    );
+                    eprintln!("Error defined at fileio_asyncio.c, line {} : ", 77);
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"error %i : ".as_ptr(), 92);
+                    eprint!("error {} : ", 92);
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"Sparse skip error ; try --no-sparse".as_ptr());
+                    eprint!("Sparse skip error ; try --no-sparse");
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c" \n".as_ptr());
+                    eprintln!(" ");
                 }
                 exit(92);
             }
@@ -227,18 +209,13 @@ unsafe fn AIO_fwriteSparse(
             ) != nbNon0ST
             {
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"zstd: ".as_ptr());
+                    eprint!("zstd: ");
                 }
                 if g_display_prefs.displayLevel >= 5 {
-                    fprintf(
-                        stderr,
-                        c"Error defined at %s, line %i : \n".as_ptr(),
-                        c"fileio_asyncio.c".as_ptr(),
-                        82,
-                    );
+                    eprintln!("Error defined at fileio_asyncio.c, line {} : ", 82);
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"error %i : ".as_ptr(), 93);
+                    eprint!("error {} : ", 93);
                 }
                 if g_display_prefs.displayLevel >= 1 {
                     eprintln!(
@@ -265,41 +242,31 @@ unsafe fn AIO_fwriteSparse(
             let restSize = restEnd.offset_from(restPtr) as usize;
             if fseek(file, storedSkips as core::ffi::c_long, SEEK_CUR) != 0 {
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"zstd: ".as_ptr());
+                    eprint!("zstd: ");
                 }
                 if g_display_prefs.displayLevel >= 5 {
-                    fprintf(
-                        stderr,
-                        c"Error defined at %s, line %i : \n".as_ptr(),
-                        c"fileio_asyncio.c".as_ptr(),
-                        100,
-                    );
+                    eprintln!("Error defined at fileio_asyncio.c, line {} : ", 100);
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"error %i : ".as_ptr(), 92);
+                    eprint!("error {} : ", 92);
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"Sparse skip error ; try --no-sparse".as_ptr());
+                    eprint!("Sparse skip error ; try --no-sparse");
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c" \n".as_ptr());
+                    eprintln!(" ");
                 }
                 exit(92);
             }
             if fwrite(restPtr as *const core::ffi::c_void, 1, restSize, file) != restSize {
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"zstd: ".as_ptr());
+                    eprint!("zstd: ");
                 }
                 if g_display_prefs.displayLevel >= 5 {
-                    fprintf(
-                        stderr,
-                        c"Error defined at %s, line %i : \n".as_ptr(),
-                        c"fileio_asyncio.c".as_ptr(),
-                        103,
-                    );
+                    eprintln!("Error defined at fileio_asyncio.c, line {} : ", 103);
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"error %i : ".as_ptr(), 95);
+                    eprint!("error {} : ", 95);
                 }
                 if g_display_prefs.displayLevel >= 1 {
                     eprintln!(
@@ -331,24 +298,19 @@ unsafe fn AIO_fwriteSparseEnd(
         ) != 0
         {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio_asyncio.c".as_ptr(),
-                    118,
-                );
+                eprintln!("Error defined at fileio_asyncio.c, line {} : ", 118);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 69);
+                eprint!("error {} : ", 69);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"Final skip error (sparse file support)".as_ptr());
+                eprint!("Final skip error (sparse file support)");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(69);
         }
@@ -361,18 +323,13 @@ unsafe fn AIO_fwriteSparseEnd(
         ) != 1
         {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio_asyncio.c".as_ptr(),
-                    123,
-                );
+                eprintln!("Error defined at fileio_asyncio.c, line {} : ", 123);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 69);
+                eprint!("error {} : ", 69);
             }
             if g_display_prefs.displayLevel >= 1 {
                 eprintln!(
@@ -392,24 +349,19 @@ unsafe fn AIO_IOPool_createIoJob(ctx: *mut IOPoolCtx_t, bufferSize: usize) -> *m
     let buffer = malloc(bufferSize);
     if job.is_null() || buffer.is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio_asyncio.c".as_ptr(),
-                150,
-            );
+            eprintln!("Error defined at fileio_asyncio.c, line {} : ", 150);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 101);
+            eprint!("error {} : ", 101);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"Allocation error : not enough memory".as_ptr());
+            eprint!("Allocation error : not enough memory");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(101);
     }
@@ -431,24 +383,19 @@ unsafe fn AIO_IOPool_createThreadPool(ctx: *mut IOPoolCtx_t, prefs: *const FIO_p
         ) != 0
         {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio_asyncio.c".as_ptr(),
-                    169,
-                );
+                eprintln!("Error defined at fileio_asyncio.c, line {} : ", 169);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 102);
+                eprint!("error {} : ", 102);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"Failed creating ioJobsMutex mutex".as_ptr());
+                eprint!("Failed creating ioJobsMutex mutex");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(102);
         }
@@ -457,24 +404,19 @@ unsafe fn AIO_IOPool_createThreadPool(ctx: *mut IOPoolCtx_t, prefs: *const FIO_p
         (*ctx).threadPoolActive = 1;
         if ((*ctx).threadPool).is_null() {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio_asyncio.c".as_ptr(),
-                    176,
-                );
+                eprintln!("Error defined at fileio_asyncio.c, line {} : ", 176);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 104);
+                eprint!("error {} : ", 104);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"Failed creating I/O thread pool".as_ptr());
+                eprint!("Failed creating I/O thread pool");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(104);
         }
@@ -639,24 +581,19 @@ pub unsafe fn AIO_WritePool_create(
     let ctx = malloc(size_of::<WritePoolCtx_t>()) as *mut WritePoolCtx_t;
     if ctx.is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio_asyncio.c".as_ptr(),
-                384,
-            );
+            eprintln!("Error defined at fileio_asyncio.c, line {} : ", 384);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 100);
+            eprint!("error {} : ", 100);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"Allocation error : not enough memory".as_ptr());
+            eprint!("Allocation error : not enough memory");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(100);
     }
@@ -758,48 +695,38 @@ unsafe fn AIO_ReadPool_executeReadJob(opaque: *mut core::ffi::c_void) {
     if (*job).usedBufferSize < (*job).bufferSize {
         if ferror((*job).file) != 0 {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio_asyncio.c".as_ptr(),
-                    499,
-                );
+                eprintln!("Error defined at fileio_asyncio.c, line {} : ", 499);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 37);
+                eprint!("error {} : ", 37);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"Read error".as_ptr());
+                eprint!("Read error");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(37);
         } else if feof((*job).file) != 0 {
             (*ctx).reachedEof = 1;
         } else {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio_asyncio.c".as_ptr(),
-                    503,
-                );
+                eprintln!("Error defined at fileio_asyncio.c, line {} : ", 503);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 37);
+                eprint!("error {} : ", 37);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"Unexpected short read".as_ptr());
+                eprint!("Unexpected short read");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(37);
         }
@@ -843,24 +770,19 @@ pub unsafe fn AIO_ReadPool_create(
     let ctx = malloc(size_of::<ReadPoolCtx_t>()) as *mut ReadPoolCtx_t;
     if ctx.is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio_asyncio.c".as_ptr(),
-                549,
-            );
+            eprintln!("Error defined at fileio_asyncio.c, line {} : ", 549);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 100);
+            eprint!("error {} : ", 100);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"Allocation error : not enough memory".as_ptr());
+            eprint!("Allocation error : not enough memory");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(100);
     }
@@ -873,24 +795,19 @@ pub unsafe fn AIO_ReadPool_create(
     (*ctx).coalesceBuffer = malloc(bufferSize * 2) as *mut u8;
     if ((*ctx).coalesceBuffer).is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio_asyncio.c".as_ptr(),
-                553,
-            );
+            eprintln!("Error defined at fileio_asyncio.c, line {} : ", 553);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 100);
+            eprint!("error {} : ", 100);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"Allocation error : not enough memory".as_ptr());
+            eprint!("Allocation error : not enough memory");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(100);
     }
@@ -905,24 +822,19 @@ pub unsafe fn AIO_ReadPool_create(
         ) != 0
     {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio_asyncio.c".as_ptr(),
-                561,
-            );
+            eprintln!("Error defined at fileio_asyncio.c, line {} : ", 561);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 103);
+            eprint!("error {} : ", 103);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"Failed creating jobCompletedCond cond".as_ptr());
+            eprint!("Failed creating jobCompletedCond cond");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(103);
     }

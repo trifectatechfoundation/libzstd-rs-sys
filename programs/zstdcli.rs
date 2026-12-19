@@ -1,7 +1,7 @@
 use core::ptr;
 use std::ffi::CStr;
 
-use libc::{exit, fprintf, getchar, getenv, strcmp, strlen, strncmp, strrchr, FILE};
+use libc::{exit, getchar, getenv, strcmp, strlen, strncmp, strrchr, FILE};
 use libzstd_rs_sys::lib::common::zstd_common::{ZSTD_isDeterministicBuild, ZSTD_versionString};
 use libzstd_rs_sys::lib::compress::zstd_compress::{
     ZSTD_cParam_getBounds, ZSTD_getCParams, ZSTD_maxCLevel, ZSTD_minCLevel,
@@ -153,19 +153,13 @@ static mut g_displayLevel: core::ffi::c_int = DISPLAY_LEVEL_DEFAULT;
 unsafe fn checkLibVersion() {
     if strcmp(c"1.5.8".as_ptr(), ZSTD_versionString()) != 0 {
         if g_displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Error : incorrect library version (expecting : %s ; actual : %s ) \n".as_ptr(),
-                c"1.5.8".as_ptr(),
-                ZSTD_versionString(),
+            eprintln!(
+                "Error : incorrect library version (expecting : 1.5.8 ; actual : {} ) ",
+                CStr::from_ptr(ZSTD_versionString()).to_string_lossy()
             );
         }
         if g_displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Please update library to version %s, or use stand-alone zstd binary \n".as_ptr(),
-                c"1.5.8".as_ptr(),
-            );
+            eprintln!("Please update library to version 1.5.8, or use stand-alone zstd binary ");
         }
         exit(1);
     }
@@ -356,14 +350,17 @@ unsafe fn usageAdvanced(programName: *const core::ffi::c_char) {
 }
 unsafe fn badUsage(programName: *const core::ffi::c_char, parameter: *const core::ffi::c_char) {
     if g_displayLevel >= 1 {
-        fprintf(stderr, c"Incorrect parameter: %s \n".as_ptr(), parameter);
+        eprintln!(
+            "Incorrect parameter: {} ",
+            CStr::from_ptr(parameter).to_string_lossy()
+        );
     }
     if g_displayLevel >= 2 {
         eprint!("{}", usage(programName));
     }
 }
 unsafe fn waitEnter() {
-    fprintf(stderr, c"Press enter to continue... \n".as_ptr());
+    eprintln!("Press enter to continue... ");
     getchar();
 }
 unsafe fn lastNameFromPath(path: *const core::ffi::c_char) -> *const core::ffi::c_char {
@@ -378,7 +375,7 @@ unsafe fn lastNameFromPath(path: *const core::ffi::c_char) -> *const core::ffi::
 }
 unsafe fn errorOut(msg: *const core::ffi::c_char) {
     if g_displayLevel >= 1 {
-        fprintf(stderr, c"%s \n".as_ptr(), msg);
+        eprintln!("{} ", CStr::from_ptr(msg).to_string_lossy());
     }
     exit(1);
 }
@@ -561,14 +558,13 @@ unsafe fn parseCoverParameters(
         return 0;
     }
     if g_displayLevel >= 4 {
-        fprintf(
-            stderr,
-            c"cover: k=%u\nd=%u\nsteps=%u\nsplit=%u\nshrink%u\n".as_ptr(),
+        eprintln!(
+            "cover: k={}\nd={}\nsteps={}\nsplit={}\nshrink{}",
             (*params).k,
             (*params).d,
             (*params).steps,
             ((*params).splitPoint * 100.0) as core::ffi::c_uint,
-            (*params).shrinkDictMaxRegression,
+            (*params).shrinkDictMaxRegression
         );
     }
     1
@@ -635,16 +631,15 @@ unsafe fn parseFastCoverParameters(
         return 0;
     }
     if g_displayLevel >= 4 {
-        fprintf(
-            stderr,
-            c"cover: k=%u\nd=%u\nf=%u\nsteps=%u\nsplit=%u\naccel=%u\nshrink=%u\n".as_ptr(),
+        eprintln!(
+            "cover: k={}\nd={}\nf={}\nsteps={}\nsplit={}\naccel={}\nshrink={}",
             (*params).k,
             (*params).d,
             (*params).f,
             (*params).steps,
             ((*params).splitPoint * 100.0) as core::ffi::c_uint,
             (*params).accel,
-            (*params).shrinkDictMaxRegression,
+            (*params).shrinkDictMaxRegression
         );
     }
     1
@@ -663,7 +658,7 @@ unsafe fn parseLegacyParameters(
         return 0;
     }
     if g_displayLevel >= 4 {
-        fprintf(stderr, c"legacy: selectivity=%u\n".as_ptr(), *selectivity);
+        eprintln!("legacy: selectivity={}", *selectivity);
     }
     1
 }
@@ -712,7 +707,7 @@ unsafe fn parseAdaptParameters(
             stringPtr = stringPtr.offset(1);
         } else {
             if g_displayLevel >= 4 {
-                fprintf(stderr, c"invalid compression parameter \n".as_ptr());
+                eprintln!("invalid compression parameter ");
             }
             return 0;
         }
@@ -722,7 +717,7 @@ unsafe fn parseAdaptParameters(
     }
     if *adaptMinPtr > *adaptMaxPtr {
         if g_displayLevel >= 4 {
-            fprintf(stderr, c"incoherent adaptation limits \n".as_ptr());
+            eprintln!("incoherent adaptation limits ");
         }
         return 0;
     }
@@ -831,7 +826,7 @@ unsafe fn parseCompressionParameters(
             stringPtr = stringPtr.offset(1);
         } else {
             if g_displayLevel >= 4 {
-                fprintf(stderr, c"invalid compression parameter \n".as_ptr());
+                eprintln!("invalid compression parameter ");
             }
             return 0;
         }
@@ -929,44 +924,30 @@ unsafe fn printDefaultCParams(
     };
     let cParams = ZSTD_getCParams(cLevel, fileSize, dictSize);
     if fileSize != UTIL_FILESIZE_UNKNOWN as core::ffi::c_ulonglong {
-        fprintf(stderr, c"%s (%llu bytes)\n".as_ptr(), filename, fileSize);
+        eprintln!(
+            "{} ({} bytes)",
+            CStr::from_ptr(filename).to_string_lossy(),
+            fileSize
+        );
     } else {
-        fprintf(stderr, c"%s (src size unknown)\n".as_ptr(), filename);
+        eprintln!(
+            "{} (src size unknown)",
+            CStr::from_ptr(filename).to_string_lossy()
+        );
     }
-    fprintf(
-        stderr,
-        c" - windowLog     : %u\n".as_ptr(),
-        cParams.windowLog,
-    );
-    fprintf(
-        stderr,
-        c" - chainLog      : %u\n".as_ptr(),
-        cParams.chainLog,
-    );
-    fprintf(stderr, c" - hashLog       : %u\n".as_ptr(), cParams.hashLog);
-    fprintf(
-        stderr,
-        c" - searchLog     : %u\n".as_ptr(),
-        cParams.searchLog,
-    );
-    fprintf(
-        stderr,
-        c" - minMatch      : %u\n".as_ptr(),
-        cParams.minMatch,
-    );
-    fprintf(
-        stderr,
-        c" - targetLength  : %u\n".as_ptr(),
-        cParams.targetLength,
-    );
+    eprintln!(" - windowLog     : {}", cParams.windowLog);
+    eprintln!(" - chainLog      : {}", cParams.chainLog);
+    eprintln!(" - hashLog       : {}", cParams.hashLog);
+    eprintln!(" - searchLog     : {}", cParams.searchLog);
+    eprintln!(" - minMatch      : {}", cParams.minMatch);
+    eprintln!(" - targetLength  : {}", cParams.targetLength);
     assert!(
         (cParams.strategy as core::ffi::c_uint) < (ZSTD_NB_STRATEGIES + 1) as core::ffi::c_uint
     );
-    fprintf(
-        stderr,
-        c" - strategy      : %s (%u)\n".as_ptr(),
-        ZSTD_strategyMap[cParams.strategy as usize].as_ptr(),
-        cParams.strategy as core::ffi::c_uint,
+    eprintln!(
+        " - strategy      : {} ({})",
+        CStr::from_ptr(ZSTD_strategyMap[cParams.strategy as usize].as_ptr()).to_string_lossy(),
+        cParams.strategy as core::ffi::c_uint
     );
 }
 unsafe fn printActualCParams(
@@ -1018,16 +999,15 @@ unsafe fn printActualCParams(
     } else {
         (*cParams).strategy as core::ffi::c_uint
     }) as ZSTD_strategy;
-    fprintf(
-        stderr,
-        c"--zstd=wlog=%d,clog=%d,hlog=%d,slog=%d,mml=%d,tlen=%d,strat=%d\n".as_ptr(),
+    eprintln!(
+        "--zstd=wlog={},clog={},hlog={},slog={},mml={},tlen={},strat={}",
         actualCParams.windowLog,
         actualCParams.chainLog,
         actualCParams.hashLog,
         actualCParams.searchLog,
         actualCParams.minMatch,
         actualCParams.targetLength,
-        actualCParams.strategy as core::ffi::c_uint,
+        actualCParams.strategy as core::ffi::c_uint
     );
 }
 const ENV_CLEVEL: &CStr = c"ZSTD_CLEVEL";
@@ -1047,13 +1027,7 @@ unsafe fn init_cLevel() -> core::ffi::c_int {
             let mut absLevel: core::ffi::c_uint = 0;
             if readU32FromCharChecked(&mut ptr, &mut absLevel) != 0 {
                 if g_displayLevel >= 2 {
-                    fprintf(
-                        stderr,
-                        c"Ignore environment variable setting %s=%s: numeric value too large \n"
-                            .as_ptr(),
-                        c"ZSTD_CLEVEL".as_ptr(),
-                        env,
-                    );
+                    eprintln!("Ignore environment variable setting ZSTD_CLEVEL={}: numeric value too large ", CStr::from_ptr(env).to_string_lossy());
                 }
                 return ZSTDCLI_CLEVEL_DEFAULT;
             } else if *ptr as core::ffi::c_int == 0 {
@@ -1061,11 +1035,9 @@ unsafe fn init_cLevel() -> core::ffi::c_int {
             }
         }
         if g_displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"Ignore environment variable setting %s=%s: not a valid integer value \n".as_ptr(),
-                c"ZSTD_CLEVEL".as_ptr(),
-                env,
+            eprintln!(
+                "Ignore environment variable setting ZSTD_CLEVEL={}: not a valid integer value ",
+                CStr::from_ptr(env).to_string_lossy()
             );
         }
     }
@@ -1082,13 +1054,7 @@ unsafe fn init_nbWorkers() -> core::ffi::c_uint {
             let mut nbThreads: core::ffi::c_uint = 0;
             if readU32FromCharChecked(&mut ptr, &mut nbThreads) != 0 {
                 if g_displayLevel >= 2 {
-                    fprintf(
-                        stderr,
-                        c"Ignore environment variable setting %s=%s: numeric value too large \n"
-                            .as_ptr(),
-                        c"ZSTD_NBTHREADS".as_ptr(),
-                        env,
-                    );
+                    eprintln!("Ignore environment variable setting ZSTD_NBTHREADS={}: numeric value too large ", CStr::from_ptr(env).to_string_lossy());
                 }
                 return (if 1
                     > (if (4) < UTIL_countLogicalCores() / 4 {
@@ -1107,13 +1073,7 @@ unsafe fn init_nbWorkers() -> core::ffi::c_uint {
             }
         }
         if g_displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"Ignore environment variable setting %s=%s: not a valid unsigned value \n"
-                    .as_ptr(),
-                c"ZSTD_NBTHREADS".as_ptr(),
-                env,
-            );
+            eprintln!("Ignore environment variable setting ZSTD_NBTHREADS={}: not a valid unsigned value ", CStr::from_ptr(env).to_string_lossy());
         }
     }
     (if 1
@@ -1209,7 +1169,7 @@ unsafe fn main_0(
     assert!(argCount >= 1);
     if filenames.is_null() || file_of_names.is_null() {
         if g_displayLevel >= 1 {
-            fprintf(stderr, c"zstd: allocation error \n".as_ptr());
+            eprintln!("zstd: allocation error ");
         }
         exit(1);
     }
@@ -1313,7 +1273,7 @@ unsafe fn main_0(
                         argNb += 1;
                         if argNb >= argCount {
                             if g_displayLevel >= 1 {
-                                fprintf(stderr, c"error: missing command argument \n".as_ptr());
+                                eprintln!("error: missing command argument ");
                             }
                             operationResult = 1;
                             break 'end;
@@ -1322,11 +1282,7 @@ unsafe fn main_0(
                             assert!(!$ptr.is_null());
                             if *$ptr.offset(0) as u8 == b'-' {
                                 if g_displayLevel >= 1 {
-                                    fprintf(
-                                        stderr,
-                                        c"error: command cannot be separated from its argument by another command \n"
-                                            .as_ptr(),
-                                    );
+                                    eprintln!("error: command cannot be separated from its argument by another command ");
                                 }
                                 operationResult = 1;
                                 break 'end;
@@ -1514,10 +1470,7 @@ unsafe fn main_0(
                             } else if strcmp(argument, c"--max".as_ptr()) == 0 {
                                 if size_of::<*mut core::ffi::c_void>() as core::ffi::c_ulong == 4 {
                                     if g_displayLevel >= 2 {
-                                        fprintf(
-                                            stderr,
-                                            c"--max is incompatible with 32-bit mode \n".as_ptr(),
-                                        );
+                                        eprintln!("--max is incompatible with 32-bit mode ");
                                     }
                                     badUsage(programName, originalArgument);
                                     operationResult = 1;
@@ -1641,10 +1594,7 @@ unsafe fn main_0(
                                 NEXT_FIELD!(outDirName);
                                 if strlen(outDirName) == 0 {
                                     if g_displayLevel >= 1 {
-                                        fprintf(
-                                        stderr,
-                                        c"error: output dir cannot be empty string (did you mean to pass '.' instead?)\n".as_ptr(),
-                                    );
+                                        eprintln!("error: output dir cannot be empty string (did you mean to pass '.' instead?)");
                                     }
                                     operationResult = 1;
                                     break 'end;
@@ -1665,10 +1615,7 @@ unsafe fn main_0(
                                 NEXT_FIELD!(outMirroredDirName);
                                 if strlen(outMirroredDirName) == 0 {
                                     if g_displayLevel >= 1 {
-                                        fprintf(
-                                        stderr,
-                                        c"error: output dir cannot be empty string (did you mean to pass '.' instead?)\n".as_ptr(),
-                                    );
+                                        eprintln!("error: output dir cannot be empty string (did you mean to pass '.' instead?)");
                                     }
                                     operationResult = 1;
                                     break 'end;
@@ -1896,50 +1843,31 @@ unsafe fn main_0(
         }
 
         if g_displayLevel >= 3 {
-            fprintf(
-                stderr,
-                c"*** %s (%i-bit) %s, by %s ***\n".as_ptr(),
-                c"Zstandard CLI".as_ptr(),
-                usize::BITS as core::ffi::c_int,
-                c"v1.5.8".as_ptr(),
-                c"Yann Collet".as_ptr(),
+            eprintln!(
+                "*** Zstandard CLI ({}-bit) v1.5.8, by Yann Collet ***",
+                usize::BITS as core::ffi::c_int
             );
         }
 
         if cfg!(feature = "multithread") {
             if operation == zom_decompress && setThreads_non1 != 0 && g_displayLevel >= 2 {
-                fprintf(
-                    stderr,
-                    c"Warning : decompression does not support multi-threading\n".as_ptr(),
-                );
+                eprintln!("Warning : decompression does not support multi-threading");
             }
             if nbWorkers == NBWORKERS_AUTOCPU as core::ffi::c_uint && singleThread == 0 {
                 if defaultLogicalCores != 0 {
                     nbWorkers = UTIL_countLogicalCores() as core::ffi::c_uint;
                     if g_displayLevel >= 3 {
-                        fprintf(
-                            stderr,
-                            c"Note: %d logical core(s) detected \n".as_ptr(),
-                            nbWorkers,
-                        );
+                        eprintln!("Note: {} logical core(s) detected ", nbWorkers);
                     }
                 } else {
                     nbWorkers = UTIL_countPhysicalCores() as core::ffi::c_uint;
                     if g_displayLevel >= 3 {
-                        fprintf(
-                            stderr,
-                            c"Note: %d physical core(s) detected \n".as_ptr(),
-                            nbWorkers,
-                        );
+                        eprintln!("Note: {} physical core(s) detected ", nbWorkers);
                     }
                 }
             }
             if operation == zom_compress && g_displayLevel >= 4 {
-                fprintf(
-                    stderr,
-                    c"Compressing with %u worker threads \n".as_ptr(),
-                    nbWorkers,
-                );
+                eprintln!("Compressing with {} worker threads ", nbWorkers);
             }
         }
 
@@ -1955,10 +1883,10 @@ unsafe fn main_0(
                     && UTIL_isFIFO(*((*filenames).fileNames).offset(u as isize)) == 0
                 {
                     if g_displayLevel >= 2 {
-                        fprintf(
-                            stderr,
-                            c"Warning : %s is a symbolic link, ignoring \n".as_ptr(),
-                            *((*filenames).fileNames).offset(u as isize),
+                        eprintln!(
+                            "Warning : {} is a symbolic link, ignoring ",
+                            CStr::from_ptr(*((*filenames).fileNames).offset(u as isize))
+                                .to_string_lossy()
                         );
                     }
                 } else {
@@ -1988,10 +1916,10 @@ unsafe fn main_0(
                     UTIL_createFileNamesTable_fromFileList(*((*file_of_names).fileNames).add(flNb));
                 if fnt.is_null() {
                     if g_displayLevel >= 1 {
-                        fprintf(
-                            stderr,
-                            c"zstd: error reading %s \n".as_ptr(),
-                            *((*file_of_names).fileNames).add(flNb),
+                        eprintln!(
+                            "zstd: error reading {} ",
+                            CStr::from_ptr(*((*file_of_names).fileNames).add(flNb))
+                                .to_string_lossy()
                         );
                     }
                     operationResult = 1;
@@ -2016,10 +1944,7 @@ unsafe fn main_0(
         } else if operation == zom_bench {
             if cType != FIO_zstdCompression {
                 if g_displayLevel >= 1 {
-                    fprintf(
-                        stderr,
-                        c"benchmark mode is only compatible with zstd format \n".as_ptr(),
-                    );
+                    eprintln!("benchmark mode is only compatible with zstd format ");
                 }
                 operationResult = 1;
             } else {
@@ -2047,24 +1972,20 @@ unsafe fn main_0(
                 cLevelLast = Ord::min(cLevelLast, ZSTD_maxCLevel());
                 cLevelLast = Ord::max(cLevelLast, cLevel);
                 if g_displayLevel >= 3 {
-                    fprintf(stderr, c"Benchmarking ".as_ptr());
+                    eprint!("Benchmarking ");
                 }
                 if (*filenames).tableSize > 1 && g_displayLevel >= 3 {
-                    fprintf(
-                        stderr,
-                        c"%u files ".as_ptr(),
-                        (*filenames).tableSize as core::ffi::c_uint,
-                    );
+                    eprint!("{} files ", (*filenames).tableSize as core::ffi::c_uint);
                 }
                 if cLevelLast > cLevel {
                     if g_displayLevel >= 3 {
-                        fprintf(stderr, c"from level %d to %d ".as_ptr(), cLevel, cLevelLast);
+                        eprint!("from level {} to {} ", cLevel, cLevelLast);
                     }
                 } else if g_displayLevel >= 3 {
-                    fprintf(stderr, c"at level %d ".as_ptr(), cLevel);
+                    eprint!("at level {} ", cLevel);
                 }
                 if g_displayLevel >= 3 {
-                    fprintf(stderr, c"using %i threads \n".as_ptr(), nbWorkers);
+                    eprintln!("using {} threads ", nbWorkers);
                 }
                 if (*filenames).tableSize > 0 {
                     if separateFiles != 0 {
@@ -2172,10 +2093,7 @@ unsafe fn main_0(
             if (*filenames).tableSize == 0 {
                 if nbInputFileNames > 0 {
                     if g_displayLevel >= 1 {
-                        fprintf(
-                        stderr,
-                        c"please provide correct input file(s) or non-empty directories -- ignored \n".as_ptr(),
-                    );
+                        eprintln!("please provide correct input file(s) or non-empty directories -- ignored ");
                     }
                     operationResult = 0;
                     break 'end;
@@ -2194,7 +2112,7 @@ unsafe fn main_0(
                 && UTIL_isConsole(stdin) != 0
             {
                 if g_displayLevel >= 1 {
-                    fprintf(stderr, c"stdin is a console, aborting\n".as_ptr());
+                    eprintln!("stdin is a console, aborting");
                 }
                 operationResult = 1;
             } else if (outFileName.is_null() || strcmp(outFileName, stdoutmark.as_ptr()) == 0)
@@ -2204,7 +2122,7 @@ unsafe fn main_0(
                 && operation != zom_decompress
             {
                 if g_displayLevel >= 1 {
-                    fprintf(stderr, c"stdout is a console, aborting\n".as_ptr());
+                    eprintln!("stdout is a console, aborting");
                 }
                 operationResult = 1;
             } else {
@@ -2215,21 +2133,17 @@ unsafe fn main_0(
                 };
                 if cLevel > maxCLevel {
                     if g_displayLevel >= 2 {
-                        fprintf(
-                            stderr,
-                            c"Warning : compression level higher than max, reduced to %i \n"
-                                .as_ptr(),
-                            maxCLevel,
+                        eprintln!(
+                            "Warning : compression level higher than max, reduced to {} ",
+                            maxCLevel
                         );
                     }
                     cLevel = maxCLevel;
                 }
                 if showDefaultCParams != 0 && operation == zom_decompress {
                     if g_displayLevel >= 1 {
-                        fprintf(
-                            stderr,
-                            c"error : can't use --show-default-cparams in decompression mode \n"
-                                .as_ptr(),
+                        eprintln!(
+                            "error : can't use --show-default-cparams in decompression mode "
                         );
                     }
                     operationResult = 1;
@@ -2237,18 +2151,12 @@ unsafe fn main_0(
                 }
                 if !dictFileName.is_null() && !patchFromDictFileName.is_null() {
                     if g_displayLevel >= 1 {
-                        fprintf(
-                            stderr,
-                            c"error : can't use -D and --patch-from=# at the same time \n".as_ptr(),
-                        );
+                        eprintln!("error : can't use -D and --patch-from=# at the same time ");
                     }
                     operationResult = 1;
                 } else if !patchFromDictFileName.is_null() && (*filenames).tableSize > 1 {
                     if g_displayLevel >= 1 {
-                        fprintf(
-                            stderr,
-                            c"error : can't use --patch-from=# on multiple files \n".as_ptr(),
-                        );
+                        eprintln!("error : can't use --patch-from=# on multiple files ");
                     }
                     operationResult = 1;
                 } else {
@@ -2264,11 +2172,7 @@ unsafe fn main_0(
                     FIO_setProgressSetting(progress);
                     if hasStdout != 0 && removeSrcFile != 0 {
                         if g_displayLevel >= 3 {
-                            fprintf(
-                                stderr,
-                                c"Note: src files are not removed when output is stdout \n"
-                                    .as_ptr(),
-                            );
+                            eprintln!("Note: src files are not removed when output is stdout ");
                         }
                         removeSrcFile = 0;
                     }

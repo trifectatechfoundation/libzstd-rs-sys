@@ -4,10 +4,10 @@ use std::io;
 use std::time::Instant;
 
 use libc::{
-    calloc, close, exit, fclose, fdopen, feof, fflush, fileno, fopen, fprintf, fread, free, fseek,
-    ftell, malloc, memcpy, mmap, mode_t, munmap, open, remove, sighandler_t, signal, strcmp,
-    strcpy, strlen, strrchr, timespec, FILE, O_CREAT, O_RDONLY, O_TRUNC, O_WRONLY, SIGINT, SIG_DFL,
-    SIG_IGN, S_IRGRP, S_IROTH, S_IRUSR, S_IWGRP, S_IWOTH, S_IWUSR,
+    calloc, close, exit, fclose, fdopen, feof, fileno, fopen, fread, free, fseek, ftell, malloc,
+    memcpy, mmap, mode_t, munmap, open, remove, sighandler_t, signal, strcmp, strcpy, strlen,
+    strrchr, timespec, FILE, O_CREAT, O_RDONLY, O_TRUNC, O_WRONLY, SIGINT, SIG_DFL, SIG_IGN,
+    S_IRGRP, S_IROTH, S_IRUSR, S_IWGRP, S_IWOTH, S_IWUSR,
 };
 use libzstd_rs_sys::internal::MEM_readLE32;
 use libzstd_rs_sys::lib::common::zstd_common::{
@@ -64,7 +64,6 @@ enum internal_state {}
 extern "C" {
     static mut stdin: *mut FILE;
     static mut stdout: *mut FILE;
-    static mut stderr: *mut FILE;
     fn setvbuf(
         __stream: *mut FILE,
         __buf: *mut core::ffi::c_char,
@@ -398,7 +397,7 @@ unsafe extern "C" fn INThandler(sig: core::ffi::c_int) {
         assert_ne!(UTIL_isRegularFile(g_artefact), 0);
         remove(g_artefact);
     }
-    fprintf(stderr, c"\n".as_ptr());
+    eprintln!();
     exit(2);
 }
 unsafe fn addHandler(dstFileName: *const core::ffi::c_char) {
@@ -435,24 +434,19 @@ pub unsafe fn FIO_createPreferences() -> *mut FIO_prefs_t {
     let ret = malloc(size_of::<FIO_prefs_t>()) as *mut FIO_prefs_t;
     if ret.is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                281,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 281);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 21);
+            eprint!("error {} : ", 21);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"Allocation error : not enough memory".as_ptr());
+            eprint!("Allocation error : not enough memory");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(21);
     }
@@ -490,24 +484,19 @@ pub unsafe fn FIO_createContext() -> *mut FIO_ctx_t {
     let ret = malloc(size_of::<FIO_ctx_t>()) as *mut FIO_ctx_t;
     if ret.is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                317,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 317);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 21);
+            eprint!("error {} : ", 21);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"Allocation error : not enough memory".as_ptr());
+            eprint!("Allocation error : not enough memory");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(21);
     }
@@ -559,7 +548,7 @@ pub unsafe fn FIO_setMemLimit(prefs: *mut FIO_prefs_t, memLimit: core::ffi::c_ui
 pub unsafe fn FIO_setNbWorkers(prefs: *mut FIO_prefs_t, nbWorkers: core::ffi::c_int) {
     #[cfg(not(feature = "multithread"))]
     if nbWorkers > 0 && g_display_prefs.displayLevel >= 2 {
-        fprintf(stderr, c"Note : multi-threading is disabled \n".as_ptr());
+        eprintln!("Note : multi-threading is disabled ");
     }
     (*prefs).nbWorkers = nbWorkers;
 }
@@ -577,46 +566,32 @@ pub unsafe fn FIO_setAllowBlockDevices(
 }
 pub unsafe fn FIO_setJobSize(prefs: *mut FIO_prefs_t, jobSize: core::ffi::c_int) {
     if jobSize != 0 && (*prefs).nbWorkers == 0 && g_display_prefs.displayLevel >= 2 {
-        fprintf(
-            stderr,
-            c"Setting block size is useless in single-thread mode \n".as_ptr(),
-        );
+        eprintln!("Setting block size is useless in single-thread mode ");
     }
     (*prefs).jobSize = jobSize;
 }
 pub unsafe fn FIO_setOverlapLog(prefs: *mut FIO_prefs_t, overlapLog: core::ffi::c_int) {
     if overlapLog != 0 && (*prefs).nbWorkers == 0 && g_display_prefs.displayLevel >= 2 {
-        fprintf(
-            stderr,
-            c"Setting overlapLog is useless in single-thread mode \n".as_ptr(),
-        );
+        eprintln!("Setting overlapLog is useless in single-thread mode ");
     }
     (*prefs).overlapLog = overlapLog;
 }
 pub unsafe fn FIO_setAdaptiveMode(prefs: *mut FIO_prefs_t, adapt: core::ffi::c_int) {
     if adapt > 0 && (*prefs).nbWorkers == 0 {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                394,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 394);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 1);
+            eprint!("error {} : ", 1);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Adaptive mode is not compatible with single thread mode \n".as_ptr(),
-            );
+            eprintln!("Adaptive mode is not compatible with single thread mode ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(1);
     }
@@ -631,27 +606,19 @@ pub unsafe fn FIO_setUseRowMatchFinder(
 pub unsafe fn FIO_setRsyncable(prefs: *mut FIO_prefs_t, rsyncable: core::ffi::c_int) {
     if rsyncable > 0 && (*prefs).nbWorkers == 0 {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                404,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 404);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 1);
+            eprint!("error {} : ", 1);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Rsyncable mode is not compatible with single thread mode \n".as_ptr(),
-            );
+            eprintln!("Rsyncable mode is not compatible with single thread mode ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(1);
     }
@@ -708,10 +675,7 @@ pub unsafe fn FIO_setAsyncIOFlag(prefs: *mut FIO_prefs_t, value: core::ffi::c_in
     if cfg!(feature = "multithread") {
         (*prefs).asyncIO = value;
     } else if g_display_prefs.displayLevel >= 2 {
-        fprintf(
-            stderr,
-            c"Note : asyncio is disabled (lack of multithreading support) \n".as_ptr(),
-        );
+        eprintln!("Note : asyncio is disabled (lack of multithreading support) ");
     }
 }
 pub unsafe fn FIO_setPassThroughFlag(prefs: *mut FIO_prefs_t, value: core::ffi::c_int) {
@@ -765,20 +729,18 @@ unsafe fn FIO_removeFile(path: *const core::ffi::c_char) -> core::ffi::c_int {
     };
     if UTIL_stat(path, &mut statbuf) == 0 {
         if g_display_prefs.displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"zstd: Failed to stat %s while trying to remove it\n".as_ptr(),
-                path,
+            eprintln!(
+                "zstd: Failed to stat {} while trying to remove it",
+                CStr::from_ptr(path).to_string_lossy()
             );
         }
         return 0;
     }
     if UTIL_isRegularFileStat(&statbuf) == 0 {
         if g_display_prefs.displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"zstd: Refusing to remove non-regular file %s\n".as_ptr(),
-                path,
+            eprintln!(
+                "zstd: Refusing to remove non-regular file {}",
+                CStr::from_ptr(path).to_string_lossy()
             );
         }
         return 0;
@@ -799,7 +761,7 @@ unsafe fn FIO_openSrcFile(
     assert!(!statbuf.is_null());
     if strcmp(srcFileName, stdinmark.as_ptr()) == 0 {
         if g_display_prefs.displayLevel >= 4 {
-            fprintf(stderr, c"Using stdin for input \n".as_ptr());
+            eprintln!("Using stdin for input ");
         }
         return stdin;
     }
@@ -819,10 +781,9 @@ unsafe fn FIO_openSrcFile(
         && !(allowBlockDevices != 0 && UTIL_isBlockDevStat(statbuf) != 0)
     {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"zstd: %s is not a regular file -- ignored \n".as_ptr(),
-                srcFileName,
+            eprintln!(
+                "zstd: {} is not a regular file -- ignored ",
+                CStr::from_ptr(srcFileName).to_string_lossy()
             );
         }
         return core::ptr::null_mut();
@@ -850,15 +811,13 @@ unsafe fn FIO_openDstFile(
     assert!(!dstFileName.is_null());
     if strcmp(dstFileName, stdoutmark.as_ptr()) == 0 {
         if g_display_prefs.displayLevel >= 4 {
-            fprintf(stderr, c"Using stdout for output \n".as_ptr());
+            eprintln!("Using stdout for output ");
         }
         if (*prefs).sparseFileSupport == 1 {
             (*prefs).sparseFileSupport = 0;
             if g_display_prefs.displayLevel >= 4 {
-                fprintf(
-                    stderr,
-                    c"Sparse File Support is automatically disabled on stdout ; try --sparse \n"
-                        .as_ptr(),
+                eprintln!(
+                    "Sparse File Support is automatically disabled on stdout ; try --sparse "
                 );
             }
         }
@@ -866,54 +825,46 @@ unsafe fn FIO_openDstFile(
     }
     if !srcFileName.is_null() && UTIL_isSameFile(srcFileName, dstFileName) != 0 {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"zstd: Refusing to open an output file which will overwrite the input file \n"
-                    .as_ptr(),
-            );
+            eprintln!("zstd: Refusing to open an output file which will overwrite the input file ");
         }
         return core::ptr::null_mut();
     }
     if UTIL_isRegularFile(dstFileName) != 0 {
         if strcmp(dstFileName, nulmark.as_ptr()) == 0 {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    614,
+                eprintln!("Error defined at fileio.c, line {} : ", 614);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 40);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "{} is unexpectedly categorized as a regular file",
+                    CStr::from_ptr(dstFileName).to_string_lossy()
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 40);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"%s is unexpectedly categorized as a regular file".as_ptr(),
-                    dstFileName,
-                );
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(40);
         }
         if (*prefs).overwrite == 0 {
             if g_display_prefs.displayLevel <= 1 {
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(
-                        stderr,
-                        c"zstd: %s already exists; not overwritten  \n".as_ptr(),
-                        dstFileName,
+                    eprintln!(
+                        "zstd: {} already exists; not overwritten  ",
+                        CStr::from_ptr(dstFileName).to_string_lossy()
                     );
                 }
                 return core::ptr::null_mut();
             }
-            fprintf(stderr, c"zstd: %s already exists; ".as_ptr(), dstFileName);
+            eprint!(
+                "zstd: {} already exists; ",
+                CStr::from_ptr(dstFileName).to_string_lossy()
+            );
             if UTIL_requireUserConfirmation(
                 c"overwrite (y/n) ? ".as_ptr(),
                 c"Not overwritten  \n".as_ptr(),
@@ -939,20 +890,14 @@ unsafe fn FIO_openDstFile(
         if isDstRegFile == 0 {
             (*prefs).sparseFileSupport = 0;
             if g_display_prefs.displayLevel >= 4 {
-                fprintf(
-                    stderr,
-                    c"Sparse File Support is disabled when output is not a file \n".as_ptr(),
-                );
+                eprintln!("Sparse File Support is disabled when output is not a file ");
             }
         }
     }
     if f.is_null() {
         if UTIL_isFileDescriptorPipe(dstFileName) != 0 {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"zstd: error: no output specified (use -o or -c). \n".as_ptr(),
-                );
+                eprintln!("zstd: error: no output specified (use -o or -c). ");
             }
         } else if g_display_prefs.displayLevel >= 1 {
             eprintln!(
@@ -964,10 +909,9 @@ unsafe fn FIO_openDstFile(
     } else if setvbuf(f, core::ptr::null_mut(), _IOFBF, (1 << 20) as usize) != 0
         && g_display_prefs.displayLevel >= 2
     {
-        fprintf(
-            stderr,
-            c"Warning: setvbuf failed for %s\n".as_ptr(),
-            dstFileName,
+        eprintln!(
+            "Warning: setvbuf failed for {}",
+            CStr::from_ptr(dstFileName).to_string_lossy()
         );
     }
     f
@@ -979,18 +923,13 @@ unsafe fn FIO_getDictFileStat(fileName: *const core::ffi::c_char, dictFileStat: 
     }
     if UTIL_stat(fileName, dictFileStat) == 0 {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                698,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 698);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 31);
+            eprint!("error {} : ", 31);
         }
         if g_display_prefs.displayLevel >= 1 {
             eprintln!(
@@ -1003,28 +942,22 @@ unsafe fn FIO_getDictFileStat(fileName: *const core::ffi::c_char, dictFileStat: 
     }
     if UTIL_isRegularFileStat(dictFileStat) == 0 {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                702,
+            eprintln!("Error defined at fileio.c, line {} : ", 702);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 32);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "Dictionary {} must be a regular file.",
+                CStr::from_ptr(fileName).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 32);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Dictionary %s must be a regular file.".as_ptr(),
-                fileName,
-            );
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(32);
     }
@@ -1045,23 +978,21 @@ unsafe fn FIO_setDictBufferMalloc(
         return 0;
     }
     if g_display_prefs.displayLevel >= 4 {
-        fprintf(stderr, c"Loading %s as dictionary \n".as_ptr(), fileName);
+        eprintln!(
+            "Loading {} as dictionary ",
+            CStr::from_ptr(fileName).to_string_lossy()
+        );
     }
     fileHandle = fopen(fileName, c"rb".as_ptr());
     if fileHandle.is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                728,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 728);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 33);
+            eprint!("error {} : ", 33);
         }
         if g_display_prefs.displayLevel >= 1 {
             eprintln!(
@@ -1080,47 +1011,36 @@ unsafe fn FIO_setDictBufferMalloc(
     }) as usize;
     if fileSize > dictSizeMax {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                736,
+            eprintln!("Error defined at fileio.c, line {} : ", 736);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 34);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "Dictionary file {} is too large (> {} bytes)",
+                CStr::from_ptr(fileName).to_string_lossy(),
+                dictSizeMax as core::ffi::c_uint
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 34);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Dictionary file %s is too large (> %u bytes)".as_ptr(),
-                fileName,
-                dictSizeMax as core::ffi::c_uint,
-            );
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(34);
     }
     *bufferPtr = malloc(fileSize);
     if (*bufferPtr).is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                740,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 740);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 34);
+            eprint!("error {} : ", 34);
         }
         if g_display_prefs.displayLevel >= 1 {
             eprintln!("{}", io::Error::last_os_error());
@@ -1130,18 +1050,13 @@ unsafe fn FIO_setDictBufferMalloc(
     let readSize = fread(*bufferPtr, 1, fileSize, fileHandle);
     if readSize != fileSize {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                744,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 744);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 35);
+            eprint!("error {} : ", 35);
         }
         if g_display_prefs.displayLevel >= 1 {
             eprintln!(
@@ -1178,23 +1093,21 @@ unsafe fn FIO_setDictBufferMMap(
         return 0;
     }
     if g_display_prefs.displayLevel >= 4 {
-        fprintf(stderr, c"Loading %s as dictionary \n".as_ptr(), fileName);
+        eprintln!(
+            "Loading {} as dictionary ",
+            CStr::from_ptr(fileName).to_string_lossy()
+        );
     }
     fileHandle = open(fileName, O_RDONLY);
     if fileHandle == -(1) {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                775,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 775);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 33);
+            eprint!("error {} : ", 33);
         }
         if g_display_prefs.displayLevel >= 1 {
             eprintln!(
@@ -1213,29 +1126,23 @@ unsafe fn FIO_setDictBufferMMap(
     }) as usize;
     if fileSize as usize > dictSizeMax {
         if g_display_prefs.displayLevel >= 1 as core::ffi::c_int {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                783,
+            eprintln!("Error defined at fileio.c, line {} : ", 783);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 34);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "Dictionary file {} is too large (> {} bytes)",
+                CStr::from_ptr(fileName).to_string_lossy(),
+                dictSizeMax as core::ffi::c_uint
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 34);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Dictionary file %s is too large (> %u bytes)".as_ptr(),
-                fileName,
-                dictSizeMax as core::ffi::c_uint,
-            );
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(34);
     }
@@ -1249,24 +1156,19 @@ unsafe fn FIO_setDictBufferMMap(
     );
     if (*bufferPtr).is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                788,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 788);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 34);
+            eprint!("error {} : ", 34);
         }
         if g_display_prefs.displayLevel >= 1 {
             eprintln!("{}", io::Error::last_os_error());
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(34);
     }
@@ -1312,10 +1214,7 @@ pub unsafe fn FIO_checkFilenameCollisions(
         as *mut *const core::ffi::c_char;
     if filenameTableSorted.is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Allocation error during filename collision checking \n".as_ptr(),
-            );
+            eprintln!("Allocation error during filename collision checking ");
         }
         return 1;
     }
@@ -1349,10 +1248,9 @@ pub unsafe fn FIO_checkFilenameCollisions(
         if strcmp(prevElem, *filenameTableSorted.offset(u as isize)) == 0
             && g_display_prefs.displayLevel >= 2
         {
-            fprintf(
-                stderr,
-                c"WARNING: Two files have same filename: %s\n".as_ptr(),
-                prevElem,
+            eprintln!(
+                "WARNING: Two files have same filename: {}",
+                CStr::from_ptr(prevElem).to_string_lossy()
             );
         }
         prevElem = *filenameTableSorted.offset(u as isize);
@@ -1391,18 +1289,13 @@ unsafe fn FIO_createFilename_fromOutDir(
     ) as *mut core::ffi::c_char;
     if result.is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                945,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 945);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 30);
+            eprint!("error {} : ", 30);
         }
         if g_display_prefs.displayLevel >= 1 {
             eprintln!(
@@ -1469,57 +1362,43 @@ unsafe fn FIO_adjustMemLimitForPatchFromMode(
     let maxWindowSize = (1 as core::ffi::c_uint) << ZSTD_WINDOWLOG_MAX as core::ffi::c_uint;
     if maxSize == UTIL_FILESIZE_UNKNOWN as core::ffi::c_ulonglong {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                979,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 979);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 42);
+            eprint!("error {} : ", 42);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Using --patch-from with stdin requires --stream-size".as_ptr(),
-            );
+            eprint!("Using --patch-from with stdin requires --stream-size");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(42);
     }
     assert_ne!(maxSize, UTIL_FILESIZE_UNKNOWN as core::ffi::c_ulonglong);
     if maxSize > maxWindowSize as core::ffi::c_ulonglong {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                982,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 982);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 42);
+            eprint!("error {} : ", 42);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Can't handle files larger than %u GB\n".as_ptr(),
+            eprintln!(
+                "Can't handle files larger than {} GB",
                 maxWindowSize.wrapping_div(
                     (1 as core::ffi::c_uint).wrapping_mul((1 as core::ffi::c_uint) << 30),
-                ),
+                )
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(42);
     }
@@ -1533,54 +1412,38 @@ unsafe fn FIO_multiFilesConcatWarning(
 ) -> core::ffi::c_int {
     if (*fCtx).hasStdoutOutput != 0 && (*prefs).removeSrcFile != 0 {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1009,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 1009);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 43);
+            eprint!("error {} : ", 43);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                    stderr,
-                    c"It's not allowed to remove input files when processed output is piped to stdout. This scenario is not supposed to be possible. This is a programming error. File an issue for it to be fixed.".as_ptr(),
-                );
+            eprint!("It's not allowed to remove input files when processed output is piped to stdout. This scenario is not supposed to be possible. This is a programming error. File an issue for it to be fixed.");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(43);
     }
     if (*prefs).testMode != 0 {
         if (*prefs).removeSrcFile != 0 {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1017,
-                );
+                eprintln!("Error defined at fileio.c, line {} : ", 1017);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 43);
+                eprint!("error {} : ", 43);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"Test mode shall not remove input files! This scenario is not supposed to be possible. This is a programming error. File an issue for it to be fixed.".as_ptr(),
-                );
+                eprint!("Test mode shall not remove input files! This scenario is not supposed to be possible. This is a programming error. File an issue for it to be fixed.");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(43);
         }
@@ -1595,30 +1458,19 @@ unsafe fn FIO_multiFilesConcatWarning(
     }
     if (*fCtx).hasStdoutOutput != 0 {
         if g_display_prefs.displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"zstd: WARNING: all input files will be processed and concatenated into stdout. \n".as_ptr(),
+            eprintln!(
+                "zstd: WARNING: all input files will be processed and concatenated into stdout. "
             );
         }
     } else if g_display_prefs.displayLevel >= 2 {
-        fprintf(
-            stderr,
-            c"zstd: WARNING: all input files will be processed and concatenated into a single output file: %s \n".as_ptr(),
-            outFileName,
-        );
+        eprintln!("zstd: WARNING: all input files will be processed and concatenated into a single output file: {} ", CStr::from_ptr(outFileName).to_string_lossy());
     }
     if g_display_prefs.displayLevel >= 2 {
-        fprintf(
-            stderr,
-            c"The concatenated output CANNOT regenerate original file names nor directory structure. \n".as_ptr(),
-        );
+        eprintln!("The concatenated output CANNOT regenerate original file names nor directory structure. ");
     }
     if (*prefs).removeSrcFile != 0 {
         if g_display_prefs.displayLevel >= 2 {
-            fprintf(
-                stderr,
-                c"Since it's a destructive operation, input files will not be removed. \n".as_ptr(),
-            );
+            eprintln!("Since it's a destructive operation, input files will not be removed. ");
         }
         (*prefs).removeSrcFile = 0;
     }
@@ -1630,13 +1482,10 @@ unsafe fn FIO_multiFilesConcatWarning(
     }
     if g_display_prefs.displayLevel <= displayLevelCutoff {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Concatenating multiple processed inputs into a single output loses file metadata. \n".as_ptr(),
-            );
+            eprintln!("Concatenating multiple processed inputs into a single output loses file metadata. ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"Aborting. \n".as_ptr());
+            eprintln!("Aborting. ");
         }
         return 1;
     }
@@ -1682,10 +1531,7 @@ unsafe fn FIO_adjustParamsForPatchFromMode(
     FIO_adjustMemLimitForPatchFromMode(prefs, dictSize, maxSrcFileSize);
     if fileWindowLog > ZSTD_WINDOWLOG_MAX as core::ffi::c_uint && g_display_prefs.displayLevel >= 1
     {
-        fprintf(
-            stderr,
-            c"Max window log exceeded by file (compression ratio will suffer)\n".as_ptr(),
-        );
+        eprintln!("Max window log exceeded by file (compression ratio will suffer)");
     }
     (*comprParams).windowLog = fileWindowLog.clamp(
         ZSTD_WINDOWLOG_MIN as core::ffi::c_uint,
@@ -1693,49 +1539,37 @@ unsafe fn FIO_adjustParamsForPatchFromMode(
     );
     if fileWindowLog > ZSTD_cycleLog(cParams.chainLog, cParams.strategy) {
         if (*prefs).ldmFlag == 0 && g_display_prefs.displayLevel >= 2 {
-            fprintf(stderr, c"long mode automatically triggered\n".as_ptr());
+            eprintln!("long mode automatically triggered");
         }
         FIO_setLdmFlag(prefs, 1);
     }
     if cParams.strategy >= ZSTD_btopt {
         if g_display_prefs.displayLevel >= 4 {
-            fprintf(
-                stderr,
-                c"[Optimal parser notes] Consider the following to improve patch size at the cost of speed:\n".as_ptr(),
+            eprintln!("[Optimal parser notes] Consider the following to improve patch size at the cost of speed:");
+        }
+        if g_display_prefs.displayLevel >= 4 {
+            eprintln!("- Set a larger targetLength (e.g. --zstd=targetLength=4096)");
+        }
+        if g_display_prefs.displayLevel >= 4 {
+            eprintln!(
+                "- Set a larger chainLog (e.g. --zstd=chainLog={})",
+                ZSTD_CHAINLOG_MAX
             );
         }
         if g_display_prefs.displayLevel >= 4 {
-            fprintf(
-                stderr,
-                c"- Set a larger targetLength (e.g. --zstd=targetLength=4096)\n".as_ptr(),
+            eprintln!(
+                "- Set a larger LDM hashLog (e.g. --zstd=ldmHashLog={})",
+                ZSTD_LDM_HASHLOG_MAX
             );
         }
         if g_display_prefs.displayLevel >= 4 {
-            fprintf(
-                stderr,
-                c"- Set a larger chainLog (e.g. --zstd=chainLog=%u)\n".as_ptr(),
-                ZSTD_CHAINLOG_MAX,
+            eprintln!(
+                "- Set a smaller LDM rateLog (e.g. --zstd=ldmHashRateLog={})",
+                0
             );
         }
         if g_display_prefs.displayLevel >= 4 {
-            fprintf(
-                stderr,
-                c"- Set a larger LDM hashLog (e.g. --zstd=ldmHashLog=%u)\n".as_ptr(),
-                ZSTD_LDM_HASHLOG_MAX,
-            );
-        }
-        if g_display_prefs.displayLevel >= 4 {
-            fprintf(
-                stderr,
-                c"- Set a smaller LDM rateLog (e.g. --zstd=ldmHashRateLog=%u)\n".as_ptr(),
-                0,
-            );
-        }
-        if g_display_prefs.displayLevel >= 4 {
-            fprintf(
-                stderr,
-                c"Also consider playing around with searchLog and hashLog\n".as_ptr(),
-            );
+            eprintln!("Also consider playing around with searchLog and hashLog");
         }
     }
 }
@@ -1792,23 +1626,18 @@ unsafe fn FIO_createCResources(
         size_of::<cRess_t>(),
     );
     if g_display_prefs.displayLevel >= 6 {
-        fprintf(stderr, c"FIO_createCResources \n".as_ptr());
+        eprintln!("FIO_createCResources ");
     }
     ress.cctx = ZSTD_createCCtx();
     if (ress.cctx).is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1134,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 1134);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 30);
+            eprint!("error {} : ", 30);
         }
         if g_display_prefs.displayLevel >= 1 {
             eprintln!(
@@ -1817,7 +1646,7 @@ unsafe fn FIO_createCResources(
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(30);
     }
@@ -1850,27 +1679,19 @@ unsafe fn FIO_createCResources(
     ress.readCtx = AIO_ReadPool_create(prefs, ZSTD_CStreamInSize());
     if !dictFileName.is_null() && (ress.dict.dictBuffer).is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1155,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 1155);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 32);
+            eprint!("error {} : ", 32);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"allocation error : can't create dictBuffer".as_ptr(),
-            );
+            eprint!("allocation error : can't create dictBuffer");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(32);
     }
@@ -1886,31 +1707,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_contentSizeFlag, prefs->contentSize)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_contentSizeFlag, prefs->contentSize) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1161,
+            eprintln!("Error defined at fileio.c, line {} : ", 1161);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -1922,31 +1737,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_0) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_dictIDFlag, prefs->dictIDFlag)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_dictIDFlag, prefs->dictIDFlag) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1162,
+            eprintln!("Error defined at fileio.c, line {} : ", 1162);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_0)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_0));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -1958,31 +1767,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_1) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_checksumFlag, prefs->checksumFlag)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_checksumFlag, prefs->checksumFlag) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1163,
+            eprintln!("Error defined at fileio.c, line {} : ", 1163);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_1)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_1));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -1990,31 +1793,25 @@ unsafe fn FIO_createCResources(
     err_2 = ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_compressionLevel, cLevel);
     if ZSTD_isError(err_2) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_compressionLevel, cLevel)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_compressionLevel, cLevel) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1165,
+            eprintln!("Error defined at fileio.c, line {} : ", 1165);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_2)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_2));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -2026,31 +1823,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_3) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_targetCBlockSize, (int)prefs->targetCBlockSize)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_targetCBlockSize, (int)prefs->targetCBlockSize) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1167,
+            eprintln!("Error defined at fileio.c, line {} : ", 1167);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_3)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_3));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -2062,31 +1853,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_4) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_experimentalParam7, (int)prefs->srcSizeHint)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_experimentalParam7, (int)prefs->srcSizeHint) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1169,
+            eprintln!("Error defined at fileio.c, line {} : ", 1169);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_4)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_4));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -2098,31 +1883,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_5) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_enableLongDistanceMatching, prefs->ldmFlag)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_enableLongDistanceMatching, prefs->ldmFlag) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1171,
+            eprintln!("Error defined at fileio.c, line {} : ", 1171);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_5)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_5));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -2134,31 +1913,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_6) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_ldmHashLog, prefs->ldmHashLog)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_ldmHashLog, prefs->ldmHashLog) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1172,
+            eprintln!("Error defined at fileio.c, line {} : ", 1172);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_6)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_6));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -2170,31 +1943,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_7) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_ldmMinMatch, prefs->ldmMinMatch)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_ldmMinMatch, prefs->ldmMinMatch) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1173,
+            eprintln!("Error defined at fileio.c, line {} : ", 1173);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_7)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_7));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -2207,31 +1974,25 @@ unsafe fn FIO_createCResources(
         );
         if ZSTD_isError(err_8) != 0 {
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"%s \n".as_ptr(),
-                    c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_ldmBucketSizeLog, prefs->ldmBucketSizeLog)".as_ptr(),
-                );
+                eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_ldmBucketSizeLog, prefs->ldmBucketSizeLog) ");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1175,
+                eprintln!("Error defined at fileio.c, line {} : ", 1175);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 11);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "{}",
+                    CStr::from_ptr(ZSTD_getErrorName(err_8)).to_string_lossy()
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 11);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_8));
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(11);
         }
@@ -2245,31 +2006,25 @@ unsafe fn FIO_createCResources(
         );
         if ZSTD_isError(err_9) != 0 {
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"%s \n".as_ptr(),
-                    c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_ldmHashRateLog, prefs->ldmHashRateLog)".as_ptr(),
-                );
+                eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_ldmHashRateLog, prefs->ldmHashRateLog) ");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1178,
+                eprintln!("Error defined at fileio.c, line {} : ", 1178);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 11);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "{}",
+                    CStr::from_ptr(ZSTD_getErrorName(err_9)).to_string_lossy()
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 11);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_9));
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(11);
         }
@@ -2282,31 +2037,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_10) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_experimentalParam14, prefs->useRowMatchFinder)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_experimentalParam14, prefs->useRowMatchFinder) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1180,
+            eprintln!("Error defined at fileio.c, line {} : ", 1180);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_10)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_10));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -2318,31 +2067,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_11) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_windowLog, (int)comprParams.windowLog)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_windowLog, (int)comprParams.windowLog) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1182,
+            eprintln!("Error defined at fileio.c, line {} : ", 1182);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_11)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_11));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -2354,31 +2097,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_12) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_chainLog, (int)comprParams.chainLog)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_chainLog, (int)comprParams.chainLog) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1183,
+            eprintln!("Error defined at fileio.c, line {} : ", 1183);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_12)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_12));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -2390,31 +2127,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_13) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_hashLog, (int)comprParams.hashLog)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_hashLog, (int)comprParams.hashLog) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1184,
+            eprintln!("Error defined at fileio.c, line {} : ", 1184);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_13)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_13));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -2426,31 +2157,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_14) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_searchLog, (int)comprParams.searchLog)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_searchLog, (int)comprParams.searchLog) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1185,
+            eprintln!("Error defined at fileio.c, line {} : ", 1185);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_14)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_14));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -2462,31 +2187,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_15) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_minMatch, (int)comprParams.minMatch)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_minMatch, (int)comprParams.minMatch) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1186,
+            eprintln!("Error defined at fileio.c, line {} : ", 1186);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_15)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_15));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -2498,31 +2217,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_16) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_targetLength, (int)comprParams.targetLength)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_targetLength, (int)comprParams.targetLength) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1187,
+            eprintln!("Error defined at fileio.c, line {} : ", 1187);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_16)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_16));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -2534,31 +2247,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_17) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_strategy, (int)comprParams.strategy)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_strategy, (int)comprParams.strategy) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1188,
+            eprintln!("Error defined at fileio.c, line {} : ", 1188);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_17)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_17));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -2570,31 +2277,25 @@ unsafe fn FIO_createCResources(
     );
     if ZSTD_isError(err_18) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_experimentalParam5, (int)prefs->literalCompressionMode)".as_ptr(),
-            );
+            eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_experimentalParam5, (int)prefs->literalCompressionMode) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1189,
+            eprintln!("Error defined at fileio.c, line {} : ", 1189);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_18)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_18));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -2602,43 +2303,34 @@ unsafe fn FIO_createCResources(
     err_19 = ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_experimentalParam8, 1);
     if ZSTD_isError(err_19) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_experimentalParam8, 1)"
-                    .as_ptr(),
+            eprintln!(
+                "ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_experimentalParam8, 1) "
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1190,
+            eprintln!("Error defined at fileio.c, line {} : ", 1190);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_19)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_19));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
     #[cfg(feature = "multithread")]
     {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"set nb workers = %u \n".as_ptr(),
-                (*prefs).nbWorkers,
-            );
+            eprintln!("set nb workers = {} ", (*prefs).nbWorkers);
         }
         let mut err_20: usize = 0;
         err_20 = ZSTD_CCtx_setParameter(
@@ -2648,31 +2340,25 @@ unsafe fn FIO_createCResources(
         );
         if ZSTD_isError(err_20) != 0 {
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"%s \n".as_ptr(),
-                    c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_nbWorkers, prefs->nbWorkers)".as_ptr(),
-                );
+                eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_nbWorkers, prefs->nbWorkers) ");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1194,
+                eprintln!("Error defined at fileio.c, line {} : ", 1194);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 11);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "{}",
+                    CStr::from_ptr(ZSTD_getErrorName(err_20)).to_string_lossy()
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 11);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_20));
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(11);
         }
@@ -2681,41 +2367,31 @@ unsafe fn FIO_createCResources(
             ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_jobSize, (*prefs).jobSize);
         if ZSTD_isError(err_21) != 0 {
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"%s \n".as_ptr(),
-                    c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_jobSize, prefs->jobSize)".as_ptr(),
-                );
+                eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_jobSize, prefs->jobSize) ");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1195,
+                eprintln!("Error defined at fileio.c, line {} : ", 1195);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 11);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "{}",
+                    CStr::from_ptr(ZSTD_getErrorName(err_21)).to_string_lossy()
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 11);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_21));
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(11);
         }
         if (*prefs).overlapLog != FIO_OVERLAP_LOG_NOTSET {
             if g_display_prefs.displayLevel >= 3 {
-                fprintf(
-                    stderr,
-                    c"set overlapLog = %u \n".as_ptr(),
-                    (*prefs).overlapLog,
-                );
+                eprintln!("set overlapLog = {} ", (*prefs).overlapLog);
             }
             let mut err_22: usize = 0;
             err_22 = ZSTD_CCtx_setParameter(
@@ -2725,31 +2401,25 @@ unsafe fn FIO_createCResources(
             );
             if ZSTD_isError(err_22) != 0 {
                 if g_display_prefs.displayLevel >= 5 {
-                    fprintf(
-                        stderr,
-                        c"%s \n".as_ptr(),
-                        c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_overlapLog, prefs->overlapLog)".as_ptr(),
-                    );
+                    eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_overlapLog, prefs->overlapLog) ");
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"zstd: ".as_ptr());
+                    eprint!("zstd: ");
                 }
                 if g_display_prefs.displayLevel >= 5 {
-                    fprintf(
-                        stderr,
-                        c"Error defined at %s, line %i : \n".as_ptr(),
-                        c"fileio.c".as_ptr(),
-                        1198,
+                    eprintln!("Error defined at fileio.c, line {} : ", 1198);
+                }
+                if g_display_prefs.displayLevel >= 1 {
+                    eprint!("error {} : ", 11);
+                }
+                if g_display_prefs.displayLevel >= 1 {
+                    eprint!(
+                        "{}",
+                        CStr::from_ptr(ZSTD_getErrorName(err_22)).to_string_lossy()
                     );
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"error %i : ".as_ptr(), 11);
-                }
-                if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_22));
-                }
-                if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c" \n".as_ptr());
+                    eprintln!(" ");
                 }
                 exit(11);
             }
@@ -2762,31 +2432,25 @@ unsafe fn FIO_createCResources(
         );
         if ZSTD_isError(err_23) != 0 {
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"%s \n".as_ptr(),
-                    c"ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_experimentalParam1, prefs->rsyncable)".as_ptr(),
-                );
+                eprintln!("ZSTD_CCtx_setParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_experimentalParam1, prefs->rsyncable) ");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1200,
+                eprintln!("Error defined at fileio.c, line {} : ", 1200);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 11);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "{}",
+                    CStr::from_ptr(ZSTD_getErrorName(err_23)).to_string_lossy()
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 11);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_23));
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(11);
         }
@@ -2796,31 +2460,25 @@ unsafe fn FIO_createCResources(
         err_24 = ZSTD_CCtx_refPrefix(ress.cctx, ress.dict.dictBuffer, ress.dict.dictBufferSize);
         if ZSTD_isError(err_24) != 0 {
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"%s \n".as_ptr(),
-                    c"ZSTD_CCtx_refPrefix(ress.cctx, ress.dict.dictBuffer, ress.dict.dictBufferSize)".as_ptr(),
-                );
+                eprintln!("ZSTD_CCtx_refPrefix(ress.cctx, ress.dict.dictBuffer, ress.dict.dictBufferSize) ");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1204,
+                eprintln!("Error defined at fileio.c, line {} : ", 1204);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 11);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "{}",
+                    CStr::from_ptr(ZSTD_getErrorName(err_24)).to_string_lossy()
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 11);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_24));
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(11);
         }
@@ -2833,31 +2491,25 @@ unsafe fn FIO_createCResources(
         );
         if ZSTD_isError(err_25) != 0 {
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"%s \n".as_ptr(),
-                    c"ZSTD_CCtx_loadDictionary_byReference(ress.cctx, ress.dict.dictBuffer, ress.dict.dictBufferSize)".as_ptr(),
-                );
+                eprintln!("ZSTD_CCtx_loadDictionary_byReference(ress.cctx, ress.dict.dictBuffer, ress.dict.dictBufferSize) ");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1206,
+                eprintln!("Error defined at fileio.c, line {} : ", 1206);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 11);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "{}",
+                    CStr::from_ptr(ZSTD_getErrorName(err_25)).to_string_lossy()
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 11);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_25));
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(11);
         }
@@ -2913,29 +2565,23 @@ unsafe fn FIO_compressGzFrame(
     );
     if ret != Z_OK {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1242,
+            eprintln!("Error defined at fileio.c, line {} : ", 1242);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 71);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprintln!(
+                "zstd: {}: deflateInit2 error {} ",
+                CStr::from_ptr(srcFileName).to_string_lossy(),
+                ret
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 71);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"zstd: %s: deflateInit2 error %d \n".as_ptr(),
-                srcFileName,
-                ret,
-            );
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(71);
     }
@@ -2964,29 +2610,23 @@ unsafe fn FIO_compressGzFrame(
         );
         if ret_0 != Z_OK {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1268,
+                eprintln!("Error defined at fileio.c, line {} : ", 1268);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 72);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprintln!(
+                    "zstd: {}: deflate error {} ",
+                    CStr::from_ptr(srcFileName).to_string_lossy(),
+                    ret_0
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 72);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"zstd: %s: deflate error %d \n".as_ptr(),
-                    srcFileName,
-                    ret_0,
-                );
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(72);
         }
@@ -3008,15 +2648,12 @@ unsafe fn FIO_compressGzFrame(
                     || g_display_prefs.displayLevel >= 4)
             {
                 g_displayClock = UTIL_getTime();
-                fprintf(
-                    stderr,
-                    c"\rRead : %u MB ==> %.2f%% ".as_ptr(),
+                eprint!(
+                    "\rRead : {} MB ==> {:.2}% ",
                     (inFileSize >> 20) as core::ffi::c_uint,
-                    outFileSize as core::ffi::c_double / inFileSize as core::ffi::c_double * 100.0,
+                    outFileSize as core::ffi::c_double / inFileSize as core::ffi::c_double * 100.0
                 );
-                if g_display_prefs.displayLevel >= 4 {
-                    fflush(stderr);
-                }
+                if g_display_prefs.displayLevel >= 4 {}
             }
         } else if g_display_prefs.progressSetting != FIO_ps_never
             && (g_display_prefs.displayLevel >= 2
@@ -3027,16 +2664,13 @@ unsafe fn FIO_compressGzFrame(
                 || g_display_prefs.displayLevel >= 4)
         {
             g_displayClock = UTIL_getTime();
-            fprintf(
-                stderr,
-                c"\rRead : %u / %u MB ==> %.2f%% ".as_ptr(),
+            eprint!(
+                "\rRead : {} / {} MB ==> {:.2}% ",
                 (inFileSize >> 20) as core::ffi::c_uint,
                 (srcFileSize >> 20) as core::ffi::c_uint,
-                outFileSize as core::ffi::c_double / inFileSize as core::ffi::c_double * 100.0,
+                outFileSize as core::ffi::c_double / inFileSize as core::ffi::c_double * 100.0
             );
-            if g_display_prefs.displayLevel >= 4 {
-                fflush(stderr);
-            }
+            if g_display_prefs.displayLevel >= 4 {}
         }
     }
     loop {
@@ -3054,29 +2688,23 @@ unsafe fn FIO_compressGzFrame(
         }
         if ret_1 != Z_BUF_ERROR {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1301,
+                eprintln!("Error defined at fileio.c, line {} : ", 1301);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 77);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprintln!(
+                    "zstd: {}: deflate error {} ",
+                    CStr::from_ptr(srcFileName).to_string_lossy(),
+                    ret_1
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 77);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"zstd: %s: deflate error %d \n".as_ptr(),
-                    srcFileName,
-                    ret_1,
-                );
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(77);
         }
@@ -3084,29 +2712,23 @@ unsafe fn FIO_compressGzFrame(
     let ret_2 = deflateEnd(&mut strm);
     if ret_2 != Z_OK {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1306,
+            eprintln!("Error defined at fileio.c, line {} : ", 1306);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 79);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprintln!(
+                "zstd: {}: deflateEnd error {} ",
+                CStr::from_ptr(srcFileName).to_string_lossy(),
+                ret_2
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 79);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"zstd: %s: deflateEnd error %d \n".as_ptr(),
-                srcFileName,
-                ret_2,
-            );
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(79);
     }
@@ -3181,57 +2803,45 @@ unsafe fn FIO_compressLzmaFrame(
         };
         if lzma_lzma_preset(&mut opt_lzma, compressionLevel as u32) != 0 {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1334,
+                eprintln!("Error defined at fileio.c, line {} : ", 1334);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 81);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "zstd: {}: lzma_lzma_preset error",
+                    CStr::from_ptr(srcFileName).to_string_lossy()
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 81);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"zstd: %s: lzma_lzma_preset error".as_ptr(),
-                    srcFileName,
-                );
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(81);
         }
         ret = lzma_alone_encoder(&mut strm, &opt_lzma);
         if ret != LZMA_OK {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1337,
+                eprintln!("Error defined at fileio.c, line {} : ", 1337);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 82);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "zstd: {}: lzma_alone_encoder error {}",
+                    CStr::from_ptr(srcFileName).to_string_lossy(),
+                    ret as core::ffi::c_uint
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 82);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"zstd: %s: lzma_alone_encoder error %d".as_ptr(),
-                    srcFileName,
-                    ret as core::ffi::c_uint,
-                );
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(82);
         }
@@ -3239,29 +2849,23 @@ unsafe fn FIO_compressLzmaFrame(
         ret = lzma_easy_encoder(&mut strm, compressionLevel as u32, LZMA_CHECK_CRC64);
         if ret != LZMA_OK {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1341,
+                eprintln!("Error defined at fileio.c, line {} : ", 1341);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 83);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "zstd: {}: lzma_easy_encoder error {}",
+                    CStr::from_ptr(srcFileName).to_string_lossy(),
+                    ret as core::ffi::c_uint
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 83);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"zstd: %s: lzma_easy_encoder error %d".as_ptr(),
-                    srcFileName,
-                    ret as core::ffi::c_uint,
-                );
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(83);
         }
@@ -3286,29 +2890,23 @@ unsafe fn FIO_compressLzmaFrame(
         AIO_ReadPool_consumeBytes((*ress).readCtx, availBefore.wrapping_sub(strm.avail_in));
         if ret != LZMA_OK && ret != LZMA_STREAM_END {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1367,
+                eprintln!("Error defined at fileio.c, line {} : ", 1367);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 84);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "zstd: {}: lzma_code encoding error {}",
+                    CStr::from_ptr(srcFileName).to_string_lossy(),
+                    ret as core::ffi::c_uint
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 84);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"zstd: %s: lzma_code encoding error %d".as_ptr(),
-                    srcFileName,
-                    ret as core::ffi::c_uint,
-                );
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(84);
         }
@@ -3330,15 +2928,12 @@ unsafe fn FIO_compressLzmaFrame(
                     || g_display_prefs.displayLevel >= 4)
             {
                 g_displayClock = UTIL_getTime();
-                fprintf(
-                    stderr,
-                    c"\rRead : %u MB ==> %.2f%%".as_ptr(),
+                eprint!(
+                    "\rRead : {} MB ==> {:.2}%",
                     (inFileSize >> 20) as core::ffi::c_uint,
-                    outFileSize as core::ffi::c_double / inFileSize as core::ffi::c_double * 100.0,
+                    outFileSize as core::ffi::c_double / inFileSize as core::ffi::c_double * 100.0
                 );
-                if g_display_prefs.displayLevel >= 4 {
-                    fflush(stderr);
-                }
+                if g_display_prefs.displayLevel >= 4 {}
             }
         } else if g_display_prefs.progressSetting != FIO_ps_never
             && (g_display_prefs.displayLevel >= 2
@@ -3349,16 +2944,13 @@ unsafe fn FIO_compressLzmaFrame(
                 || g_display_prefs.displayLevel >= 4)
         {
             g_displayClock = UTIL_getTime();
-            fprintf(
-                stderr,
-                c"\rRead : %u / %u MB ==> %.2f%%".as_ptr(),
+            eprint!(
+                "\rRead : {} / {} MB ==> {:.2}%",
                 (inFileSize >> 20) as core::ffi::c_uint,
                 (srcFileSize >> 20) as core::ffi::c_uint,
-                outFileSize as core::ffi::c_double / inFileSize as core::ffi::c_double * 100.0,
+                outFileSize as core::ffi::c_double / inFileSize as core::ffi::c_double * 100.0
             );
-            if g_display_prefs.displayLevel >= 4 {
-                fflush(stderr);
-            }
+            if g_display_prefs.displayLevel >= 4 {}
         }
         if ret == LZMA_STREAM_END {
             break;
@@ -3413,7 +3005,7 @@ unsafe fn FIO_compressZstdFrame(
     let adaptEveryMicro = REFRESH_RATE;
     let file_hrs = UTIL_makeHumanReadableSize(fileSize);
     if g_display_prefs.displayLevel >= 6 {
-        fprintf(stderr, c"compression using zstd format \n".as_ptr());
+        eprintln!("compression using zstd format ");
     }
     if fileSize != UTIL_FILESIZE_UNKNOWN as u64 {
         pledgedSrcSize = fileSize;
@@ -3421,31 +3013,25 @@ unsafe fn FIO_compressZstdFrame(
         err = ZSTD_CCtx_setPledgedSrcSize(ress.cctx, fileSize as core::ffi::c_ulonglong);
         if ZSTD_isError(err) != 0 {
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"%s \n".as_ptr(),
-                    c"ZSTD_CCtx_setPledgedSrcSize(ress.cctx, fileSize)".as_ptr(),
-                );
+                eprintln!("ZSTD_CCtx_setPledgedSrcSize(ress.cctx, fileSize) ");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1532,
+                eprintln!("Error defined at fileio.c, line {} : ", 1532);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 11);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "{}",
+                    CStr::from_ptr(ZSTD_getErrorName(err)).to_string_lossy()
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 11);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err));
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(11);
         }
@@ -3458,31 +3044,25 @@ unsafe fn FIO_compressZstdFrame(
         );
         if ZSTD_isError(err_0) != 0 {
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"%s \n".as_ptr(),
-                    c"ZSTD_CCtx_setPledgedSrcSize(ress.cctx, prefs->streamSrcSize)".as_ptr(),
-                );
+                eprintln!("ZSTD_CCtx_setPledgedSrcSize(ress.cctx, prefs->streamSrcSize) ");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1536,
+                eprintln!("Error defined at fileio.c, line {} : ", 1536);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 11);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "{}",
+                    CStr::from_ptr(ZSTD_getErrorName(err_0)).to_string_lossy()
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 11);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_0));
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(11);
         }
@@ -3497,32 +3077,27 @@ unsafe fn FIO_compressZstdFrame(
     err_1 = ZSTD_CCtx_getParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_windowLog, &mut windowLog);
     if ZSTD_isError(err_1) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_CCtx_getParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_windowLog, &windowLog)"
-                    .as_ptr(),
+            eprintln!(
+                "ZSTD_CCtx_getParameter(ress.cctx, ZSTD_cParameter::ZSTD_c_windowLog, &windowLog) "
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1541,
+            eprintln!("Error defined at fileio.c, line {} : ", 1541);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_1)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_1));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -3550,12 +3125,11 @@ unsafe fn FIO_compressZstdFrame(
         }) as u64,
     );
     if g_display_prefs.displayLevel >= 4 {
-        fprintf(
-            stderr,
-            c"Decompression will require %.*f%s of memory\n".as_ptr(),
-            windowSize.precision,
+        eprintln!(
+            "Decompression will require {:.*}{} of memory",
+            windowSize.precision as usize,
             windowSize.value,
-            windowSize.suffix,
+            CStr::from_ptr(windowSize.suffix).to_string_lossy()
         );
     }
     loop {
@@ -3567,11 +3141,7 @@ unsafe fn FIO_compressZstdFrame(
             0,
         );
         if g_display_prefs.displayLevel >= 6 {
-            fprintf(
-                stderr,
-                c"fread %u bytes from source \n".as_ptr(),
-                inSize as core::ffi::c_uint,
-            );
+            eprintln!("fread {} bytes from source ", inSize as core::ffi::c_uint);
         }
         *readsize = (*readsize).wrapping_add(inSize as u64);
         if (*ress.readCtx).srcBufferLoaded == 0 || *readsize == fileSize {
@@ -3585,31 +3155,25 @@ unsafe fn FIO_compressZstdFrame(
             stillToFlush = ZSTD_compressStream2(ress.cctx, &mut outBuff, &mut inBuff, directive);
             if ZSTD_isError(stillToFlush) != 0 {
                 if g_display_prefs.displayLevel >= 5 {
-                    fprintf(
-                        stderr,
-                        c"%s \n".as_ptr(),
-                        c"ZSTD_compressStream2(ress.cctx, &outBuff, &inBuff, directive)".as_ptr(),
-                    );
+                    eprintln!("ZSTD_compressStream2(ress.cctx, &outBuff, &inBuff, directive) ");
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"zstd: ".as_ptr());
+                    eprint!("zstd: ");
                 }
                 if g_display_prefs.displayLevel >= 5 {
-                    fprintf(
-                        stderr,
-                        c"Error defined at %s, line %i : \n".as_ptr(),
-                        c"fileio.c".as_ptr(),
-                        1574,
+                    eprintln!("Error defined at fileio.c, line {} : ", 1574);
+                }
+                if g_display_prefs.displayLevel >= 1 {
+                    eprint!("error {} : ", 11);
+                }
+                if g_display_prefs.displayLevel >= 1 {
+                    eprint!(
+                        "{}",
+                        CStr::from_ptr(ZSTD_getErrorName(stillToFlush)).to_string_lossy()
                     );
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"error %i : ".as_ptr(), 11);
-                }
-                if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(stillToFlush));
-                }
-                if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c" \n".as_ptr());
+                    eprintln!(" ");
                 }
                 exit(11);
             }
@@ -3622,14 +3186,7 @@ unsafe fn FIO_compressZstdFrame(
                 flushWaiting = 1;
             }
             if g_display_prefs.displayLevel >= 6 {
-                fprintf(
-                    stderr,
-                    c"ZSTD_compress_generic(end:%u) => input pos(%u)<=(%u)size ; output generated %u bytes \n".as_ptr(),
-                    directive as core::ffi::c_uint,
-                    inBuff.pos as core::ffi::c_uint,
-                    inBuff.size as core::ffi::c_uint,
-                    outBuff.pos as core::ffi::c_uint,
-                );
+                eprintln!("ZSTD_compress_generic(end:{}) => input pos({})<=({})size ; output generated {} bytes ", directive as core::ffi::c_uint, inBuff.pos as core::ffi::c_uint, inBuff.size as core::ffi::c_uint, outBuff.pos as core::ffi::c_uint);
             }
             if outBuff.pos != 0 {
                 (*writeJob).usedBufferSize = outBuff.pos;
@@ -3646,10 +3203,7 @@ unsafe fn FIO_compressZstdFrame(
                     assert!((*prefs).nbWorkers >= 1);
                     if zfp.consumed == previous_zfp_update.consumed && zfp.nbActiveWorkers == 0 {
                         if g_display_prefs.displayLevel >= 6 {
-                            fprintf(
-                                stderr,
-                                c"all buffers full : compression stopped => slow down \n".as_ptr(),
-                            );
+                            eprintln!("all buffers full : compression stopped => slow down ");
                         }
                         speedChange = slower;
                     }
@@ -3658,12 +3212,7 @@ unsafe fn FIO_compressZstdFrame(
                         && flushWaiting == 0
                     {
                         if g_display_prefs.displayLevel >= 6 {
-                            fprintf(
-                                stderr,
-                                c"compression faster than flush (%llu > %llu), and flushed was never slowed down by lack of production => slow down \n".as_ptr(),
-                                newlyProduced,
-                                newlyFlushed,
-                            );
+                            eprintln!("compression faster than flush ({} > {}), and flushed was never slowed down by lack of production => slow down ", newlyProduced, newlyFlushed);
                         }
                         speedChange = slower;
                     }
@@ -3671,15 +3220,13 @@ unsafe fn FIO_compressZstdFrame(
                 }
                 if zfp.currentJobID > lastJobID {
                     if g_display_prefs.displayLevel >= 6 {
-                        fprintf(stderr, c"compression level adaptation check \n".as_ptr());
+                        eprintln!("compression level adaptation check ");
                     }
                     if zfp.currentJobID > ((*prefs).nbWorkers + 1) as core::ffi::c_uint {
                         if inputBlocked == 0 {
                             if g_display_prefs.displayLevel >= 6 {
-                                fprintf(
-                                    stderr,
-                                    c"input is never blocked => input is slower than ingestion \n"
-                                        .as_ptr(),
+                                eprintln!(
+                                    "input is never blocked => input is slower than ingestion "
                                 );
                             }
                             speedChange = slower;
@@ -3695,19 +3242,9 @@ unsafe fn FIO_compressZstdFrame(
                             previous_zfp_correction = zfp;
                             assert!(inputPresented > 0);
                             if g_display_prefs.displayLevel >= 6 {
-                                fprintf(
-                                    stderr,
-                                    c"input blocked %u/%u(%.2f) - ingested:%u vs %u:consumed - flushed:%u vs %u:produced \n".as_ptr(),
-                                    inputBlocked,
-                                    inputPresented,
-                                    inputBlocked as core::ffi::c_double
+                                eprintln!("input blocked {}/{}({:.2}) - ingested:{} vs {}:consumed - flushed:{} vs {}:produced ", inputBlocked, inputPresented, inputBlocked as core::ffi::c_double
                                         / inputPresented as core::ffi::c_double
-                                        * 100.0,
-                                    newlyIngested as core::ffi::c_uint,
-                                    newlyConsumed as core::ffi::c_uint,
-                                    newlyFlushed_0 as core::ffi::c_uint,
-                                    newlyProduced_0 as core::ffi::c_uint,
-                                );
+                                        * 100.0, newlyIngested as core::ffi::c_uint, newlyConsumed as core::ffi::c_uint, newlyFlushed_0 as core::ffi::c_uint, newlyProduced_0 as core::ffi::c_uint);
                             }
                             if inputBlocked > inputPresented.wrapping_div(8)
                                 && newlyFlushed_0.wrapping_mul(33).wrapping_div(32)
@@ -3715,13 +3252,12 @@ unsafe fn FIO_compressZstdFrame(
                                 && newlyIngested.wrapping_mul(33).wrapping_div(32) > newlyConsumed
                             {
                                 if g_display_prefs.displayLevel >= 6 {
-                                    fprintf(
-                                        stderr,
-                                        c"recommend faster as in(%llu) >= (%llu)comp(%llu) <= out(%llu) \n".as_ptr(),
+                                    eprintln!(
+                                        "recommend faster as in({}) >= ({})comp({}) <= out({}) ",
                                         newlyIngested,
                                         newlyConsumed,
                                         newlyProduced_0,
-                                        newlyFlushed_0,
+                                        newlyFlushed_0
                                     );
                                 }
                                 speedChange = faster;
@@ -3732,7 +3268,7 @@ unsafe fn FIO_compressZstdFrame(
                     }
                     if speedChange == slower {
                         if g_display_prefs.displayLevel >= 6 {
-                            fprintf(stderr, c"slower speed , higher compression \n".as_ptr());
+                            eprintln!("slower speed , higher compression ");
                         }
                         compressionLevel += 1;
                         compressionLevel = Ord::min(compressionLevel, ZSTD_maxCLevel());
@@ -3746,7 +3282,7 @@ unsafe fn FIO_compressZstdFrame(
                     }
                     if speedChange == faster {
                         if g_display_prefs.displayLevel >= 6 {
-                            fprintf(stderr, c"faster speed , lighter compression \n".as_ptr());
+                            eprintln!("faster speed , lighter compression ");
                         }
                         compressionLevel -= 1;
                         compressionLevel = Ord::max(compressionLevel, (*prefs).minAdaptLevel);
@@ -3784,7 +3320,7 @@ unsafe fn FIO_compressZstdFrame(
                         || g_display_prefs.progressSetting == FIO_ps_always)
                     && g_display_prefs.displayLevel >= 1
                 {
-                    fprintf(stderr, c"\r%79s\r".as_ptr(), c"".as_ptr());
+                    eprint!("\r{:>79}\r", "");
                 }
                 if g_display_prefs.displayLevel >= 3 {
                     if g_display_prefs.progressSetting != FIO_ps_never
@@ -3792,21 +3328,7 @@ unsafe fn FIO_compressZstdFrame(
                             || g_display_prefs.progressSetting == FIO_ps_always)
                         && g_display_prefs.displayLevel >= 1
                     {
-                        fprintf(
-                                stderr,
-                                c"(L%i) Buffered:%5.*f%s - Consumed:%5.*f%s - Compressed:%5.*f%s => %.2f%% ".as_ptr(),
-                                compressionLevel,
-                                buffered_hrs.precision,
-                                buffered_hrs.value,
-                                buffered_hrs.suffix,
-                                consumed_hrs.precision,
-                                consumed_hrs.value,
-                                consumed_hrs.suffix,
-                                produced_hrs.precision,
-                                produced_hrs.value,
-                                produced_hrs.suffix,
-                                cShare,
-                            );
+                        eprint!("(L{}) Buffered:{:5.*}{} - Consumed:{:5.*}{} - Compressed:{:5.*}{} => {:.2}% ", compressionLevel, buffered_hrs.precision as usize, buffered_hrs.value, CStr::from_ptr(buffered_hrs.suffix).to_string_lossy(), consumed_hrs.precision as usize, consumed_hrs.value, CStr::from_ptr(consumed_hrs.suffix).to_string_lossy(), produced_hrs.precision as usize, produced_hrs.value, CStr::from_ptr(produced_hrs.suffix).to_string_lossy(), cShare);
                     }
                 } else {
                     if (*fCtx).nbFilesTotal > 1 {
@@ -3819,12 +3341,11 @@ unsafe fn FIO_compressZstdFrame(
                                     || g_display_prefs.progressSetting == FIO_ps_always)
                                 && g_display_prefs.displayLevel >= 1
                             {
-                                fprintf(
-                                    stderr,
-                                    c"Compress: %u/%u files. Current: ...%s ".as_ptr(),
+                                eprint!(
+                                    "Compress: {}/{} files. Current: ...{} ",
                                     (*fCtx).currFileIdx + 1,
                                     (*fCtx).nbFilesTotal,
-                                    truncatedSrcFileName,
+                                    CStr::from_ptr(truncatedSrcFileName).to_string_lossy()
                                 );
                             }
                         } else if g_display_prefs.progressSetting != FIO_ps_never
@@ -3832,13 +3353,13 @@ unsafe fn FIO_compressZstdFrame(
                                 || g_display_prefs.progressSetting == FIO_ps_always)
                             && g_display_prefs.displayLevel >= 1
                         {
-                            fprintf(
-                                stderr,
-                                c"Compress: %u/%u files. Current: %*s ".as_ptr(),
+                            eprint!(
+                                "Compress: {}/{} files. Current: {:>w0$} ",
                                 (*fCtx).currFileIdx + 1,
                                 (*fCtx).nbFilesTotal,
-                                18usize.wrapping_sub(srcFileNameSize) as core::ffi::c_int,
-                                srcFileName,
+                                CStr::from_ptr(srcFileName).to_string_lossy(),
+                                w0 = 18usize.wrapping_sub(srcFileNameSize) as core::ffi::c_int
+                                    as usize
                             );
                         }
                     }
@@ -3847,12 +3368,11 @@ unsafe fn FIO_compressZstdFrame(
                             || g_display_prefs.progressSetting == FIO_ps_always)
                         && g_display_prefs.displayLevel >= 1
                     {
-                        fprintf(
-                            stderr,
-                            c"Read:%6.*f%4s ".as_ptr(),
-                            consumed_hrs.precision,
+                        eprint!(
+                            "Read:{:6.*}{:>4} ",
+                            consumed_hrs.precision as usize,
                             consumed_hrs.value,
-                            consumed_hrs.suffix,
+                            CStr::from_ptr(consumed_hrs.suffix).to_string_lossy()
                         );
                     }
                     if fileSize != UTIL_FILESIZE_UNKNOWN as u64
@@ -3861,12 +3381,11 @@ unsafe fn FIO_compressZstdFrame(
                             || g_display_prefs.progressSetting == FIO_ps_always)
                         && g_display_prefs.displayLevel >= 1
                     {
-                        fprintf(
-                            stderr,
-                            c"/%6.*f%4s".as_ptr(),
-                            file_hrs.precision,
+                        eprint!(
+                            "/{:6.*}{:>4}",
+                            file_hrs.precision as usize,
                             file_hrs.value,
-                            file_hrs.suffix,
+                            CStr::from_ptr(file_hrs.suffix).to_string_lossy()
                         );
                     }
                     if g_display_prefs.progressSetting != FIO_ps_never
@@ -3874,7 +3393,7 @@ unsafe fn FIO_compressZstdFrame(
                             || g_display_prefs.progressSetting == FIO_ps_always)
                         && g_display_prefs.displayLevel >= 1
                     {
-                        fprintf(stderr, c" ==> %2.f%%".as_ptr(), cShare);
+                        eprint!(" ==> {:2.0}%", cShare);
                     }
                 }
             }
@@ -3885,29 +3404,22 @@ unsafe fn FIO_compressZstdFrame(
     }
     if fileSize != UTIL_FILESIZE_UNKNOWN as u64 && *readsize != fileSize {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                1727,
+            eprintln!("Error defined at fileio.c, line {} : ", 1727);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 27);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "Read error : Incomplete read : {} / {} B",
+                *readsize as core::ffi::c_ulonglong, fileSize as core::ffi::c_ulonglong
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 27);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Read error : Incomplete read : %llu / %llu B".as_ptr(),
-                *readsize as core::ffi::c_ulonglong,
-                fileSize as core::ffi::c_ulonglong,
-            );
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(27);
     }
@@ -3929,11 +3441,10 @@ unsafe fn FIO_compressFilename_internal(
     let mut compressedfilesize = 0;
     let fileSize = UTIL_getFileSize(srcFileName);
     if g_display_prefs.displayLevel >= 5 {
-        fprintf(
-            stderr,
-            c"%s: %llu bytes \n".as_ptr(),
-            srcFileName,
-            fileSize as core::ffi::c_ulonglong,
+        eprintln!(
+            "{}: {} bytes ",
+            CStr::from_ptr(srcFileName).to_string_lossy(),
+            fileSize as core::ffi::c_ulonglong
         );
     }
     match (*prefs).compressionType as core::ffi::c_uint {
@@ -3950,28 +3461,19 @@ unsafe fn FIO_compressFilename_internal(
                 }
                 _ => {
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(stderr, c"zstd: ".as_ptr());
+                        eprint!("zstd: ");
                     }
                     if g_display_prefs.displayLevel >= 5 {
-                        fprintf(
-                            stderr,
-                            c"Error defined at %s, line %i : \n".as_ptr(),
-                            c"fileio.c".as_ptr(),
-                            1767,
-                        );
+                        eprintln!("Error defined at fileio.c, line {} : ", 1767);
                     }
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(stderr, c"error %i : ".as_ptr(), 20);
+                        eprint!("error {} : ", 20);
                     }
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(
-                            stderr,
-                            c"zstd: %s: file cannot be compressed as gzip (zstd compiled without ZSTD_GZCOMPRESS) -- ignored \n".as_ptr(),
-                            srcFileName,
-                        );
+                        eprintln!("zstd: {}: file cannot be compressed as gzip (zstd compiled without ZSTD_GZCOMPRESS) -- ignored ", CStr::from_ptr(srcFileName).to_string_lossy());
                     }
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(stderr, c" \n".as_ptr());
+                        eprintln!(" ");
                     }
                     exit(20);
                 }
@@ -3991,28 +3493,19 @@ unsafe fn FIO_compressFilename_internal(
                 }
                 _ => {
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(stderr, c"zstd: ".as_ptr());
+                        eprint!("zstd: ");
                     }
                     if g_display_prefs.displayLevel >= 5 {
-                        fprintf(
-                            stderr,
-                            c"Error defined at %s, line %i : \n".as_ptr(),
-                            c"fileio.c".as_ptr(),
-                            1778,
-                        );
+                        eprintln!("Error defined at fileio.c, line {} : ", 1778);
                     }
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(stderr, c"error %i : ".as_ptr(), 20);
+                        eprint!("error {} : ", 20);
                     }
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(
-                            stderr,
-                            c"zstd: %s: file cannot be compressed as xz/lzma (zstd compiled without ZSTD_LZMACOMPRESS) -- ignored \n".as_ptr(),
-                            srcFileName,
-                        );
+                        eprintln!("zstd: {}: file cannot be compressed as xz/lzma (zstd compiled without ZSTD_LZMACOMPRESS) -- ignored ", CStr::from_ptr(srcFileName).to_string_lossy());
                     }
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(stderr, c" \n".as_ptr());
+                        eprintln!(" ");
                     }
                     exit(20);
                 }
@@ -4020,28 +3513,19 @@ unsafe fn FIO_compressFilename_internal(
         }
         4 => {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    1789,
-                );
+                eprintln!("Error defined at fileio.c, line {} : ", 1789);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 20);
+                eprint!("error {} : ", 20);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"zstd: %s: file cannot be compressed as lz4 (zstd compiled without ZSTD_LZ4COMPRESS) -- ignored \n".as_ptr(),
-                    srcFileName,
-                );
+                eprintln!("zstd: {}: file cannot be compressed as lz4 (zstd compiled without ZSTD_LZ4COMPRESS) -- ignored ", CStr::from_ptr(srcFileName).to_string_lossy());
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(20);
         }
@@ -4063,7 +3547,7 @@ unsafe fn FIO_compressFilename_internal(
         && (g_display_prefs.displayLevel >= 2 || g_display_prefs.progressSetting == FIO_ps_always)
         && g_display_prefs.displayLevel >= 1
     {
-        fprintf(stderr, c"\r%79s\r".as_ptr(), c"".as_ptr());
+        eprint!("\r{:>79}\r", "");
     }
     if FIO_shouldDisplayFileSummary(fCtx) != 0 {
         let hr_isize = UTIL_makeHumanReadableSize(readsize);
@@ -4073,35 +3557,33 @@ unsafe fn FIO_compressFilename_internal(
                 || g_display_prefs.progressSetting == FIO_ps_always)
                 && g_display_prefs.displayLevel >= 1
             {
-                fprintf(
-                    stderr,
-                    c"%-20s :  (%6.*f%s => %6.*f%s, %s) \n".as_ptr(),
-                    srcFileName,
-                    hr_isize.precision,
+                eprintln!(
+                    "{:<20} :  ({:6.*}{} => {:6.*}{}, {}) ",
+                    CStr::from_ptr(srcFileName).to_string_lossy(),
+                    hr_isize.precision as usize,
                     hr_isize.value,
-                    hr_isize.suffix,
-                    hr_osize.precision,
+                    CStr::from_ptr(hr_isize.suffix).to_string_lossy(),
+                    hr_osize.precision as usize,
                     hr_osize.value,
-                    hr_osize.suffix,
-                    dstFileName,
+                    CStr::from_ptr(hr_osize.suffix).to_string_lossy(),
+                    CStr::from_ptr(dstFileName).to_string_lossy()
                 );
             }
         } else if (g_display_prefs.displayLevel >= 2
             || g_display_prefs.progressSetting == FIO_ps_always)
             && g_display_prefs.displayLevel >= 1
         {
-            fprintf(
-                stderr,
-                c"%-20s :%6.2f%%   (%6.*f%s => %6.*f%s, %s) \n".as_ptr(),
-                srcFileName,
+            eprintln!(
+                "{:<20} :{:6.2}%   ({:6.*}{} => {:6.*}{}, {}) ",
+                CStr::from_ptr(srcFileName).to_string_lossy(),
                 compressedfilesize as core::ffi::c_double / readsize as core::ffi::c_double * 100.0,
-                hr_isize.precision,
+                hr_isize.precision as usize,
                 hr_isize.value,
-                hr_isize.suffix,
-                hr_osize.precision,
+                CStr::from_ptr(hr_isize.suffix).to_string_lossy(),
+                hr_osize.precision as usize,
                 hr_osize.value,
-                hr_osize.suffix,
-                dstFileName,
+                CStr::from_ptr(hr_osize.suffix).to_string_lossy(),
+                CStr::from_ptr(dstFileName).to_string_lossy()
             );
         }
     }
@@ -4110,12 +3592,11 @@ unsafe fn FIO_compressFilename_internal(
     let timeLength_s = timeLength_ns as core::ffi::c_double / 1000000000.0;
     let cpuLoad_pct = cpuLoad_s / timeLength_s * 100.0;
     if g_display_prefs.displayLevel >= 4 {
-        fprintf(
-            stderr,
-            c"%-20s : Completed in %.2f sec  (cpu load : %.0f%%)\n".as_ptr(),
-            srcFileName,
+        eprintln!(
+            "{:<20} : Completed in {:.2} sec  (cpu load : {:.0}%)",
+            CStr::from_ptr(srcFileName).to_string_lossy(),
             timeLength_s,
-            cpuLoad_pct,
+            cpuLoad_pct
         );
     }
     0
@@ -4145,10 +3626,9 @@ unsafe fn FIO_compressFilename_dstFile(
         }
         closeDstFile = 1;
         if g_display_prefs.displayLevel >= 6 {
-            fprintf(
-                stderr,
-                c"FIO_compressFilename_dstFile: opening dst: %s \n".as_ptr(),
-                dstFileName,
+            eprintln!(
+                "FIO_compressFilename_dstFile: opening dst: {} ",
+                CStr::from_ptr(dstFileName).to_string_lossy()
             );
         }
         let dstFile = FIO_openDstFile(
@@ -4179,10 +3659,9 @@ unsafe fn FIO_compressFilename_dstFile(
             UTIL_setFDStat(dstFd, dstFileName, srcFileStat);
         }
         if g_display_prefs.displayLevel >= 6 {
-            fprintf(
-                stderr,
-                c"FIO_compressFilename_dstFile: closing dst: %s \n".as_ptr(),
-                dstFileName,
+            eprintln!(
+                "FIO_compressFilename_dstFile: closing dst: {} ",
+                CStr::from_ptr(dstFileName).to_string_lossy()
             );
         }
         if AIO_WritePool_closeFile(ress.writeCtx) != 0 {
@@ -4357,20 +3836,18 @@ unsafe fn FIO_compressFilename_srcFile(
     };
     let mut fileSize = UTIL_FILESIZE_UNKNOWN as u64;
     if g_display_prefs.displayLevel >= 6 {
-        fprintf(
-            stderr,
-            c"FIO_compressFilename_srcFile: %s \n".as_ptr(),
-            srcFileName,
+        eprintln!(
+            "FIO_compressFilename_srcFile: {} ",
+            CStr::from_ptr(srcFileName).to_string_lossy()
         );
     }
     if strcmp(srcFileName, stdinmark.as_ptr()) != 0 && UTIL_stat(srcFileName, &mut srcFileStat) != 0
     {
         if UTIL_isDirectoryStat(&srcFileStat) != 0 {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"zstd: %s is a directory -- ignored \n".as_ptr(),
-                    srcFileName,
+                eprintln!(
+                    "zstd: {} is a directory -- ignored ",
+                    CStr::from_ptr(srcFileName).to_string_lossy()
                 );
             }
             return 1;
@@ -4384,10 +3861,9 @@ unsafe fn FIO_compressFilename_srcFile(
             ) != 0
         {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"zstd: cannot use %s as an input file and dictionary \n".as_ptr(),
-                    srcFileName,
+                eprintln!(
+                    "zstd: cannot use {} as an input file and dictionary ",
+                    CStr::from_ptr(srcFileName).to_string_lossy()
                 );
             }
             return 1;
@@ -4397,10 +3873,9 @@ unsafe fn FIO_compressFilename_srcFile(
         && UTIL_isCompressedFile(srcFileName, &compressedFileExtensions) != 0
     {
         if g_display_prefs.displayLevel >= 4 {
-            fprintf(
-                stderr,
-                c"File is already compressed : %s \n".as_ptr(),
-                srcFileName,
+            eprintln!(
+                "File is already compressed : {} ",
+                CStr::from_ptr(srcFileName).to_string_lossy()
             );
         }
         return 0;
@@ -4434,18 +3909,13 @@ unsafe fn FIO_compressFilename_srcFile(
         clearHandler();
         if FIO_removeFile(srcFileName) != 0 {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    2100,
-                );
+                eprintln!("Error defined at fileio.c, line {} : ", 2100);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 1);
+                eprint!("error {} : ", 1);
             }
             if g_display_prefs.displayLevel >= 1 {
                 eprintln!(
@@ -4474,104 +3944,100 @@ pub unsafe fn FIO_displayCompressionParameters(prefs: *const FIO_prefs_t) {
     static compressLiteralsOptions: [&CStr; 3] =
         [c"", c" --compress-literals", c" --no-compress-literals"];
     assert!(g_display_prefs.displayLevel >= 4);
-    fprintf(
-        stderr,
-        c"--format=%s".as_ptr(),
-        formatOptions[(*prefs).compressionType as usize].as_ptr(),
+    eprint!(
+        "--format={}",
+        CStr::from_ptr(formatOptions[(*prefs).compressionType as usize].as_ptr()).to_string_lossy()
     );
-    fprintf(
-        stderr,
-        c"%s".as_ptr(),
-        sparseOptions[(*prefs).sparseFileSupport as usize].as_ptr(),
+    eprint!(
+        "{}",
+        CStr::from_ptr(sparseOptions[(*prefs).sparseFileSupport as usize].as_ptr())
+            .to_string_lossy()
     );
-    fprintf(
-        stderr,
-        c"%s".as_ptr(),
-        if (*prefs).dictIDFlag != 0 {
+    eprint!(
+        "{}",
+        CStr::from_ptr(if (*prefs).dictIDFlag != 0 {
             c"".as_ptr()
         } else {
             c" --no-dictID".as_ptr()
-        },
+        })
+        .to_string_lossy()
     );
-    fprintf(
-        stderr,
-        c"%s".as_ptr(),
-        checkSumOptions[(*prefs).checksumFlag as usize].as_ptr(),
+    eprint!(
+        "{}",
+        CStr::from_ptr(checkSumOptions[(*prefs).checksumFlag as usize].as_ptr()).to_string_lossy()
     );
-    fprintf(stderr, c" --jobsize=%d".as_ptr(), (*prefs).jobSize);
+    eprint!(" --jobsize={}", (*prefs).jobSize);
     if (*prefs).adaptiveMode != 0 {
-        fprintf(
-            stderr,
-            c" --adapt=min=%d,max=%d".as_ptr(),
+        eprint!(
+            " --adapt=min={},max={}",
             (*prefs).minAdaptLevel,
-            (*prefs).maxAdaptLevel,
+            (*prefs).maxAdaptLevel
         );
     }
-    fprintf(
-        stderr,
-        c"%s".as_ptr(),
-        rowMatchFinderOptions[(*prefs).useRowMatchFinder as usize].as_ptr(),
+    eprint!(
+        "{}",
+        CStr::from_ptr(rowMatchFinderOptions[(*prefs).useRowMatchFinder as usize].as_ptr())
+            .to_string_lossy()
     );
-    fprintf(
-        stderr,
-        c"%s".as_ptr(),
-        if (*prefs).rsyncable != 0 {
+    eprint!(
+        "{}",
+        CStr::from_ptr(if (*prefs).rsyncable != 0 {
             c" --rsyncable".as_ptr()
         } else {
             c"".as_ptr()
-        },
+        })
+        .to_string_lossy()
     );
     if (*prefs).streamSrcSize != 0 {
-        fprintf(
-            stderr,
-            c" --stream-size=%u".as_ptr(),
-            (*prefs).streamSrcSize as core::ffi::c_uint,
+        eprint!(
+            " --stream-size={}",
+            (*prefs).streamSrcSize as core::ffi::c_uint
         );
     }
     if (*prefs).srcSizeHint != 0 {
-        fprintf(stderr, c" --size-hint=%d".as_ptr(), (*prefs).srcSizeHint);
+        eprint!(" --size-hint={}", (*prefs).srcSizeHint);
     }
     if (*prefs).targetCBlockSize != 0 {
-        fprintf(
-            stderr,
-            c" --target-compressed-block-size=%u".as_ptr(),
-            (*prefs).targetCBlockSize as core::ffi::c_uint,
+        eprint!(
+            " --target-compressed-block-size={}",
+            (*prefs).targetCBlockSize as core::ffi::c_uint
         );
     }
-    fprintf(
-        stderr,
-        c"%s".as_ptr(),
-        compressLiteralsOptions[(*prefs).literalCompressionMode.to_i32() as usize].as_ptr(),
+    eprint!(
+        "{}",
+        CStr::from_ptr(
+            compressLiteralsOptions[(*prefs).literalCompressionMode.to_i32() as usize].as_ptr()
+        )
+        .to_string_lossy()
     );
-    fprintf(
-        stderr,
-        c" --memory=%u".as_ptr(),
+    eprint!(
+        " --memory={}",
         if (*prefs).memLimit != 0 {
             (*prefs).memLimit
         } else {
             (128 * (1 << 20)) as core::ffi::c_uint
-        },
+        }
     );
-    fprintf(stderr, c" --threads=%d".as_ptr(), (*prefs).nbWorkers);
-    fprintf(
-        stderr,
-        c"%s".as_ptr(),
-        if (*prefs).excludeCompressedFiles != 0 {
+    eprint!(" --threads={}", (*prefs).nbWorkers);
+    eprint!(
+        "{}",
+        CStr::from_ptr(if (*prefs).excludeCompressedFiles != 0 {
             c" --exclude-compressed".as_ptr()
         } else {
             c"".as_ptr()
-        },
+        })
+        .to_string_lossy()
     );
-    fprintf(
-        stderr,
-        c" --%scontent-size".as_ptr(),
-        if (*prefs).contentSize != 0 {
+    eprint!(
+        " --{}content-size",
+        CStr::from_ptr(if (*prefs).contentSize != 0 {
             c"".as_ptr()
         } else {
             c"no-".as_ptr()
-        },
+        })
+        .to_string_lossy()
     );
-    fprintf(stderr, c"\n".as_ptr());
+    eprintln!();
 }
 pub unsafe fn FIO_compressFilename(
     fCtx: *mut FIO_ctx_t,
@@ -4624,18 +4090,13 @@ unsafe fn FIO_determineCompressedName(
         dstFileNameBuffer = malloc(dfnbCapacity) as *mut core::ffi::c_char;
         if dstFileNameBuffer.is_null() {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    2194,
-                );
+                eprintln!("Error defined at fileio.c, line {} : ", 2194);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 30);
+                eprint!("error {} : ", 30);
             }
             if g_display_prefs.displayLevel >= 1 {
                 eprintln!("zstd: {}", io::Error::last_os_error());
@@ -4841,35 +4302,33 @@ pub unsafe fn FIO_compressMultipleFilenames(
                 || g_display_prefs.progressSetting == FIO_ps_always)
                 && g_display_prefs.displayLevel >= 1
             {
-                fprintf(
-                    stderr,
-                    c"%3d files compressed : (%6.*f%4s => %6.*f%4s)\n".as_ptr(),
+                eprintln!(
+                    "{:3} files compressed : ({:6.*}{:>4} => {:6.*}{:>4})",
                     (*fCtx).nbFilesProcessed,
-                    hr_isize.precision,
+                    hr_isize.precision as usize,
                     hr_isize.value,
-                    hr_isize.suffix,
-                    hr_osize.precision,
+                    CStr::from_ptr(hr_isize.suffix).to_string_lossy(),
+                    hr_osize.precision as usize,
                     hr_osize.value,
-                    hr_osize.suffix,
+                    CStr::from_ptr(hr_osize.suffix).to_string_lossy()
                 );
             }
         } else if (g_display_prefs.displayLevel >= 2
             || g_display_prefs.progressSetting == FIO_ps_always)
             && g_display_prefs.displayLevel >= 1
         {
-            fprintf(
-                stderr,
-                c"%3d files compressed : %.2f%% (%6.*f%4s => %6.*f%4s)\n".as_ptr(),
+            eprintln!(
+                "{:3} files compressed : {:.2}% ({:6.*}{:>4} => {:6.*}{:>4})",
                 (*fCtx).nbFilesProcessed,
                 (*fCtx).totalBytesOutput as core::ffi::c_double
                     / (*fCtx).totalBytesInput as core::ffi::c_double
                     * 100.0,
-                hr_isize.precision,
+                hr_isize.precision as usize,
                 hr_isize.value,
-                hr_isize.suffix,
-                hr_osize.precision,
+                CStr::from_ptr(hr_isize.suffix).to_string_lossy(),
+                hr_osize.precision as usize,
                 hr_osize.value,
-                hr_osize.suffix,
+                CStr::from_ptr(hr_osize.suffix).to_string_lossy()
             );
         }
     }
@@ -4934,18 +4393,13 @@ unsafe fn FIO_createDResources(
     ress.dctx = ZSTD_createDStream();
     if (ress.dctx).is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                2351,
-            );
+            eprintln!("Error defined at fileio.c, line {} : ", 2351);
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 60);
+            eprint!("error {} : ", 60);
         }
         if g_display_prefs.displayLevel >= 1 {
             eprintln!(
@@ -4959,31 +4413,25 @@ unsafe fn FIO_createDResources(
     err = ZSTD_DCtx_setMaxWindowSize(ress.dctx, (*prefs).memLimit as usize);
     if ZSTD_isError(err) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_DCtx_setMaxWindowSize(ress.dctx, prefs->memLimit)".as_ptr(),
-            );
+            eprintln!("ZSTD_DCtx_setMaxWindowSize(ress.dctx, prefs->memLimit) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                2352,
+            eprintln!("Error defined at fileio.c, line {} : ", 2352);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -4995,31 +4443,25 @@ unsafe fn FIO_createDResources(
     );
     if ZSTD_isError(err_0) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_DCtx_setParameter(ress.dctx, ZSTD_d_experimentalParam3, !prefs->checksumFlag)".as_ptr(),
-            );
+            eprintln!("ZSTD_DCtx_setParameter(ress.dctx, ZSTD_d_experimentalParam3, !prefs->checksumFlag) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                2353,
+            eprintln!("Error defined at fileio.c, line {} : ", 2353);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_0)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_0));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -5039,32 +4481,25 @@ unsafe fn FIO_createDResources(
     err_1 = ZSTD_DCtx_reset(ress.dctx, ZSTD_ResetDirective::ZSTD_reset_session_only);
     if ZSTD_isError(err_1) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_DCtx_reset(ress.dctx, ZSTD_ResetDirective::ZSTD_reset_session_only)"
-                    .as_ptr(),
-            );
+            eprintln!("ZSTD_DCtx_reset(ress.dctx, ZSTD_ResetDirective::ZSTD_reset_session_only) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                2360,
+            eprintln!("Error defined at fileio.c, line {} : ", 2360);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err_1)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_1));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -5073,31 +4508,25 @@ unsafe fn FIO_createDResources(
         err_2 = ZSTD_DCtx_refPrefix(ress.dctx, ress.dict.dictBuffer, ress.dict.dictBufferSize);
         if ZSTD_isError(err_2) != 0 {
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"%s \n".as_ptr(),
-                    c"ZSTD_DCtx_refPrefix(ress.dctx, ress.dict.dictBuffer, ress.dict.dictBufferSize)".as_ptr(),
-                );
+                eprintln!("ZSTD_DCtx_refPrefix(ress.dctx, ress.dict.dictBuffer, ress.dict.dictBufferSize) ");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    2363,
+                eprintln!("Error defined at fileio.c, line {} : ", 2363);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 11);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "{}",
+                    CStr::from_ptr(ZSTD_getErrorName(err_2)).to_string_lossy()
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 11);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_2));
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(11);
         }
@@ -5110,31 +4539,25 @@ unsafe fn FIO_createDResources(
         );
         if ZSTD_isError(err_3) != 0 {
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"%s \n".as_ptr(),
-                    c"ZSTD_DCtx_loadDictionary_byReference(ress.dctx, ress.dict.dictBuffer, ress.dict.dictBufferSize)".as_ptr(),
-                );
+                eprintln!("ZSTD_DCtx_loadDictionary_byReference(ress.dctx, ress.dict.dictBuffer, ress.dict.dictBufferSize) ");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    2365,
+                eprintln!("Error defined at fileio.c, line {} : ", 2365);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!("error {} : ", 11);
+            }
+            if g_display_prefs.displayLevel >= 1 {
+                eprint!(
+                    "{}",
+                    CStr::from_ptr(ZSTD_getErrorName(err_3)).to_string_lossy()
                 );
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 11);
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err_3));
-            }
-            if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             exit(11);
         }
@@ -5149,31 +4572,25 @@ unsafe fn FIO_freeDResources(mut ress: dRess_t) {
     err = ZSTD_freeDStream(ress.dctx);
     if ZSTD_isError(err) != 0 {
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"%s \n".as_ptr(),
-                c"ZSTD_freeDStream(ress.dctx)".as_ptr(),
-            );
+            eprintln!("ZSTD_freeDStream(ress.dctx) ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"zstd: ".as_ptr());
+            eprint!("zstd: ");
         }
         if g_display_prefs.displayLevel >= 5 {
-            fprintf(
-                stderr,
-                c"Error defined at %s, line %i : \n".as_ptr(),
-                c"fileio.c".as_ptr(),
-                2377,
+            eprintln!("Error defined at fileio.c, line {} : ", 2377);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!("error {} : ", 11);
+        }
+        if g_display_prefs.displayLevel >= 1 {
+            eprint!(
+                "{}",
+                CStr::from_ptr(ZSTD_getErrorName(err)).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"error %i : ".as_ptr(), 11);
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"%s".as_ptr(), ZSTD_getErrorName(err));
-        }
-        if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         exit(11);
     }
@@ -5253,12 +4670,11 @@ unsafe fn FIO_zstdErrorHelp(
         ));
         assert!((*prefs).memLimit > 0);
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"%s : Window size larger than maximum : %llu > %u \n".as_ptr(),
-                srcFileName,
+            eprintln!(
+                "{} : Window size larger than maximum : {} > {} ",
+                CStr::from_ptr(srcFileName).to_string_lossy(),
                 windowSize,
-                (*prefs).memLimit,
+                (*prefs).memLimit
             );
         }
         if windowLog <= ZSTD_WINDOWLOG_MAX as core::ffi::c_uint {
@@ -5268,23 +4684,21 @@ unsafe fn FIO_zstdErrorHelp(
             ) as core::ffi::c_uint;
             assert!(windowSize < ((1 as core::ffi::c_ulonglong) << 52) as core::ffi::c_ulonglong);
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"%s : Use --long=%u or --memory=%uMB \n".as_ptr(),
-                    srcFileName,
+                eprintln!(
+                    "{} : Use --long={} or --memory={}MB ",
+                    CStr::from_ptr(srcFileName).to_string_lossy(),
                     windowLog,
-                    windowMB,
+                    windowMB
                 );
             }
             return;
         }
     }
     if g_display_prefs.displayLevel >= 1 {
-        fprintf(
-            stderr,
-            c"%s : Window log larger than ZSTD_WINDOWLOG_MAX=%u; not supported \n".as_ptr(),
-            srcFileName,
-            ZSTD_WINDOWLOG_MAX,
+        eprintln!(
+            "{} : Window log larger than ZSTD_WINDOWLOG_MAX={}; not supported ",
+            CStr::from_ptr(srcFileName).to_string_lossy(),
+            ZSTD_WINDOWLOG_MAX
         );
     }
 }
@@ -5317,11 +4731,10 @@ unsafe fn FIO_decompressZstdFrame(
         let hrs = UTIL_makeHumanReadableSize(alreadyDecoded.wrapping_add(frameSize));
         if ZSTD_isError(readSizeHint) != 0 {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"%s : Decoding error (36) : %s \n".as_ptr(),
-                    srcFileName,
-                    ZSTD_getErrorName(readSizeHint),
+                eprintln!(
+                    "{} : Decoding error (36) : {} ",
+                    CStr::from_ptr(srcFileName).to_string_lossy(),
+                    CStr::from_ptr(ZSTD_getErrorName(readSizeHint)).to_string_lossy()
                 );
             }
             FIO_zstdErrorHelp(prefs, ress, readSizeHint, srcFileName);
@@ -5341,19 +4754,16 @@ unsafe fn FIO_decompressZstdFrame(
                     || g_display_prefs.displayLevel >= 4)
             {
                 g_displayClock = UTIL_getTime();
-                fprintf(
-                    stderr,
-                    c"\rDecompress: %2u/%2u files. Current: %s : %.*f%s...    ".as_ptr(),
+                eprint!(
+                    "\rDecompress: {:2}/{:2} files. Current: {} : {:.*}{}...    ",
                     (*fCtx).currFileIdx + 1,
                     (*fCtx).nbFilesTotal,
-                    srcFName20,
-                    hrs.precision,
+                    CStr::from_ptr(srcFName20).to_string_lossy(),
+                    hrs.precision as usize,
                     hrs.value,
-                    hrs.suffix,
+                    CStr::from_ptr(hrs.suffix).to_string_lossy()
                 );
-                if g_display_prefs.displayLevel >= 4 {
-                    fflush(stderr);
-                }
+                if g_display_prefs.displayLevel >= 4 {}
             }
         } else if g_display_prefs.progressSetting != FIO_ps_never
             && (g_display_prefs.displayLevel >= 2
@@ -5364,17 +4774,14 @@ unsafe fn FIO_decompressZstdFrame(
                 || g_display_prefs.displayLevel >= 4)
         {
             g_displayClock = UTIL_getTime();
-            fprintf(
-                stderr,
-                c"\r%-20.20s : %.*f%s...     ".as_ptr(),
-                srcFName20,
-                hrs.precision,
+            eprint!(
+                "\r{:<20.20} : {:.*}{}...     ",
+                CStr::from_ptr(srcFName20).to_string_lossy(),
+                hrs.precision as usize,
                 hrs.value,
-                hrs.suffix,
+                CStr::from_ptr(hrs.suffix).to_string_lossy()
             );
-            if g_display_prefs.displayLevel >= 4 {
-                fflush(stderr);
-            }
+            if g_display_prefs.displayLevel >= 4 {}
         }
         AIO_ReadPool_consumeBytes((*ress).readCtx, inBuff.pos);
         if readSizeHint == 0 {
@@ -5389,10 +4796,9 @@ unsafe fn FIO_decompressZstdFrame(
             let readSize = AIO_ReadPool_fillBuffer((*ress).readCtx, toDecode);
             if readSize == 0 {
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(
-                        stderr,
-                        c"%s : Read error (39) : premature end \n".as_ptr(),
-                        srcFileName,
+                    eprintln!(
+                        "{} : Read error (39) : premature end ",
+                        CStr::from_ptr(srcFileName).to_string_lossy()
                     );
                 }
                 AIO_WritePool_releaseIoJob(writeJob);
@@ -5461,21 +4867,19 @@ unsafe fn FIO_decompressGzFrame(
         ret = inflate(&mut strm, flush);
         if ret == Z_BUF_ERROR {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"zstd: %s: premature gz end \n".as_ptr(),
-                    srcFileName,
+                eprintln!(
+                    "zstd: {}: premature gz end ",
+                    CStr::from_ptr(srcFileName).to_string_lossy()
                 );
             }
             decodingError = 1;
             break;
         } else if ret != Z_OK && ret != Z_STREAM_END {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"zstd: %s: inflate error %d \n".as_ptr(),
-                    srcFileName,
-                    ret,
+                eprintln!(
+                    "zstd: {}: inflate error {} ",
+                    CStr::from_ptr(srcFileName).to_string_lossy(),
+                    ret
                 );
             }
             decodingError = 1;
@@ -5500,10 +4904,9 @@ unsafe fn FIO_decompressGzFrame(
     );
     if inflateEnd(&mut strm) != Z_OK && decodingError == 0 {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"zstd: %s: inflateEnd error \n".as_ptr(),
-                srcFileName,
+            eprintln!(
+                "zstd: {}: inflateEnd error ",
+                CStr::from_ptr(srcFileName).to_string_lossy()
             );
         }
         decodingError = 1;
@@ -5558,16 +4961,16 @@ unsafe fn FIO_decompressLzmaFrame(
     }
     if initRet != LZMA_OK {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"zstd: %s: %s error %d \n".as_ptr(),
-                if plain_lzma != 0 {
+            eprintln!(
+                "zstd: {}: {} error {} ",
+                CStr::from_ptr(if plain_lzma != 0 {
                     c"lzma_alone_decoder".as_ptr()
                 } else {
                     c"lzma_stream_decoder".as_ptr()
-                },
-                srcFileName,
-                initRet as core::ffi::c_uint,
+                })
+                .to_string_lossy(),
+                CStr::from_ptr(srcFileName).to_string_lossy(),
+                initRet as core::ffi::c_uint
             );
         }
         return FIO_ERROR_FRAME_DECODING as core::ffi::c_ulonglong;
@@ -5590,21 +4993,19 @@ unsafe fn FIO_decompressLzmaFrame(
         ret = lzma_code(&mut strm, action);
         if ret == LZMA_BUF_ERROR {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"zstd: %s: premature lzma end \n".as_ptr(),
-                    srcFileName,
+                eprintln!(
+                    "zstd: {}: premature lzma end ",
+                    CStr::from_ptr(srcFileName).to_string_lossy()
                 );
             }
             decodingError = 1;
             break;
         } else if ret != LZMA_OK && ret != LZMA_STREAM_END {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"zstd: %s: lzma_code decoding error %d \n".as_ptr(),
-                    srcFileName,
-                    ret as core::ffi::c_uint,
+                eprintln!(
+                    "zstd: {}: lzma_code decoding error {} ",
+                    CStr::from_ptr(srcFileName).to_string_lossy(),
+                    ret as core::ffi::c_uint
                 );
             }
             decodingError = 1;
@@ -5659,10 +5060,9 @@ unsafe fn FIO_decompressFrames(
         if (*ress.readCtx).srcBufferLoaded == 0 {
             if readSomething == 0 {
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(
-                        stderr,
-                        c"zstd: %s: unexpected end of file \n".as_ptr(),
-                        srcFileName,
+                    eprintln!(
+                        "zstd: {}: unexpected end of file ",
+                        CStr::from_ptr(srcFileName).to_string_lossy()
                     );
                 }
                 return 1;
@@ -5675,7 +5075,10 @@ unsafe fn FIO_decompressFrames(
                     return FIO_passThrough(&mut ress);
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"zstd: %s: unknown header \n".as_ptr(), srcFileName);
+                    eprintln!(
+                        "zstd: {}: unknown header ",
+                        CStr::from_ptr(srcFileName).to_string_lossy()
+                    );
                 }
                 return 1;
             }
@@ -5703,11 +5106,7 @@ unsafe fn FIO_decompressFrames(
                     }
                     _ => {
                         if g_display_prefs.displayLevel >= 1 {
-                            fprintf(
-                                stderr,
-                                c"zstd: %s: gzip file cannot be uncompressed (zstd compiled without HAVE_ZLIB) -- ignored \n".as_ptr(),
-                                srcFileName,
-                            );
+                            eprintln!("zstd: {}: gzip file cannot be uncompressed (zstd compiled without HAVE_ZLIB) -- ignored ", CStr::from_ptr(srcFileName).to_string_lossy());
                         }
                         return 1;
                     }
@@ -5732,32 +5131,23 @@ unsafe fn FIO_decompressFrames(
                     }
                     _ => {
                         if g_display_prefs.displayLevel >= 1 {
-                            fprintf(
-                                stderr,
-                                c"zstd: %s: xz/lzma file cannot be uncompressed (zstd compiled without HAVE_LZMA) -- ignored \n".as_ptr(),
-                                srcFileName,
-                            );
+                            eprintln!("zstd: {}: xz/lzma file cannot be uncompressed (zstd compiled without HAVE_LZMA) -- ignored ", CStr::from_ptr(srcFileName).to_string_lossy());
                         }
                         return 1;
                     }
                 }
             } else if MEM_readLE32(buf as *const core::ffi::c_void) == LZ4_MAGICNUMBER as u32 {
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(
-                        stderr,
-                        c"zstd: %s: lz4 file cannot be uncompressed (zstd compiled without HAVE_LZ4) -- ignored \n".as_ptr(),
-                        srcFileName,
-                    );
+                    eprintln!("zstd: {}: lz4 file cannot be uncompressed (zstd compiled without HAVE_LZ4) -- ignored ", CStr::from_ptr(srcFileName).to_string_lossy());
                 }
                 return 1;
             } else if passThrough != 0 {
                 return FIO_passThrough(&mut ress);
             } else {
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(
-                        stderr,
-                        c"zstd: %s: unsupported format \n".as_ptr(),
-                        srcFileName,
+                    eprintln!(
+                        "zstd: {}: unsupported format ",
+                        CStr::from_ptr(srcFileName).to_string_lossy()
                     );
                 }
                 return 1;
@@ -5769,17 +5159,16 @@ unsafe fn FIO_decompressFrames(
         && (g_display_prefs.displayLevel >= 2 || g_display_prefs.progressSetting == FIO_ps_always)
         && g_display_prefs.displayLevel >= 1
     {
-        fprintf(stderr, c"\r%79s\r".as_ptr(), c"".as_ptr());
+        eprint!("\r{:>79}\r", "");
     }
     if FIO_shouldDisplayFileSummary(fCtx) != 0
         && (g_display_prefs.displayLevel >= 2 || g_display_prefs.progressSetting == FIO_ps_always)
         && g_display_prefs.displayLevel >= 1
     {
-        fprintf(
-            stderr,
-            c"%-20s: %llu bytes \n".as_ptr(),
-            srcFileName,
-            filesize,
+        eprintln!(
+            "{:<20}: {} bytes ",
+            CStr::from_ptr(srcFileName).to_string_lossy(),
+            filesize
         );
     }
     0
@@ -5878,10 +5267,9 @@ unsafe fn FIO_decompressSrcFile(
     let mut fileSize = UTIL_FILESIZE_UNKNOWN as u64;
     if UTIL_isDirectory(srcFileName) != 0 {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"zstd: %s is a directory -- ignored \n".as_ptr(),
-                srcFileName,
+            eprintln!(
+                "zstd: {} is a directory -- ignored ",
+                CStr::from_ptr(srcFileName).to_string_lossy()
             );
         }
         return 1;
@@ -5969,12 +5357,7 @@ unsafe fn FIO_determineDstName(
     }
     if srcSuffix.is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"zstd: %s: unknown suffix (%s expected). Can't derive the output file name. Specify it with -o dstFileName. Ignoring.\n".as_ptr(),
-                srcFileName,
-                suffixListStr.as_ptr(),
-            );
+            eprintln!("zstd: {}: unknown suffix ({} expected). Can't derive the output file name. Specify it with -o dstFileName. Ignoring.", CStr::from_ptr(srcFileName).to_string_lossy(), CStr::from_ptr(suffixListStr.as_ptr()).to_string_lossy());
         }
         return core::ptr::null();
     }
@@ -5984,12 +5367,7 @@ unsafe fn FIO_determineDstName(
         .find(|suffix| strcmp(suffix.as_ptr(), srcSuffix) == 0);
     if sfnSize <= srcSuffixLen || matchedSuffix.is_none() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"zstd: %s: unknown suffix (%s expected). Can't derive the output file name. Specify it with -o dstFileName. Ignoring.\n".as_ptr(),
-                srcFileName,
-                suffixListStr.as_ptr(),
-            );
+            eprintln!("zstd: {}: unknown suffix ({} expected). Can't derive the output file name. Specify it with -o dstFileName. Ignoring.", CStr::from_ptr(srcFileName).to_string_lossy(), CStr::from_ptr(suffixListStr.as_ptr()).to_string_lossy());
         }
         return core::ptr::null();
     }
@@ -6009,18 +5387,13 @@ unsafe fn FIO_determineDstName(
         dstFileNameBuffer = malloc(dfnbCapacity) as *mut core::ffi::c_char;
         if dstFileNameBuffer.is_null() {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    3067,
-                );
+                eprintln!("Error defined at fileio.c, line {} : ", 3067);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 74);
+                eprint!("error {} : ", 74);
             }
             if g_display_prefs.displayLevel >= 1 {
                 eprintln!(
@@ -6077,24 +5450,22 @@ pub unsafe fn FIO_decompressMultipleFilenames(
             );
             if dstFile.is_null() {
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"zstd: ".as_ptr());
+                    eprint!("zstd: ");
                 }
                 if g_display_prefs.displayLevel >= 5 {
-                    fprintf(
-                        stderr,
-                        c"Error defined at %s, line %i : \n".as_ptr(),
-                        c"fileio.c".as_ptr(),
-                        3107,
+                    eprintln!("Error defined at fileio.c, line {} : ", 3107);
+                }
+                if g_display_prefs.displayLevel >= 1 {
+                    eprint!("error {} : ", 19);
+                }
+                if g_display_prefs.displayLevel >= 1 {
+                    eprint!(
+                        "cannot open {}",
+                        CStr::from_ptr(outFileName).to_string_lossy()
                     );
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"error %i : ".as_ptr(), 19);
-                }
-                if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c"cannot open %s".as_ptr(), outFileName);
-                }
-                if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c" \n".as_ptr());
+                    eprintln!(" ");
                 }
                 exit(19);
             }
@@ -6116,18 +5487,13 @@ pub unsafe fn FIO_decompressMultipleFilenames(
         }
         if (*prefs).testMode == 0 && AIO_WritePool_closeFile(ress.writeCtx) != 0 {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"zstd: ".as_ptr());
+                eprint!("zstd: ");
             }
             if g_display_prefs.displayLevel >= 5 {
-                fprintf(
-                    stderr,
-                    c"Error defined at %s, line %i : \n".as_ptr(),
-                    c"fileio.c".as_ptr(),
-                    3117,
-                );
+                eprintln!("Error defined at fileio.c, line {} : ", 3117);
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c"error %i : ".as_ptr(), 72);
+                eprint!("error {} : ", 72);
             }
             if g_display_prefs.displayLevel >= 1 {
                 eprintln!(
@@ -6155,11 +5521,10 @@ pub unsafe fn FIO_decompressMultipleFilenames(
                     dstFileName = FIO_determineDstName(srcFileName, validMirroredDirName);
                     free(validMirroredDirName as *mut core::ffi::c_void);
                 } else if g_display_prefs.displayLevel >= 2 {
-                    fprintf(
-                        stderr,
-                        c"zstd: --output-dir-mirror cannot decompress '%s' into '%s'\n".as_ptr(),
-                        srcFileName,
-                        outMirroredRootDirName,
+                    eprintln!(
+                        "zstd: --output-dir-mirror cannot decompress '{}' into '{}'",
+                        CStr::from_ptr(srcFileName).to_string_lossy(),
+                        CStr::from_ptr(outMirroredRootDirName).to_string_lossy()
                     );
                 }
             } else {
@@ -6186,16 +5551,15 @@ pub unsafe fn FIO_decompressMultipleFilenames(
                 || g_display_prefs.progressSetting == FIO_ps_always)
             && g_display_prefs.displayLevel >= 1
         {
-            fprintf(stderr, c"\r%79s\r".as_ptr(), c"".as_ptr());
+            eprint!("\r{:>79}\r", "");
         }
         if (g_display_prefs.displayLevel >= 2 || g_display_prefs.progressSetting == FIO_ps_always)
             && g_display_prefs.displayLevel >= 1
         {
-            fprintf(
-                stderr,
-                c"%d files decompressed : %6llu bytes total \n".as_ptr(),
+            eprintln!(
+                "{} files decompressed : {:6} bytes total ",
                 (*fCtx).nbFilesProcessed,
-                (*fCtx).totalBytesOutput as core::ffi::c_ulonglong,
+                (*fCtx).totalBytesOutput as core::ffi::c_ulonglong
             );
         }
     }
@@ -6221,16 +5585,13 @@ unsafe fn FIO_analyzeFrames(info: *mut fileInfo_t, srcFile: *mut FILE) -> InfoEr
                 let file_size = (*info).compressedSize as core::ffi::c_ulonglong;
                 if file_position != file_size {
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(
-                            stderr,
-                            c"Error: seeked to position %llu, which is beyond file size of %llu\n"
-                                .as_ptr(),
-                            file_position,
-                            file_size,
+                        eprintln!(
+                            "Error: seeked to position {}, which is beyond file size of {}",
+                            file_position, file_size
                         );
                     }
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(stderr, c" \n".as_ptr());
+                        eprintln!(" ");
                     }
                     return info_truncated_input;
                 }
@@ -6238,24 +5599,18 @@ unsafe fn FIO_analyzeFrames(info: *mut fileInfo_t, srcFile: *mut FILE) -> InfoEr
             } else {
                 if feof(srcFile) != 0 {
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(
-                            stderr,
-                            c"Error: reached end of file with incomplete frame".as_ptr(),
-                        );
+                        eprint!("Error: reached end of file with incomplete frame");
                     }
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(stderr, c" \n".as_ptr());
+                        eprintln!(" ");
                     }
                     return info_not_zstd;
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(
-                        stderr,
-                        c"Error: did not reach end of file but ran out of frames".as_ptr(),
-                    );
+                    eprint!("Error: did not reach end of file but ran out of frames");
                 }
                 if g_display_prefs.displayLevel >= 1 {
-                    fprintf(stderr, c" \n".as_ptr());
+                    eprintln!(" ");
                 }
                 return info_frame_error;
             }
@@ -6292,18 +5647,15 @@ unsafe fn FIO_analyzeFrames(info: *mut fileInfo_t, srcFile: *mut FILE) -> InfoEr
                 ) != 0
                 {
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(stderr, c"Error: could not decode frame header".as_ptr());
+                        eprint!("Error: could not decode frame header");
                     }
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(stderr, c" \n".as_ptr());
+                        eprintln!(" ");
                     }
                     return info_frame_error;
                 }
                 if (*info).dictID != 0 && (*info).dictID != header.dictID {
-                    fprintf(
-                        stderr,
-                        c"WARNING: File contains multiple frames with different dictionary IDs. Showing dictID 0 instead".as_ptr(),
-                    );
+                    eprint!("WARNING: File contains multiple frames with different dictionary IDs. Showing dictID 0 instead");
                     (*info).dictID = 0;
                 } else {
                     (*info).dictID = header.dictID;
@@ -6315,13 +5667,10 @@ unsafe fn FIO_analyzeFrames(info: *mut fileInfo_t, srcFile: *mut FILE) -> InfoEr
                 );
                 if ZSTD_isError(headerSize) != 0 {
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(
-                            stderr,
-                            c"Error: could not determine frame header size".as_ptr(),
-                        );
+                        eprint!("Error: could not determine frame header size");
                     }
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(stderr, c" \n".as_ptr());
+                        eprintln!(" ");
                     }
                     return info_frame_error;
                 }
@@ -6332,13 +5681,10 @@ unsafe fn FIO_analyzeFrames(info: *mut fileInfo_t, srcFile: *mut FILE) -> InfoEr
                 ) != 0
                 {
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(
-                            stderr,
-                            c"Error: could not move to end of frame header".as_ptr(),
-                        );
+                        eprint!("Error: could not move to end of frame header");
                     }
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(stderr, c" \n".as_ptr());
+                        eprintln!(" ");
                     }
                     return info_frame_error;
                 }
@@ -6353,10 +5699,10 @@ unsafe fn FIO_analyzeFrames(info: *mut fileInfo_t, srcFile: *mut FILE) -> InfoEr
                     ) != 3
                     {
                         if g_display_prefs.displayLevel >= 1 {
-                            fprintf(stderr, c"Error while reading block header".as_ptr());
+                            eprint!("Error while reading block header");
                         }
                         if g_display_prefs.displayLevel >= 1 {
-                            fprintf(stderr, c" \n".as_ptr());
+                            eprintln!(" ");
                         }
                         return info_frame_error;
                     }
@@ -6372,20 +5718,20 @@ unsafe fn FIO_analyzeFrames(info: *mut fileInfo_t, srcFile: *mut FILE) -> InfoEr
                     };
                     if isWrongBlock != 0 {
                         if g_display_prefs.displayLevel >= 1 {
-                            fprintf(stderr, c"Error: unsupported block type".as_ptr());
+                            eprint!("Error: unsupported block type");
                         }
                         if g_display_prefs.displayLevel >= 1 {
-                            fprintf(stderr, c" \n".as_ptr());
+                            eprintln!(" ");
                         }
                         return info_frame_error;
                     }
                     lastBlock = (blockHeader & 1) as core::ffi::c_int;
                     if fseek(srcFile, blockSize, 1) != 0 {
                         if g_display_prefs.displayLevel >= 1 {
-                            fprintf(stderr, c"Error: could not skip to end of block".as_ptr());
+                            eprint!("Error: could not skip to end of block");
                         }
                         if g_display_prefs.displayLevel >= 1 {
-                            fprintf(stderr, c" \n".as_ptr());
+                            eprintln!(" ");
                         }
                         return info_frame_error;
                     }
@@ -6405,10 +5751,10 @@ unsafe fn FIO_analyzeFrames(info: *mut fileInfo_t, srcFile: *mut FILE) -> InfoEr
                     ) != 4
                     {
                         if g_display_prefs.displayLevel >= 1 {
-                            fprintf(stderr, c"Error: could not read checksum".as_ptr());
+                            eprint!("Error: could not read checksum");
                         }
                         if g_display_prefs.displayLevel >= 1 {
-                            fprintf(stderr, c" \n".as_ptr());
+                            eprintln!(" ");
                         }
                         return info_frame_error;
                     }
@@ -6421,13 +5767,10 @@ unsafe fn FIO_analyzeFrames(info: *mut fileInfo_t, srcFile: *mut FILE) -> InfoEr
                     as core::ffi::c_long;
                 if fseek(srcFile, seek, 1) != 0 {
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(
-                            stderr,
-                            c"Error: could not find end of skippable frame".as_ptr(),
-                        );
+                        eprint!("Error: could not find end of skippable frame");
                     }
                     if g_display_prefs.displayLevel >= 1 {
-                        fprintf(stderr, c" \n".as_ptr());
+                        eprintln!(" ");
                     }
                     return info_frame_error;
                 }
@@ -6473,14 +5816,13 @@ unsafe fn getFileInfo_fileConfirmed(
     let srcFile = FIO_openSrcFile(core::ptr::null(), inFileName, &mut srcFileStat);
     if srcFile.is_null() {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"Error: could not open source file %s".as_ptr(),
-                inFileName,
+            eprint!(
+                "Error: could not open source file {}",
+                CStr::from_ptr(inFileName).to_string_lossy()
             );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         return info_file_error;
     }
@@ -6493,10 +5835,13 @@ unsafe fn getFileInfo_fileConfirmed(
 unsafe fn getFileInfo(info: *mut fileInfo_t, srcFileName: *const core::ffi::c_char) -> InfoError {
     if UTIL_isRegularFile(srcFileName) == 0 {
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"Error : %s is not a file".as_ptr(), srcFileName);
+            eprint!(
+                "Error : {} is not a file",
+                CStr::from_ptr(srcFileName).to_string_lossy()
+            );
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c" \n".as_ptr());
+            eprintln!(" ");
         }
         return info_file_error;
     }
@@ -6648,10 +5993,9 @@ unsafe fn FIO_listFile(
     let error = getFileInfo(&mut info, inFileName);
     match error as core::ffi::c_uint {
         1 if g_display_prefs.displayLevel >= 1 => {
-            fprintf(
-                stderr,
-                c"Error while parsing \"%s\" \n".as_ptr(),
-                inFileName,
+            eprintln!(
+                "Error while parsing \"{}\" ",
+                CStr::from_ptr(inFileName).to_string_lossy()
             );
         }
         2 => {
@@ -6697,13 +6041,10 @@ pub unsafe fn FIO_listMultipleFiles(
     while u < numFiles {
         if strcmp(*filenameTable.offset(u as isize), c"/*stdin*\\".as_ptr()) == 0 {
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(
-                    stderr,
-                    c"zstd: --list does not support reading from standard input".as_ptr(),
-                );
+                eprint!("zstd: --list does not support reading from standard input");
             }
             if g_display_prefs.displayLevel >= 1 {
-                fprintf(stderr, c" \n".as_ptr());
+                eprintln!(" ");
             }
             return 1;
         }
@@ -6711,13 +6052,10 @@ pub unsafe fn FIO_listMultipleFiles(
     }
     if numFiles == 0 {
         if UTIL_isConsole(stdin) == 0 && g_display_prefs.displayLevel >= 1 {
-            fprintf(
-                stderr,
-                c"zstd: --list does not support reading from standard input \n".as_ptr(),
-            );
+            eprintln!("zstd: --list does not support reading from standard input ");
         }
         if g_display_prefs.displayLevel >= 1 {
-            fprintf(stderr, c"No files given \n".as_ptr());
+            eprintln!("No files given ");
         }
         return 1;
     }
