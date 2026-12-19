@@ -35,14 +35,15 @@ use libzstd_rs_sys::lib::zstd::{
     ZSTD_WINDOWLOG_LIMIT_DEFAULT, ZSTD_WINDOWLOG_MAX, ZSTD_WINDOWLOG_MIN,
 };
 
+#[cfg(any(feature = "gzip", feature = "lzma"))]
+use crate::fileio_asyncio::AIO_ReadPool_consumeAndRefill;
 use crate::fileio_asyncio::{
-    AIO_ReadPool_closeFile, AIO_ReadPool_consumeAndRefill, AIO_ReadPool_consumeBytes,
-    AIO_ReadPool_create, AIO_ReadPool_fillBuffer, AIO_ReadPool_free, AIO_ReadPool_getFile,
-    AIO_ReadPool_setAsync, AIO_ReadPool_setFile, AIO_WritePool_acquireJob, AIO_WritePool_closeFile,
-    AIO_WritePool_create, AIO_WritePool_enqueueAndReacquireWriteJob, AIO_WritePool_free,
-    AIO_WritePool_getFile, AIO_WritePool_releaseIoJob, AIO_WritePool_setAsync,
-    AIO_WritePool_setFile, AIO_WritePool_sparseWriteEnd, AIO_supported, FIO_prefs_t, ReadPoolCtx_t,
-    WritePoolCtx_t,
+    AIO_ReadPool_closeFile, AIO_ReadPool_consumeBytes, AIO_ReadPool_create,
+    AIO_ReadPool_fillBuffer, AIO_ReadPool_free, AIO_ReadPool_getFile, AIO_ReadPool_setAsync,
+    AIO_ReadPool_setFile, AIO_WritePool_acquireJob, AIO_WritePool_closeFile, AIO_WritePool_create,
+    AIO_WritePool_enqueueAndReacquireWriteJob, AIO_WritePool_free, AIO_WritePool_getFile,
+    AIO_WritePool_releaseIoJob, AIO_WritePool_setAsync, AIO_WritePool_setFile,
+    AIO_WritePool_sparseWriteEnd, AIO_supported, FIO_prefs_t, ReadPoolCtx_t, WritePoolCtx_t,
 };
 use crate::timefn::{PTime, UTIL_clockSpanMicro, UTIL_clockSpanNano, UTIL_getTime, UTIL_time_t};
 use crate::util::{
@@ -55,7 +56,9 @@ use crate::util::{
     UTIL_utime,
 };
 
+#[cfg(feature = "lzma")]
 enum lzma_internal {}
+#[cfg(feature = "gzip")]
 enum internal_state {}
 
 extern "C" {
@@ -74,6 +77,9 @@ extern "C" {
         __size: usize,
         __compar: __compar_fn_t,
     );
+}
+#[cfg(feature = "gzip")]
+extern "C" {
     fn zlibVersion() -> *const core::ffi::c_char;
     fn deflate(strm: z_streamp, flush: core::ffi::c_int) -> core::ffi::c_int;
     fn deflateEnd(strm: z_streamp) -> core::ffi::c_int;
@@ -95,6 +101,9 @@ extern "C" {
         version: *const core::ffi::c_char,
         stream_size: core::ffi::c_int,
     ) -> core::ffi::c_int;
+}
+#[cfg(feature = "lzma")]
+extern "C" {
     fn lzma_version_string() -> *const core::ffi::c_char;
     fn lzma_code(strm: *mut lzma_stream, action: lzma_action) -> lzma_ret;
     fn lzma_end(strm: *mut lzma_stream);
@@ -162,6 +171,7 @@ pub struct cRess_t {
     pub writeCtx: *mut WritePoolCtx_t,
     pub readCtx: *mut ReadPoolCtx_t,
 }
+#[cfg(feature = "lzma")]
 #[derive(Copy, Clone)]
 #[repr(C)]
 struct lzma_stream {
@@ -184,8 +194,11 @@ struct lzma_stream {
     reserved_enum1: lzma_reserved_enum,
     reserved_enum2: lzma_reserved_enum,
 }
+#[cfg(feature = "lzma")]
 type lzma_reserved_enum = core::ffi::c_uint;
+#[cfg(feature = "lzma")]
 const LZMA_RESERVED_ENUM: lzma_reserved_enum = 0;
+#[cfg(feature = "lzma")]
 #[derive(Copy, Clone)]
 #[repr(C)]
 struct lzma_allocator {
@@ -195,15 +208,25 @@ struct lzma_allocator {
     free: Option<unsafe extern "C" fn(*mut core::ffi::c_void, *mut core::ffi::c_void) -> ()>,
     opaque: *mut core::ffi::c_void,
 }
+#[cfg(feature = "lzma")]
 const LZMA_STREAM_END: lzma_ret = 1;
+#[cfg(feature = "lzma")]
 type lzma_ret = core::ffi::c_uint;
+#[cfg(feature = "lzma")]
 const LZMA_BUF_ERROR: lzma_ret = 10;
+#[cfg(feature = "lzma")]
 const LZMA_OK: lzma_ret = 0;
+#[cfg(feature = "lzma")]
 type lzma_action = core::ffi::c_uint;
+#[cfg(feature = "lzma")]
 const LZMA_FINISH: lzma_action = 3;
+#[cfg(feature = "lzma")]
 const LZMA_RUN: lzma_action = 0;
+#[cfg(feature = "lzma")]
 type lzma_check = core::ffi::c_uint;
+#[cfg(feature = "lzma")]
 const LZMA_CHECK_CRC64: lzma_check = 4;
+#[cfg(feature = "lzma")]
 #[derive(Copy, Clone)]
 #[repr(C)]
 struct lzma_options_lzma {
@@ -232,9 +255,13 @@ struct lzma_options_lzma {
     reserved_ptr1: *mut core::ffi::c_void,
     reserved_ptr2: *mut core::ffi::c_void,
 }
+#[cfg(feature = "lzma")]
 type lzma_match_finder = core::ffi::c_uint;
+#[cfg(feature = "lzma")]
 type lzma_mode = core::ffi::c_uint;
+#[cfg(feature = "lzma")]
 type lzma_bool = core::ffi::c_uchar;
+#[cfg(feature = "gzip")]
 #[derive(Copy, Clone)]
 #[repr(C)]
 struct z_stream {
@@ -253,12 +280,19 @@ struct z_stream {
     adler: uLong,
     reserved: uLong,
 }
+#[cfg(feature = "gzip")]
 type uLong = core::ffi::c_ulong;
+#[cfg(feature = "gzip")]
 type voidpf = *mut core::ffi::c_void;
+#[cfg(feature = "gzip")]
 type free_func = Option<unsafe extern "C" fn(voidpf, voidpf) -> ()>;
+#[cfg(feature = "gzip")]
 type alloc_func = Option<unsafe extern "C" fn(voidpf, uInt, uInt) -> voidpf>;
+#[cfg(feature = "gzip")]
 type uInt = core::ffi::c_uint;
+#[cfg(feature = "gzip")]
 type Byte = core::ffi::c_uchar;
+#[cfg(feature = "gzip")]
 type z_streamp = *mut z_stream;
 type speedChange_e = core::ffi::c_uint;
 const faster: speedChange_e = 2;
@@ -293,6 +327,7 @@ const info_not_zstd: InfoError = 2;
 const info_frame_error: InfoError = 1;
 const info_success: InfoError = 0;
 const _IOFBF: core::ffi::c_int = 0;
+#[cfg(feature = "lzma")]
 const UINT64_MAX: u64 = 18446744073709551615;
 
 const PATH_SEP: core::ffi::c_int = '/' as i32;
@@ -318,24 +353,37 @@ pub static mut g_display_prefs: FIO_display_prefs_t = {
     }
 };
 static mut g_displayClock: UTIL_time_t = UTIL_time_t { t: 0 };
+#[cfg(feature = "gzip")]
 const ZLIB_VERSION: &CStr = c"1.3";
+#[cfg(feature = "gzip")]
 const Z_NO_FLUSH: core::ffi::c_int = 0;
+#[cfg(feature = "gzip")]
 const Z_FINISH: core::ffi::c_int = 4;
+#[cfg(feature = "gzip")]
 const Z_OK: core::ffi::c_int = 0;
+#[cfg(feature = "gzip")]
 const Z_STREAM_END: core::ffi::c_int = 1;
+#[cfg(feature = "gzip")]
 const Z_BUF_ERROR: core::ffi::c_int = -(5);
+#[cfg(feature = "gzip")]
 const Z_BEST_COMPRESSION: core::ffi::c_int = 9;
 const ZSTD_SPARSE_DEFAULT: core::ffi::c_int = 1;
 const REFRESH_RATE: PTime = SEC_TO_MICRO as PTime / 6;
 const LZ4_MAGICNUMBER: core::ffi::c_int = 0x184d2204 as core::ffi::c_int;
 pub unsafe fn FIO_zlibVersion() -> *const core::ffi::c_char {
-    zlibVersion()
+    cfg_select! {
+        feature = "gzip" => zlibVersion(),
+        _ => c"Unsupported".as_ptr(),
+    }
 }
 pub unsafe fn FIO_lz4Version() -> *const core::ffi::c_char {
     c"Unsupported".as_ptr()
 }
 pub unsafe fn FIO_lzmaVersion() -> *const core::ffi::c_char {
-    lzma_version_string()
+    cfg_select! {
+        feature = "lzma" => lzma_version_string(),
+        _ => c"Unsupported".as_ptr(),
+    }
 }
 pub const ADAPT_WINDOWLOG_DEFAULT: core::ffi::c_int = 23;
 pub const DICTSIZE_MAX: core::ffi::c_int = 32 * (1 << 20);
@@ -2822,6 +2870,7 @@ unsafe fn FIO_freeCResources(ress: *mut cRess_t) {
     AIO_ReadPool_free((*ress).readCtx);
     ZSTD_freeCStream((*ress).cctx);
 }
+#[cfg(feature = "gzip")]
 unsafe fn FIO_compressGzFrame(
     ress: *const cRess_t,
     srcFileName: *const core::ffi::c_char,
@@ -3066,6 +3115,7 @@ unsafe fn FIO_compressGzFrame(
     AIO_WritePool_sparseWriteEnd((*ress).writeCtx);
     outFileSize
 }
+#[cfg(feature = "lzma")]
 unsafe fn FIO_compressLzmaFrame(
     ress: *mut cRess_t,
     srcFileName: *const core::ffi::c_char,
@@ -3868,7 +3918,7 @@ unsafe fn FIO_compressZstdFrame(
 unsafe fn FIO_compressFilename_internal(
     fCtx: *mut FIO_ctx_t,
     prefs: *mut FIO_prefs_t,
-    mut ress: cRess_t,
+    #[cfg_attr(not(feature = "lzma"), allow(unused_mut))] mut ress: cRess_t,
     dstFileName: *const core::ffi::c_char,
     srcFileName: *const core::ffi::c_char,
     compressionLevel: core::ffi::c_int,
@@ -3888,23 +3938,85 @@ unsafe fn FIO_compressFilename_internal(
     }
     match (*prefs).compressionType as core::ffi::c_uint {
         1 => {
-            compressedfilesize = FIO_compressGzFrame(
-                &ress,
-                srcFileName,
-                fileSize,
-                compressionLevel,
-                &mut readsize,
-            ) as u64;
+            cfg_select! {
+                feature = "gzip" => {
+                    compressedfilesize = FIO_compressGzFrame(
+                        &ress,
+                        srcFileName,
+                        fileSize,
+                        compressionLevel,
+                        &mut readsize,
+                    ) as u64;
+                }
+                _ => {
+                    if g_display_prefs.displayLevel >= 1 {
+                        fprintf(stderr, c"zstd: ".as_ptr());
+                    }
+                    if g_display_prefs.displayLevel >= 5 {
+                        fprintf(
+                            stderr,
+                            c"Error defined at %s, line %i : \n".as_ptr(),
+                            c"fileio.c".as_ptr(),
+                            1767,
+                        );
+                    }
+                    if g_display_prefs.displayLevel >= 1 {
+                        fprintf(stderr, c"error %i : ".as_ptr(), 20);
+                    }
+                    if g_display_prefs.displayLevel >= 1 {
+                        fprintf(
+                            stderr,
+                            c"zstd: %s: file cannot be compressed as gzip (zstd compiled without ZSTD_GZCOMPRESS) -- ignored \n".as_ptr(),
+                            srcFileName,
+                        );
+                    }
+                    if g_display_prefs.displayLevel >= 1 {
+                        fprintf(stderr, c" \n".as_ptr());
+                    }
+                    exit(20);
+                }
+            }
         }
         2 | 3 => {
-            compressedfilesize = FIO_compressLzmaFrame(
-                &mut ress,
-                srcFileName,
-                fileSize,
-                compressionLevel,
-                &mut readsize,
-                core::ffi::c_int::from((*prefs).compressionType == FIO_lzmaCompression),
-            ) as u64;
+            cfg_select! {
+                feature = "lzma" => {
+                    compressedfilesize = FIO_compressLzmaFrame(
+                        &mut ress,
+                        srcFileName,
+                        fileSize,
+                        compressionLevel,
+                        &mut readsize,
+                        core::ffi::c_int::from((*prefs).compressionType == FIO_lzmaCompression),
+                    ) as u64;
+                }
+                _ => {
+                    if g_display_prefs.displayLevel >= 1 {
+                        fprintf(stderr, c"zstd: ".as_ptr());
+                    }
+                    if g_display_prefs.displayLevel >= 5 {
+                        fprintf(
+                            stderr,
+                            c"Error defined at %s, line %i : \n".as_ptr(),
+                            c"fileio.c".as_ptr(),
+                            1778,
+                        );
+                    }
+                    if g_display_prefs.displayLevel >= 1 {
+                        fprintf(stderr, c"error %i : ".as_ptr(), 20);
+                    }
+                    if g_display_prefs.displayLevel >= 1 {
+                        fprintf(
+                            stderr,
+                            c"zstd: %s: file cannot be compressed as xz/lzma (zstd compiled without ZSTD_LZMACOMPRESS) -- ignored \n".as_ptr(),
+                            srcFileName,
+                        );
+                    }
+                    if g_display_prefs.displayLevel >= 1 {
+                        fprintf(stderr, c" \n".as_ptr());
+                    }
+                    exit(20);
+                }
+            }
         }
         4 => {
             if g_display_prefs.displayLevel >= 1 {
@@ -5292,6 +5404,7 @@ unsafe fn FIO_decompressZstdFrame(
     AIO_WritePool_sparseWriteEnd((*ress).writeCtx);
     frameSize as core::ffi::c_ulonglong
 }
+#[cfg(feature = "gzip")]
 unsafe fn FIO_decompressGzFrame(
     ress: *mut dRess_t,
     srcFileName: *const core::ffi::c_char,
@@ -5403,6 +5516,7 @@ unsafe fn FIO_decompressGzFrame(
         outFileSize
     }
 }
+#[cfg(feature = "lzma")]
 unsafe fn FIO_decompressLzmaFrame(
     ress: *mut dRess_t,
     srcFileName: *const core::ffi::c_char,
@@ -5579,26 +5693,54 @@ unsafe fn FIO_decompressFrames(
             } else if *buf.offset(0) as core::ffi::c_int == 31
                 && *buf.offset(1) as core::ffi::c_int == 139
             {
-                let frameSize_0 = FIO_decompressGzFrame(&mut ress, srcFileName);
-                if frameSize_0 == FIO_ERROR_FRAME_DECODING as core::ffi::c_ulonglong {
-                    return 1;
+                cfg_select! {
+                    feature = "gzip" => {
+                        let frameSize_0 = FIO_decompressGzFrame(&mut ress, srcFileName);
+                        if frameSize_0 == FIO_ERROR_FRAME_DECODING as core::ffi::c_ulonglong {
+                            return 1;
+                        }
+                        filesize = filesize.wrapping_add(frameSize_0);
+                    }
+                    _ => {
+                        if g_display_prefs.displayLevel >= 1 {
+                            fprintf(
+                                stderr,
+                                c"zstd: %s: gzip file cannot be uncompressed (zstd compiled without HAVE_ZLIB) -- ignored \n".as_ptr(),
+                                srcFileName,
+                            );
+                        }
+                        return 1;
+                    }
                 }
-                filesize = filesize.wrapping_add(frameSize_0);
             } else if *buf.offset(0) as core::ffi::c_int == 0xfd as core::ffi::c_int
                 && *buf.offset(1) as core::ffi::c_int == 0x37 as core::ffi::c_int
                 || *buf.offset(0) as core::ffi::c_int == 0x5d as core::ffi::c_int
                     && *buf.offset(1) as core::ffi::c_int == 0
             {
-                let frameSize_1 = FIO_decompressLzmaFrame(
-                    &mut ress,
-                    srcFileName,
-                    (*buf.offset(0) as core::ffi::c_int != 0xfd as core::ffi::c_int)
-                        as core::ffi::c_int,
-                );
-                if frameSize_1 == FIO_ERROR_FRAME_DECODING as core::ffi::c_ulonglong {
-                    return 1;
+                cfg_select! {
+                    feature = "lzma" => {
+                        let frameSize_1 = FIO_decompressLzmaFrame(
+                            &mut ress,
+                            srcFileName,
+                            (*buf.offset(0) as core::ffi::c_int != 0xfd as core::ffi::c_int)
+                                as core::ffi::c_int,
+                        );
+                        if frameSize_1 == FIO_ERROR_FRAME_DECODING as core::ffi::c_ulonglong {
+                            return 1;
+                        }
+                        filesize = filesize.wrapping_add(frameSize_1);
+                    }
+                    _ => {
+                        if g_display_prefs.displayLevel >= 1 {
+                            fprintf(
+                                stderr,
+                                c"zstd: %s: xz/lzma file cannot be uncompressed (zstd compiled without HAVE_LZMA) -- ignored \n".as_ptr(),
+                                srcFileName,
+                            );
+                        }
+                        return 1;
+                    }
                 }
-                filesize = filesize.wrapping_add(frameSize_1);
             } else if MEM_readLE32(buf as *const core::ffi::c_void) == LZ4_MAGICNUMBER as u32 {
                 if g_display_prefs.displayLevel >= 1 {
                     fprintf(

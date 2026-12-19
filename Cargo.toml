@@ -41,7 +41,7 @@ crate-type = ["staticlib", "rlib"]
 workspace = true
 
 [[bin]]
-name = "programs"
+name = "zstd"
 path = "programs/main.rs"
 
 [profile.relwithdebinfo]
@@ -74,3 +74,5 @@ c-allocator = []
 rust-allocator = []
 multithread = []
 unsafe-performance-experimental = []
+gzip = [] # gzip support in the zstd binary, links against zlib
+lzma = [] # xz/lzma support in the zstd binary, links against liblzma
