@@ -17,7 +17,7 @@ Our decoder is ready for experimental use, but is not yet battle-tested.
 The primary way to use this library right now is as a static library that is linked into C projects, e.g.
 
 ```
-> cargo build --features=export-symbols -p libzstd-rs-sys --release --lib
+> cargo build --features=export-symbols -p libzstd-rs-sys-staticlib --release --lib
 
 > ls target/release/*.a
 target/release/liblibzstd_rs_sys.a
