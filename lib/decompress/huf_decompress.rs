@@ -2163,11 +2163,19 @@ impl<'a> Writer<'a> {
 
     pub fn subslice<R: core::ops::RangeBounds<usize>>(&mut self, range: R) -> Self {
         let Some(ptr) = self.ptr else {
+            // Without a pointer, only empty subslices at offset 0 are valid,
+            // including `..0`, `..=0` and `0..0` as produced by `Writer::subslice(..blockCapacity)`.
             match (range.start_bound(), range.end_bound()) {
-                (Bound::Unbounded, Bound::Unbounded)
+                (
+                    Bound::Unbounded,
+                    Bound::Included(&0) | Bound::Excluded(&0) | Bound::Unbounded,
+                )
                 | (
                     Bound::Included(&0),
-                    Bound::Included(&0) | Bound::Excluded(&1) | Bound::Unbounded,
+                    Bound::Included(&0)
+                    | Bound::Excluded(&0)
+                    | Bound::Excluded(&1)
+                    | Bound::Unbounded,
                 ) => {
                     return Self {
                         ptr: self.ptr,
@@ -2368,5 +2376,12 @@ mod tests {
         assert_eq!(w.subslice(4..).capacity(), 4);
 
         assert_eq!(w.subslice(..=4).capacity(), 5);
+
+        // Empty subslices at offset 0 are valid for a null writer.
+        let mut null = unsafe { Writer::from_raw_parts(core::ptr::null_mut(), 0) };
+        assert_eq!(null.subslice(..).capacity(), 0);
+        assert_eq!(null.subslice(..0).capacity(), 0);
+        assert_eq!(null.subslice(..=0).capacity(), 0);
+        assert_eq!(null.subslice(0..0).capacity(), 0);
     }
 }

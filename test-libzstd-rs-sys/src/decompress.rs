@@ -1424,3 +1424,38 @@ mod output_history {
         );
     }
 }
+
+/// A null destination with zero capacity must be handled like in C instead of
+/// panicking, even when the frame has a compressed block, an RLE block, or a
+/// checksum over zero decoded bytes.
+#[test]
+fn decompress_null_destination() {
+    // Compressed block: "hello world, hello world, hello world!"
+    let compressed: &[u8] = &[
+        0x28, 0xB5, 0x2F, 0xFD, 0x20, 0x26, 0xA5, 0x00, 0x00, 0x70, 0x68, 0x65, 0x6C, 0x6C, 0x6F,
+        0x20, 0x77, 0x6F, 0x72, 0x6C, 0x64, 0x2C, 0x20, 0x21, 0x01, 0x00, 0x00, 0xCE, 0x2F,
+    ];
+    // RLE block: "a"
+    let rle: &[u8] = &[0x28, 0xB5, 0x2F, 0xFD, 0x20, 0x03, 0x1B, 0x00, 0x00, 0x61];
+    // Empty content with a content checksum
+    let empty_with_checksum: &[u8] = &[
+        0x28, 0xB5, 0x2F, 0xFD, 0x24, 0x00, 0x01, 0x00, 0x00, 0x99, 0xE9, 0xD8, 0x51,
+    ];
+
+    for (frame, nonempty) in [
+        (compressed, true),
+        (rle, true),
+        (empty_with_checksum, false),
+    ] {
+        let written = assert_eq_rs_c!({
+            ZSTD_decompress(core::ptr::null_mut(), 0, frame.as_ptr().cast(), frame.len())
+        });
+
+        if nonempty {
+            let name = unsafe { CStr::from_ptr(libzstd_rs_sys::ZSTD_getErrorName(written)) };
+            assert_eq!(name.to_str().unwrap(), "Destination buffer is too small");
+        } else {
+            assert_eq!(written, 0);
+        }
+    }
+}
