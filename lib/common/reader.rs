@@ -86,11 +86,19 @@ impl<'a> Reader<'a> {
 
     pub fn subslice<R: core::ops::RangeBounds<usize>>(&self, range: R) -> Self {
         let Some(ptr) = self.ptr else {
+            // Without a pointer, only empty subslices at offset 0 are valid,
+            // including `..0`, `..=0` and `0..0`.
             match (range.start_bound(), range.end_bound()) {
-                (Bound::Unbounded, Bound::Unbounded)
+                (
+                    Bound::Unbounded,
+                    Bound::Included(&0) | Bound::Excluded(&0) | Bound::Unbounded,
+                )
                 | (
                     Bound::Included(&0),
-                    Bound::Included(&0) | Bound::Excluded(&1) | Bound::Unbounded,
+                    Bound::Included(&0)
+                    | Bound::Excluded(&0)
+                    | Bound::Excluded(&1)
+                    | Bound::Unbounded,
                 ) => {
                     return Self {
                         ptr: self.ptr,
