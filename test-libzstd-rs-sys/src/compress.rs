@@ -1124,3 +1124,62 @@ mod pre_split {
         }
     }
 }
+
+mod stream_interrupted_by_one_shot {
+    use crate::assert_eq_rs_c;
+    use core::ffi::c_void;
+
+    const INPUT: [u8; 100] = [b'a'; 100];
+
+    // One-shot compression drops the stream buffers, so continuing the stream is an error.
+    macro_rules! resume_stream {
+        ($resume:expr) => {
+            assert_eq_rs_c!({
+                let cctx = ZSTD_createCCtx();
+                assert!(!cctx.is_null());
+
+                let mut dst = [0u8; 1000];
+                let mut output = ZSTD_outBuffer {
+                    dst: dst.as_mut_ptr() as *mut c_void,
+                    size: dst.len(),
+                    pos: 0,
+                };
+                let mut input = ZSTD_inBuffer {
+                    src: INPUT.as_ptr() as *const c_void,
+                    size: 50,
+                    pos: 0,
+                };
+                let err = ZSTD_compressStream(cctx, &mut output, &mut input);
+                assert_eq!(ZSTD_isError(err), 0);
+
+                let mut one_shot = [0u8; 1000];
+                let err = ZSTD_compressCCtx(
+                    cctx,
+                    one_shot.as_mut_ptr() as *mut c_void,
+                    one_shot.len(),
+                    INPUT.as_ptr() as *const c_void,
+                    46,
+                    3,
+                );
+                assert_eq!(ZSTD_isError(err), 0);
+
+                output.pos = 0;
+                let result = $resume(cctx, &mut output);
+                assert_ne!(ZSTD_isError(result), 0);
+                ZSTD_freeCCtx(cctx);
+
+                (result, output.pos)
+            })
+        };
+    }
+
+    #[test]
+    fn end_stream() {
+        resume_stream!(ZSTD_endStream);
+    }
+
+    #[test]
+    fn flush_stream() {
+        resume_stream!(ZSTD_flushStream);
+    }
+}
