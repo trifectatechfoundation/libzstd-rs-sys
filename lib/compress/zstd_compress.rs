@@ -7821,13 +7821,16 @@ unsafe fn ZSTD_compressStream_generic(
         }
         zcs.stableIn_notConsumed = 0;
     }
-    if zcs.appliedParams.inBufferMode == ZSTD_bm_buffered {
-        assert!(!zcs.inBuff.is_null());
-        assert!(zcs.inBuffSize > 0);
+    // One-shot compression on a context with an open stream drops the stream buffers.
+    if zcs.appliedParams.inBufferMode == ZSTD_bm_buffered
+        && (zcs.inBuff.is_null() || zcs.inBuffSize == 0)
+    {
+        return Err(Error::stage_wrong);
     }
-    if zcs.appliedParams.outBufferMode == ZSTD_bm_buffered {
-        assert!(!zcs.outBuff.is_null());
-        assert!(zcs.outBuffSize > 0);
+    if zcs.appliedParams.outBufferMode == ZSTD_bm_buffered
+        && (zcs.outBuff.is_null() || zcs.outBuffSize == 0)
+    {
+        return Err(Error::stage_wrong);
     }
     if input.src.is_null() {
         debug_assert_eq!(input.size, 0);
