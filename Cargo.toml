@@ -76,3 +76,4 @@ multithread = []
 unsafe-performance-experimental = []
 gzip = [] # gzip support in the zstd binary, links against zlib
 lzma = [] # xz/lzma support in the zstd binary, links against liblzma
+pgo = [] # tune inlining for PGO builds on non-x86_64 targets
