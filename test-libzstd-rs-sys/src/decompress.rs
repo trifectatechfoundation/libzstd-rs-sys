@@ -1424,3 +1424,51 @@ mod output_history {
         );
     }
 }
+
+#[test]
+fn match_from_dictionary_into_prefix() {
+    use libzstd_rs_sys::*;
+
+    // Not repetitive, so that the only long match is the one that runs over the end of `dict`.
+    let text = |mut x: u32| {
+        core::array::from_fn::<u8, 600, _>(|_| {
+            x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+            b'a' + (x >> 24) as u8 % 26
+        })
+    };
+    let dict = text(1);
+    let src = [&text(2)[..], &dict[200..], &text(2)[..], &text(3)[..]].concat();
+
+    unsafe {
+        let cctx = ZSTD_createCCtx();
+        ZSTD_CCtx_loadDictionary(cctx, dict.as_ptr().cast(), dict.len());
+        let mut compressed = vec![0u8; ZSTD_compressBound(src.len())];
+        let size = ZSTD_compress2(
+            cctx,
+            compressed.as_mut_ptr().cast(),
+            compressed.len(),
+            src.as_ptr().cast(),
+            src.len(),
+        );
+        assert_eq!(ZSTD_isError(size), 0);
+        ZSTD_freeCCtx(cctx);
+
+        let dctx = ZSTD_createDCtx();
+        // Without and with enough room for the wildcopies of `ZSTD_execSequence`.
+        for capacity in [src.len(), src.len() + 1000] {
+            let mut decompressed = vec![0u8; capacity];
+            let size = ZSTD_decompress_usingDict(
+                dctx,
+                decompressed.as_mut_ptr().cast(),
+                decompressed.len(),
+                compressed.as_ptr().cast(),
+                size,
+                dict.as_ptr().cast(),
+                dict.len(),
+            );
+            assert_eq!(size, src.len());
+            assert_eq!(decompressed[..size], src);
+        }
+        ZSTD_freeDCtx(dctx);
+    }
+}
