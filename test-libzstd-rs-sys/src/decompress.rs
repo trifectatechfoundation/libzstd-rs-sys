@@ -1424,3 +1424,185 @@ mod output_history {
         );
     }
 }
+
+mod window_growth {
+    use libzstd_rs_sys::*;
+
+    // Text-like data with matches at all distances up to its length.
+    fn data(len: usize) -> Vec<u8> {
+        let mut out = Vec::with_capacity(len + 64);
+        let mut x = 0x2545_f491_u32;
+        // Miri and BorrowSanitizer are too slow for much more than repeats of a short text.
+        let unique = if cfg!(any(miri, bsan)) {
+            len.min(2000)
+        } else {
+            len
+        };
+        while out.len() < unique {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            let n = 4 + (x >> 27) as usize;
+            if x & 3 != 0 && out.len() > 64 {
+                let start = (x >> 2) as usize % (out.len() - 40);
+                out.extend_from_within(start..start + n);
+            } else {
+                out.extend((0..n).map(|i| b'a' + (x >> (i % 24)) as u8 % 26));
+            }
+        }
+        while out.len() < len {
+            out.extend_from_within(..out.len().min(len - out.len()));
+        }
+        out.truncate(len);
+        out
+    }
+
+    fn compress(src: &[u8], window_log: i32, dict: &[u8], known_size: bool) -> Vec<u8> {
+        unsafe {
+            let cctx = ZSTD_createCCtx();
+            let set = |p, v| assert_eq!(ZSTD_isError(ZSTD_CCtx_setParameter(cctx, p, v)), 0);
+            set(ZSTD_cParameter::ZSTD_c_compressionLevel, 1);
+            set(ZSTD_cParameter::ZSTD_c_windowLog, window_log);
+            set(ZSTD_cParameter::ZSTD_c_checksumFlag, 1);
+            set(ZSTD_cParameter::ZSTD_c_contentSizeFlag, known_size as i32);
+            ZSTD_CCtx_loadDictionary(cctx, dict.as_ptr().cast(), dict.len());
+            let mut dst = vec![0u8; ZSTD_compressBound(src.len())];
+            let size = ZSTD_compress2(
+                cctx,
+                dst.as_mut_ptr().cast(),
+                dst.len(),
+                src.as_ptr().cast(),
+                src.len(),
+            );
+            assert_eq!(ZSTD_isError(size), 0);
+            ZSTD_freeCCtx(cctx);
+            dst.truncate(size);
+            dst
+        }
+    }
+
+    unsafe fn decompress(
+        dctx: *mut ZSTD_DCtx,
+        src: &[u8],
+        in_chunk: usize,
+        out_chunk: usize,
+    ) -> Vec<u8> {
+        let mut result = Vec::new();
+        let mut buf = vec![0u8; out_chunk];
+        let mut last = 1;
+        for chunk in src.chunks(in_chunk) {
+            let mut input = ZSTD_inBuffer {
+                src: chunk.as_ptr().cast(),
+                size: chunk.len(),
+                pos: 0,
+            };
+            loop {
+                let mut output = ZSTD_outBuffer {
+                    dst: buf.as_mut_ptr().cast(),
+                    size: buf.len(),
+                    pos: 0,
+                };
+                last = ZSTD_decompressStream(dctx, &mut output, &mut input);
+                assert_eq!(ZSTD_isError(last), 0);
+                result.extend_from_slice(&buf[..output.pos]);
+                if input.pos == input.size && (last == 0 || output.pos < output.size) {
+                    break;
+                }
+            }
+        }
+        assert_eq!(last, 0, "frame should be complete");
+        result
+    }
+
+    const KB: usize = 1024;
+
+    #[test]
+    fn sizes_and_windows() {
+        let sizes: &[usize] = if cfg!(any(miri, bsan)) {
+            &[260 * KB]
+        } else {
+            &[0, 1, 128 * KB + 1, 256 * KB, 256 * KB + 1, 1300 * KB]
+        };
+        let windows: &[i32] = if cfg!(any(miri, bsan)) {
+            &[18]
+        } else {
+            &[10, 17, 18, 19, 22]
+        };
+        let chunks: &[(usize, usize)] = if cfg!(any(miri, bsan)) {
+            &[(16 * KB, 128 * KB)]
+        } else {
+            &[(16 * KB, 128 * KB), (usize::MAX, 64 * KB), (1399, 5000)]
+        };
+        for &size in sizes {
+            let src = data(size);
+            for &window_log in windows {
+                for known_size in [false, true] {
+                    if cfg!(any(miri, bsan)) && known_size {
+                        continue;
+                    }
+                    let compressed = compress(&src, window_log, &[], known_size);
+                    unsafe {
+                        // The same stream again, so that it starts with the buffers it grew to.
+                        let dctx = ZSTD_createDCtx();
+                        for &(in_chunk, out_chunk) in chunks {
+                            let result = decompress(dctx, &compressed, in_chunk, out_chunk);
+                            assert!(
+                                result == src,
+                                "size {size} window {window_log} known {known_size} {in_chunk}"
+                            );
+                        }
+                        ZSTD_freeDCtx(dctx);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "`ZSTD_execSequence` offsets a pointer past the end of the dictionary"
+    )]
+    fn dictionary_matches_across_growth() {
+        let all = data(if cfg!(any(miri, bsan)) {
+            230 * KB
+        } else {
+            900 * KB
+        });
+        let (dict, src) = all.split_at(60 * KB);
+        let windows: &[i32] = if cfg!(any(miri, bsan)) {
+            &[18]
+        } else {
+            &[18, 20, 21]
+        };
+        for &window_log in windows {
+            let compressed = compress(src, window_log, dict, false);
+            for by_ref in [false, true] {
+                unsafe {
+                    let dctx = ZSTD_createDCtx();
+                    let r = if by_ref {
+                        ZSTD_DCtx_refPrefix(dctx, dict.as_ptr().cast(), dict.len())
+                    } else {
+                        ZSTD_DCtx_loadDictionary(dctx, dict.as_ptr().cast(), dict.len())
+                    };
+                    assert_eq!(ZSTD_isError(r), 0);
+                    assert!(decompress(dctx, &compressed, 16 * KB, 128 * KB) == src);
+                    ZSTD_freeDCtx(dctx);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn small_frames_stay_small() {
+        let src = data(100 * KB);
+        let compressed = compress(&src, 21, &[], false);
+        unsafe {
+            let dctx = ZSTD_createDCtx();
+            let empty = ZSTD_sizeof_DCtx(dctx);
+            assert!(decompress(dctx, &compressed, 16 * KB, 128 * KB) == src);
+            assert!(ZSTD_sizeof_DCtx(dctx) - empty <= 384 * KB);
+            ZSTD_freeDCtx(dctx);
+        }
+    }
+}
