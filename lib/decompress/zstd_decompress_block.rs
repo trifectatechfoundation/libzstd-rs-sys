@@ -1177,12 +1177,12 @@ unsafe fn ZSTD_execSequenceEnd(
             return Err(Error::corruption_detected);
         }
         match_0 = dictEnd.sub(prefixStart.addr() - match_0.addr());
-        if match_0.add(sequence.matchLength) <= dictEnd {
+        let length1 = dictEnd.addr() - match_0.addr();
+        if sequence.matchLength <= length1 {
             core::ptr::copy(match_0, oLitEnd, sequence.matchLength);
             return Ok(sequenceLength);
         }
         /* span extDict & currentPrefixSegment */
-        let length1 = dictEnd.addr() - match_0.addr();
         core::ptr::copy(match_0, oLitEnd, length1);
         op = oLitEnd.add(length1);
         sequence.matchLength = sequence.matchLength.wrapping_sub(length1);
@@ -1215,7 +1215,7 @@ unsafe fn ZSTD_execSequenceEndSplitLitBuffer(
     let oLitEnd = op.as_mut_ptr().add(sequence.litLength);
     let sequenceLength = sequence.litLength.wrapping_add(sequence.matchLength);
     let iLitEnd = (*litPtr).add(sequence.litLength);
-    let mut match_0: *const u8 = oLitEnd.sub(sequence.offset);
+    let mut match_0: *const u8 = oLitEnd.wrapping_sub(sequence.offset);
 
     /* bounds checks : careful of address space overflow in 32-bit mode */
     if sequenceLength > oend.offset_from_unsigned(op.as_mut_ptr()) {
@@ -1245,13 +1245,13 @@ unsafe fn ZSTD_execSequenceEndSplitLitBuffer(
             return Err(Error::corruption_detected);
         }
         match_0 = dictEnd.sub(sequence.offset - oLitEnd.offset_from_unsigned(prefixStart));
-        if match_0.add(sequence.matchLength) <= dictEnd {
+        let length1 = dictEnd.offset_from_unsigned(match_0);
+        if sequence.matchLength <= length1 {
             core::ptr::copy(match_0, oLitEnd, sequence.matchLength);
             return Ok(sequenceLength);
         }
 
         /* span extDict & currentPrefixSegment */
-        let length1 = dictEnd.offset_from_unsigned(match_0);
         core::ptr::copy(match_0, oLitEnd, length1);
         op = op.subslice(length1..);
         sequence.matchLength = sequence.matchLength.wrapping_sub(length1);
@@ -1347,13 +1347,13 @@ unsafe fn ZSTD_execSequence(
             return Err(Error::corruption_detected);
         }
         match_0 = dictEnd.offset(match_0.addr() as isize - prefixStart.addr() as isize);
-        if match_0.add(sequence.matchLength) <= dictEnd {
+        let length1 = dictEnd.offset_from_unsigned(match_0);
+        if sequence.matchLength <= length1 {
             core::ptr::copy(match_0, oLitEnd, sequence.matchLength);
             return Ok(sequenceLength);
         }
 
         // span extDict & currentPrefixSegment.
-        let length1 = dictEnd.offset_from_unsigned(match_0);
         core::ptr::copy(match_0, oLitEnd, length1);
         op = oLitEnd.add(length1);
         sequence.matchLength = sequence.matchLength.wrapping_sub(length1);
@@ -1408,7 +1408,7 @@ unsafe fn ZSTD_execSequenceSplitLitBuffer(
     let sequenceLength = sequence.litLength.wrapping_add(sequence.matchLength);
     let oMatchEnd = op.as_mut_ptr().add(sequenceLength);
     let iLitEnd = (*litPtr).add(sequence.litLength);
-    let mut match_0: *const u8 = oLitEnd.sub(sequence.offset);
+    let mut match_0: *const u8 = oLitEnd.wrapping_sub(sequence.offset);
 
     debug_assert!(!op.is_null(), "precondition");
     debug_assert!(oend_w < oend, "No underflow");
@@ -1466,13 +1466,13 @@ unsafe fn ZSTD_execSequenceSplitLitBuffer(
             return Err(Error::corruption_detected);
         }
         match_0 = dictEnd.sub(sequence.offset - oLitEnd.offset_from_unsigned(prefixStart));
-        if match_0.add(sequence.matchLength) <= dictEnd {
+        let length1 = dictEnd.offset_from_unsigned(match_0);
+        if sequence.matchLength <= length1 {
             core::ptr::copy(match_0, oLitEnd, sequence.matchLength);
             return Ok(sequenceLength);
         }
 
         /* span extDict & currentPrefixSegment */
-        let length1 = dictEnd.offset_from_unsigned(match_0);
         core::ptr::copy(match_0, oLitEnd, length1);
         op = op.subslice(length1..);
         sequence.matchLength = sequence.matchLength.wrapping_sub(length1);
