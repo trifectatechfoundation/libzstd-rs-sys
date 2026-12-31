@@ -267,6 +267,8 @@ pub struct ZSTD_DCtx {
     maxWindowSize: usize,
     outBuff: *mut u8,
     outBuffSize: usize,
+    // Size `outBuff` may grow to: all that the frame can need.
+    outBuffSizeMax: usize,
     outStart: usize,
     outEnd: usize,
     lhSize: usize,

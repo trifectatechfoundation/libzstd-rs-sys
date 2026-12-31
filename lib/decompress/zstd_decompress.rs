@@ -619,6 +619,7 @@ fn ZSTD_initDCtx_internal(dctx: &mut MaybeUninit<ZSTD_DCtx>, customMem: ZSTD_cus
         (*dctx).inBuff = core::ptr::null_mut();
         (*dctx).inBuffSize = 0;
         (*dctx).outBuffSize = 0;
+        (*dctx).outBuffSizeMax = 0;
         (*dctx).streamStage = StreamStage::Init;
         (*dctx).legacyContext = core::ptr::null_mut();
         (*dctx).previousLegacyVersion = 0;
@@ -3243,6 +3244,52 @@ pub unsafe extern "C" fn ZSTD_estimateDStreamSize_fromFrame(
     ZSTD_estimateDStreamSize(zfh.windowSize as usize)
 }
 
+/// Initial size of the input and window buffers of a [`ZSTD_DStream`] together, for a frame that does
+/// not declare its content size.
+///
+/// The window grows to its full size once the frame has been found to need it.  Most frames are much
+/// smaller than their window, and allocators such as jemalloc map and unmap large blocks each time
+/// they are used.  Must leave room for two blocks.
+const ZSTD_INITIAL_STREAM_BUFFERS: usize = 384 << 10;
+
+/// Whether the next block may not fit behind the previous one, so that it has to go to the start.
+fn ZSTD_windowIsFull(zds: &ZSTD_DStream) -> bool {
+    (zds.outBuffSize as core::ffi::c_ulonglong) < zds.fParams.frameContentSize
+        && zds.outStart + zds.fParams.blockSizeMax as usize > zds.outBuffSize
+}
+
+/// Move the window to a buffer that holds all of the current frame's window.
+///
+/// Only called between blocks, when no input is buffered and the window has not wrapped yet.
+unsafe fn ZSTD_growStreamBuffers(zds: &mut ZSTD_DStream) -> Result<(), Error> {
+    debug_assert_eq!(zds.inPos, 0);
+    debug_assert_eq!(zds.outStart, zds.outEnd);
+    debug_assert_eq!(zds.prefixStart, zds.outBuff.cast_const().cast());
+
+    let bufferSize = zds.inBuffSize + zds.outBuffSizeMax;
+    let inBuff = ZSTD_customMalloc(bufferSize, zds.customMem).cast::<u8>();
+    if inBuff.is_null() {
+        return Err(Error::memory_allocation);
+    }
+    let outBuff = inBuff.add(zds.inBuffSize);
+    core::ptr::copy_nonoverlapping(zds.outBuff, outBuff, zds.outStart);
+
+    let historySize = zds.prefixStart.addr() - zds.virtualStart.addr();
+    zds.prefixStart = outBuff.cast();
+    zds.virtualStart = outBuff.wrapping_sub(historySize).cast();
+    zds.previousDstEnd = outBuff.add(zds.outStart).cast();
+
+    ZSTD_customFree(
+        zds.inBuff.cast(),
+        zds.inBuffSize + zds.outBuffSize,
+        zds.customMem,
+    );
+    zds.inBuff = inBuff;
+    zds.outBuff = outBuff;
+    zds.outBuffSize = zds.outBuffSizeMax;
+    Ok(())
+}
+
 fn ZSTD_DCtx_isOverflow(
     zds: &ZSTD_DStream,
     neededInBuffSize: usize,
@@ -3443,10 +3490,7 @@ pub unsafe extern "C" fn ZSTD_decompressStream(
                 if flushedSize == toFlushSize {
                     // flush completed
                     zds.streamStage = StreamStage::Read;
-                    if (zds.outBuffSize as core::ffi::c_ulonglong) < zds.fParams.frameContentSize
-                        && (zds.outStart).wrapping_add(zds.fParams.blockSizeMax as usize)
-                            > zds.outBuffSize
-                    {
+                    if zds.outBuffSize >= zds.outBuffSizeMax && ZSTD_windowIsFull(zds) {
                         zds.outEnd = 0;
                         zds.outStart = 0;
                     }
@@ -3669,12 +3713,29 @@ pub unsafe extern "C" fn ZSTD_decompressStream(
 
                 ZSTD_DCtx_updateOversizedDuration(zds, neededInBuffSize, neededOutBuffSize);
 
+                zds.outBuffSizeMax = neededOutBuffSize;
+                // A caller-provided workspace cannot grow, and a frame that declares its size is
+                // known to need all of it.
+                let initialOutBuffSize = if zds.staticSize != 0
+                    || zds.fParams.frameContentSize != ZSTD_CONTENTSIZE_UNKNOWN
+                {
+                    neededOutBuffSize
+                } else {
+                    Ord::min(
+                        neededOutBuffSize,
+                        Ord::max(
+                            ZSTD_INITIAL_STREAM_BUFFERS.saturating_sub(neededInBuffSize),
+                            zds.fParams.blockSizeMax as usize,
+                        ),
+                    )
+                };
+
                 let tooSmall =
-                    zds.inBuffSize < neededInBuffSize || zds.outBuffSize < neededOutBuffSize;
+                    zds.inBuffSize < neededInBuffSize || zds.outBuffSize < initialOutBuffSize;
                 let tooLarge = ZSTD_DCtx_isOversizedTooLong(zds);
 
                 if tooSmall || tooLarge {
-                    let bufferSize = neededInBuffSize.wrapping_add(neededOutBuffSize);
+                    let bufferSize = neededInBuffSize.wrapping_add(initialOutBuffSize);
                     if zds.staticSize != 0 {
                         // static DCtx
                         debug_assert!(zds.staticSize >= size_of::<ZSTD_DCtx>()); // controlled at init
@@ -3696,7 +3757,7 @@ pub unsafe extern "C" fn ZSTD_decompressStream(
                     }
                     zds.inBuffSize = neededInBuffSize;
                     zds.outBuff = zds.inBuff.add(zds.inBuffSize);
-                    zds.outBuffSize = neededOutBuffSize;
+                    zds.outBuffSize = initialOutBuffSize;
                 }
                 zds.streamStage = StreamStage::Read;
                 current_block = Block::Read;
@@ -3713,7 +3774,24 @@ pub unsafe extern "C" fn ZSTD_decompressStream(
                 zds.streamStage = StreamStage::Init;
                 some_more_work = false;
                 continue;
-            } else if iend.offset_from_unsigned(ip) >= neededInSize {
+            }
+            if zds.outBuffSize < zds.outBuffSizeMax
+                && ip != iend
+                && matches!(
+                    zds.stage,
+                    DecompressStage::DecompressBlock | DecompressStage::DecompressLastBlock
+                )
+                && zds.outStart + zds.fParams.blockSizeMax as usize > zds.outBuffSize
+            {
+                if let Err(err) = ZSTD_growStreamBuffers(zds) {
+                    return err.to_error_code();
+                }
+                if ZSTD_windowIsFull(zds) {
+                    zds.outEnd = 0;
+                    zds.outStart = 0;
+                }
+            }
+            if iend.offset_from_unsigned(ip) >= neededInSize {
                 // decode directly from src
                 let err_code = ZSTD_decompressContinueStream(
                     zds,
@@ -3969,5 +4047,64 @@ mod tests {
             crate::lib::common::zstd_common::ZSTD_getErrorCode(ret),
             crate::lib::zstd::ZSTD_error_memory_allocation
         );
+    }
+
+    #[test]
+    fn allocation_failure_while_growing_window() {
+        use core::sync::atomic::{AtomicUsize, Ordering};
+
+        static LIVE: AtomicUsize = AtomicUsize::new(0);
+
+        unsafe extern "C" fn alloc(
+            _: *mut core::ffi::c_void,
+            size: usize,
+        ) -> *mut core::ffi::c_void {
+            if size >= 1 << 20 {
+                return ptr::null_mut();
+            }
+            LIVE.fetch_add(1, Ordering::Relaxed);
+            unsafe { libc::malloc(size) }
+        }
+
+        unsafe extern "C" fn free(_: *mut core::ffi::c_void, ptr: *mut core::ffi::c_void) {
+            if !ptr.is_null() {
+                LIVE.fetch_sub(1, Ordering::Relaxed);
+            }
+            unsafe { libc::free(ptr) }
+        }
+
+        // A 2 MiB window, unknown content size, and four RLE blocks of 128 KiB.
+        let mut frame = vec![0x28, 0xb5, 0x2f, 0xfd, 0, (21 - 10) << 3];
+        for last in [0, 0, 0, 1u32] {
+            frame.extend_from_slice(&(last | 1 << 1 | (128 << 10) << 3).to_le_bytes()[..3]);
+            frame.push(b'x');
+        }
+        let mut dst = vec![0u8; 128 << 10];
+        unsafe {
+            let zds = ZSTD_createDStream_advanced(ZSTD_customMem {
+                customAlloc: Some(alloc),
+                customFree: Some(free),
+                opaque: ptr::null_mut(),
+            });
+            let mut input = ZSTD_inBuffer {
+                src: frame.as_ptr().cast(),
+                size: frame.len(),
+                pos: 0,
+            };
+            let result = loop {
+                let mut output = ZSTD_outBuffer {
+                    dst: dst.as_mut_ptr().cast(),
+                    size: dst.len(),
+                    pos: 0,
+                };
+                let result = ZSTD_decompressStream(zds, &mut output, &mut input);
+                if result == 0 || ERR_isError(result) {
+                    break result;
+                }
+            };
+            assert_eq!(result, Error::memory_allocation.to_error_code());
+            ZSTD_freeDStream(zds);
+        }
+        assert_eq!(LIVE.load(Ordering::Relaxed), 0);
     }
 }
